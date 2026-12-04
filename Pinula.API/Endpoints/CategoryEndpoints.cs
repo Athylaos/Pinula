@@ -11,9 +11,9 @@ namespace Pinula.API.Endpoints
         {
             var group = app.MapGroup("/categories").RequireRateLimiting("GeneralApiPolicy");
 
-            group.MapGet("/getAll", async (HttpRequest request, ICategoryBackendService categoryService) =>
+            group.MapGet("/getAll", async (IPublicUrlProvider urls, ICategoryBackendService categoryService) =>
             {
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/categories/";
+                var imageBaseUrl = urls.Images("categories");
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 
                 var categoriesTree = await categoryService.GetCategoriesTree(imageBaseUrl, languageCode);
@@ -22,9 +22,9 @@ namespace Pinula.API.Endpoints
             });
 
             //---------------------------------------------------------------Get category
-            group.MapGet("/get/{categoryId:guid}", async (HttpRequest request, Guid categoryId, ICategoryBackendService categoryService) =>
+            group.MapGet("/get/{categoryId:guid}", async (IPublicUrlProvider urls, Guid categoryId, ICategoryBackendService categoryService) =>
             {
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/categories/";
+                var imageBaseUrl = urls.Images("categories");
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 
                 var categoryDto = await categoryService.GetCategoryWithChildren(imageBaseUrl, languageCode, categoryId);
@@ -72,9 +72,9 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization("AdminOnly");
 
             //---------------------------------------------------------------Get all categories admin (Flattened with Level)
-            group.MapGet("/getAllAdmin", async (HttpRequest request, ICategoryBackendService categoryService) =>
+            group.MapGet("/getAllAdmin", async (IPublicUrlProvider urls, ICategoryBackendService categoryService) =>
             {
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/categories/";
+                var imageBaseUrl = urls.Images("categories");
 
                 var categories = await categoryService.GetAllAdminCategoriesFlattened(imageBaseUrl);
                 return Results.Ok(categories);

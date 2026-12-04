@@ -34,12 +34,12 @@ namespace Pinula.API.Endpoints
             var group = app.MapGroup("/ingredients").RequireRateLimiting("GeneralApiPolicy");
 
             //---------------------------------------------------------------Get filtered previews
-            group.MapGet("/getFilteredPreviews", async ([AsParameters] IngredientFilterParameters filter, IIngredientBackendService ingredientService, HttpRequest request) =>
+            group.MapGet("/getFilteredPreviews", async ([AsParameters] IngredientFilterParameters filter, IIngredientBackendService ingredientService, IPublicUrlProvider urls) =>
             {
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
                 filter.Amount = (filter.Amount > 0) ? filter.Amount : 20;
                 filter.Amount = (filter.Amount < 25) ? filter.Amount : 25;
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/ingredients/";
+                var imageBaseUrl = urls.Images("ingredients");
 
                 var result = await ingredientService.GetFilteredPreviews(filter, imageBaseUrl, languageCode);
 
@@ -70,9 +70,9 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Get filtered previews
-            group.MapGet("/getAdminPreviews", async (int amount, int skip, HttpRequest request, IIngredientBackendService ingredientService) =>
+            group.MapGet("/getAdminPreviews", async (int amount, int skip, IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>
             {
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/ingredients/";
+                var imageBaseUrl = urls.Images("ingredients");
 
                 var list = await ingredientService.AdminGetPreviews(amount, skip, imageBaseUrl);
 
@@ -80,10 +80,10 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization("AdminOnly");
 
             //---------------------------------------------------------------Get ingredient detail admin
-            group.MapGet("/getAdmin/{ingredientId:guid}", async (Guid ingredientId, HttpRequest request, IIngredientBackendService ingredientService) =>
+            group.MapGet("/getAdmin/{ingredientId:guid}", async (Guid ingredientId, IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>
             {
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                var imageBaseUrl = $"{request.Scheme}://{request.Host}/images/ingredients/";
+                var imageBaseUrl = urls.Images("ingredients");
 
                 var dto = await ingredientService.AdminGetDetails(ingredientId, imageBaseUrl, languageCode);
                 if (dto is null) return Results.NotFound("Ingredient not found");
@@ -153,10 +153,10 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization("AdminOnly");
 
             //---------------------------------------------------------------Get shopping categories
-            group.MapGet("/shoppingCategories/getAll", async (HttpRequest request, IIngredientBackendService ingredientService) =>
+            group.MapGet("/shoppingCategories/getAll", async (IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>
             {
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
 
                 var categories = await ingredientService.GetShoppingCategories(baseUrl, languageCode);
 

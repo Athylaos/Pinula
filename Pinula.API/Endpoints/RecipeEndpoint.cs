@@ -14,10 +14,10 @@ namespace Pinula.API.Endpoints
             var group = app.MapGroup("/recipes").RequireRateLimiting("GeneralApiPolicy");
 
             //---------------------------------------------------------------Get previews filtered
-            group.MapGet("/getPreviews/filtered", async (HttpRequest request, [AsParameters] RecipeFilterParameters filter, ClaimsPrincipal user, IRecipeBackendService service) =>
+            group.MapGet("/getPreviews/filtered", async (IPublicUrlProvider urls, [AsParameters] RecipeFilterParameters filter, ClaimsPrincipal user, IRecipeBackendService service) =>
             {
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
                 Guid? currentUserId = user.Identity?.IsAuthenticated == true ? user.GetUserId() : null;
 
                 var results = await service.GetFilteredPreviewsAsync(filter, currentUserId, baseUrl, lang);
@@ -32,10 +32,10 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Get recipe details
-            group.MapGet("/getRecipeDetails/{recipeId:guid}", async (HttpRequest request, Guid recipeId, ClaimsPrincipal user, IRecipeBackendService service) =>
+            group.MapGet("/getRecipeDetails/{recipeId:guid}", async (IPublicUrlProvider urls, Guid recipeId, ClaimsPrincipal user, IRecipeBackendService service) =>
             {
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
                 Guid? currentUserId = user.Identity?.IsAuthenticated == true ? user.GetUserId() : null;
 
                 var recipe = await service.GetRecipeDetailsAsync(recipeId, currentUserId, baseUrl, lang);

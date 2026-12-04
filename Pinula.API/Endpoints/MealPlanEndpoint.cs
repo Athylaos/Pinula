@@ -15,14 +15,14 @@ namespace Pinula.API.Endpoints
         {
             var group = app.MapGroup("/mealplan").RequireRateLimiting("GeneralApiPolicy");
 
-            //---------------------------------------------------------------Get meal plan 
-            group.MapGet("/get/{id:guid}", async (HttpRequest request, Guid id, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
+            //---------------------------------------------------------------Get meal plan
+            group.MapGet("/get/{id:guid}", async (IPublicUrlProvider urls, Guid id, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
             {
                 var (authResult, groupId) = await mealPlanService.ValidateAuthUserInGroup(user);
                 if (authResult != Results.Ok()) return authResult;
 
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
 
                 var mealplan = await mealPlanService.GetMealPlanAsync(groupId, id, baseUrl, lang);
 
@@ -32,13 +32,13 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Get meal plans
-            group.MapGet("/get", async (HttpRequest request, DateTime fromDate, DateTime toDate, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
+            group.MapGet("/get", async (IPublicUrlProvider urls, DateTime fromDate, DateTime toDate, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
             {
                 var (authResult, groupId) = await mealPlanService.ValidateAuthUserInGroup(user);
                 if (authResult != Results.Ok()) return authResult;
 
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
 
                 var mealplans = await mealPlanService.GetMealPlansAsync(groupId, fromDate, toDate, baseUrl, lang);
                 return Results.Ok(mealplans);
@@ -125,12 +125,12 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Get members
-            group.MapGet("/group/members", async (HttpRequest request, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
+            group.MapGet("/group/members", async (IPublicUrlProvider urls, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
             {
                 var (authResult, groupId) = await mealPlanService.ValidateAuthUserInGroup(user);
                 if (authResult != Results.Ok()) return authResult;
 
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
                 var members = await mealPlanService.GetGroupMembersAsync(groupId, baseUrl);
                 return Results.Ok(members);
             }).RequireAuthorization();

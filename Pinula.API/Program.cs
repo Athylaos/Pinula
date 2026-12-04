@@ -13,6 +13,10 @@ using Pinula.Shared.Services;
 using Scalar.AspNetCore;
 using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Options;
+using Pinula.API.Options;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,24 +41,6 @@ builder.Services.AddOpenApi(options =>
     options.AddSchemaTransformer((schema, context, cancellationToken) =>
     {
         return Task.CompletedTask;
-    });
-});
-
-var allowedOrigins = new[]
-    {
-        "https://stage.pinula.app",
-        "https://pinula.app",
-        "http://localhost:5119"
-    };
-
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(policy =>
-    {
-        policy.WithOrigins(allowedOrigins)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
     });
 });
 
@@ -139,8 +125,38 @@ builder.Services.AddScoped<IRecipeBackendService, RecipeBackendService>();
 builder.Services.AddScoped<IUnitBackendService, UnitBackendService>();
 builder.Services.AddScoped<IUserBackendService, UserBackendService>();
 
+builder.Services.AddOptions<PublicUrlOptions>()
+    .BindConfiguration(PublicUrlOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddSingleton<IPublicUrlProvider, PublicUrlProvider>();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+builder.Services.AddOptions<CorsOriginsOptions>()
+    .BindConfiguration(CorsOriginsOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddCors();
+
+builder.Services.AddOptions<CorsOptions>()
+    .Configure<IOptions<CorsOriginsOptions>>((cors, origins) =>
+        cors.AddDefaultPolicy(policy => policy
+            .WithOrigins(origins.Value.AllowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
+
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())

@@ -15,13 +15,13 @@ public static class InventoryEndpoint
 
 
         //---------------------------------------------------------------Get all inventory items
-        group.MapGet("/getAll", async (HttpRequest request, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
+        group.MapGet("/getAll", async (IPublicUrlProvider urls, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {
             var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
             if (authResult != Results.Ok()) return authResult;
 
             string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-            string baseUrl = $"{request.Scheme}://{request.Host}";
+            string baseUrl = urls.MediaBaseUrl;
 
             var result = await inventoryService.GetAllInventoryItemsAsync(groupId, baseUrl, lang);
             return Results.Ok(result);
@@ -62,13 +62,13 @@ public static class InventoryEndpoint
 
 
         //---------------------------------------------------------------Get all shopping items
-        group.MapGet("/shoppingListItems/getAll", async (HttpRequest request, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
+        group.MapGet("/shoppingListItems/getAll", async (IPublicUrlProvider urls, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {
             var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
             if (authResult != Results.Ok()) return authResult;
 
             string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-            string baseUrl = $"{request.Scheme}://{request.Host}";
+            string baseUrl = urls.MediaBaseUrl;
 
             var result = await inventoryService.GetAllShoppingListItemsAsync(groupId, baseUrl, lang);
             return Results.Ok(result);

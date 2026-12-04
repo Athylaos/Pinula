@@ -41,17 +41,17 @@ namespace Pinula.API.Endpoints
             }).RequireRateLimiting("AuthStrictPolicy");
 
             //---------------------------------------------------------------GetMe
-            group.MapGet("/getMe", async (HttpRequest request, ClaimsPrincipal user, IUserBackendService service) =>
+            group.MapGet("/getMe", async (IPublicUrlProvider urls, ClaimsPrincipal user, IUserBackendService service) =>
             {
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
                 var userData = await service.GetMeAsync(user.GetUserId(), baseUrl);
                 return userData != null ? Results.Ok(userData) : Results.NotFound("User not found");
             }).RequireAuthorization();
 
             //---------------------------------------------------------------GetUserDisplay
-            group.MapGet("/getUserDisplay/{userId:guid}", async (HttpRequest request, Guid userId, IUserBackendService service) =>
+            group.MapGet("/getUserDisplay/{userId:guid}", async (IPublicUrlProvider urls, Guid userId, IUserBackendService service) =>
             {
-                string baseUrl = $"{request.Scheme}://{request.Host}";
+                string baseUrl = urls.MediaBaseUrl;
                 var userData = await service.GetUserDisplayAsync(userId, baseUrl);
                 return userData != null ? Results.Ok(userData) : Results.NotFound();
             });
