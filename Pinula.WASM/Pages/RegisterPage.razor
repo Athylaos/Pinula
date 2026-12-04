@@ -13,19 +13,19 @@
 
 <div class="login-page">
     <div class="login-container">
-        
+
         <div class="header-section">
             <h1 class="login-title">@Localizer["Register"]</h1>
             <p class="login-subtitle">@Localizer["JoinUs"]</p>
         </div>
-        
+
         @if (!emailEntered)
         {
             <div class="form-section">
                 <div class="input-group">
                     <input type="email" placeholder="Email" @bind="emailEntry" class="custom-input" />
                 </div>
-                
+
                 @if (indicatorVisibility)
                 {
                     <div class="error-message">
@@ -66,7 +66,7 @@
                                @onkeydown="@(e => HandleKeyDown(e, localIndex))" />
                     }
                 </div>
-                
+
                 @if (indicatorVisibility)
                 {
                     <div class="error-message">
@@ -155,7 +155,7 @@
     private bool emailEntered = false;
     private bool codeEntered = false;
     private Guid? authenticationToken;
-    
+
     private async Task SendCode()
     {
         if (string.IsNullOrWhiteSpace(emailEntry) || !IsValidEmail(emailEntry))
@@ -177,10 +177,10 @@
                 return;
             }
 
-            var response = await UserApiClient.SendCodeRequest(new VerificationCodeRequestDto 
-            { 
-                Email = emailEntry, 
-                CodeType = VerificationCodeType.Registration 
+            var response = await UserApiClient.SendCodeRequest(new VerificationCodeRequestDto
+            {
+                Email = emailEntry,
+                CodeType = VerificationCodeType.Registration
             });
 
             if (response.Successful)
@@ -219,7 +219,7 @@
                 Code = verificationCodeEntry
             });
 
-            if (result.Success && result.VerificationToken != null)
+            if (result.Successful && result.VerificationToken != null)
             {
                 authenticationToken = result.VerificationToken;
                 codeEntered = true;
@@ -337,7 +337,7 @@
     private async Task BackBtn() => await JSRuntime.InvokeVoidAsync("history.go", -2);
 
     private void SkipBtn() => NavManager.NavigateTo("/");
-    
+
     //Verification code input
     private ElementReference[] inputRefs = new ElementReference[6];
     private string[] codeDigits = new string[6] { "", "", "", "", "", "" };
@@ -345,7 +345,7 @@
     private async Task HandleInput(ChangeEventArgs e, int index)
     {
         string val = e.Value?.ToString() ?? "";
-        
+
         if (val.Length > 1)
         {
             var chars = val.Where(char.IsLetterOrDigit).Take(6).ToArray();
@@ -353,21 +353,21 @@
             {
                 codeDigits[i] = i < chars.Length ? chars[i].ToString().ToUpper() : "";
             }
-            
+
             verificationCodeEntry = string.Join("", codeDigits);
-            
+
             if (chars.Length > 0)
             {
                 await inputRefs[Math.Min(chars.Length, 5)].FocusAsync();
             }
             return;
         }
-        
+
         if (!string.IsNullOrEmpty(val) && char.IsLetterOrDigit(val[0]))
         {
             codeDigits[index] = val.ToUpper();
             verificationCodeEntry = string.Join("", codeDigits);
-            
+
             if (index < 5)
             {
                 await inputRefs[index + 1].FocusAsync();
