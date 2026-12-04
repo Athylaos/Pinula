@@ -9,6 +9,7 @@ using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Pinula.Shared.Constants;
 
@@ -299,20 +300,32 @@ namespace Pinula.API.Services
                 var oldCodes = await _db.VerificationCodes.Where(c => c.Email == cleanEmail && c.Type == dto.CodeType).ToListAsync();
                 _db.VerificationCodes.RemoveRange(oldCodes);
 
-                var generatedCode = Random.Shared.Next(100000, 999999).ToString();
-                await _emailService.SendVerificationCodeAsync(cleanEmail, generatedCode, dto.CodeType, lang);
+                var generatedCode = GenerateVerificationCode();
 
-                _db.VerificationCodes.Add(new VerificationCode
+                var verificationCode = new VerificationCode
                 {
                     Email = cleanEmail,
-                    Code = generatedCode,
+                    Code = HashVerificationCode(generatedCode),
                     Type = dto.CodeType,
                     CreatedAt = DateTime.UtcNow,
                     ExpiresAt = DateTime.UtcNow.AddMinutes(15),
                     IsUsed = false,
                     AttemptCount = 0
-                });
+                };
+
+                _db.VerificationCodes.Add(verificationCode);
                 await _db.SaveChangesAsync();
+
+                try
+                {
+                    await _emailService.SendVerificationCodeAsync(cleanEmail, generatedCode, dto.CodeType, lang);
+                }
+                catch
+                {
+                    _db.VerificationCodes.Remove(verificationCode);
+                    await _db.SaveChangesAsync();
+                    throw;
+                }
 
                 return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Code sent." };
             }
@@ -341,7 +354,7 @@ namespace Pinula.API.Services
                     return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, CodeExpired = codeRecord.ExpiresAt < DateTime.UtcNow, RateLimited = codeRecord.AttemptCount >= 5 };
                 }
 
-                if (codeRecord.Code != dto.Code.Trim())
+                if (!VerifyCodeHash(codeRecord.Code, dto.Code))
                 {
                     codeRecord.AttemptCount++;
                     await _db.SaveChangesAsync();
@@ -382,5 +395,16 @@ namespace Pinula.API.Services
             var token = tokenHandler.CreateToken(tokenDescriptor);
             return tokenHandler.WriteToken(token);
         }
+
+        private static string GenerateVerificationCode() =>
+            RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6");
+
+        private static string HashVerificationCode(string code) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code.Trim())));
+
+        private static bool VerifyCodeHash(string storedHash, string providedCode) =>
+            CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(storedHash),
+                SHA256.HashData(Encoding.UTF8.GetBytes(providedCode.Trim())));
     }
 }
