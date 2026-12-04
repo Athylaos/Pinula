@@ -21,8 +21,6 @@ using Pinula.API.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddEndpointsApiExplorer();
-
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
@@ -36,13 +34,7 @@ builder.Services.AddDbContext<PinulaDbContext>(options =>
 TypeAdapterConfig.GlobalSettings.Scan(Assembly.GetExecutingAssembly());
 TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
 
-builder.Services.AddOpenApi(options =>
-{
-    options.AddSchemaTransformer((schema, context, cancellationToken) =>
-    {
-        return Task.CompletedTask;
-    });
-});
+builder.Services.AddOpenApi();
 
 var jwtKey = builder.Configuration["JWTKey:Default"];
 if (string.IsNullOrEmpty(jwtKey))
@@ -159,7 +151,7 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
+if (!app.Environment.IsProduction())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
