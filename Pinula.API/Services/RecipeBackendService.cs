@@ -161,7 +161,7 @@ public class RecipeBackendService : IRecipeBackendService
         if (userDb is null) return recipe;
 
         recipe.UserAlreadyRated = allComments.Any(c => c.UserId == currentUserId && c.Rating != null && c.IsApproved);
-        recipe.IsFavorite = await _db.RecipeUsers.AnyAsync(ru => ru.UserId == currentUserId && ru.IsFavorite);
+        recipe.IsFavorite = await _db.RecipeUsers.AnyAsync(ru => ru.UserId == currentUserId && ru.IsFavorite && ru.RecipeId == recipeId);
 
         if (userDb.GroupId is null) return recipe;
 

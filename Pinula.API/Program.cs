@@ -141,7 +141,7 @@ builder.Services.AddScoped<IUserBackendService, UserBackendService>();
 
 var app = builder.Build();
 
-app.UseExceptionHandler(_ => { });
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
@@ -157,7 +157,7 @@ var localizationOptions = new RequestLocalizationOptions()
 
 app.UseRequestLocalization(localizationOptions);
 
-//app.UseHttpsRedirection();
+app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors();
