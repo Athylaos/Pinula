@@ -16,6 +16,8 @@ appsettings.Development.json
 usersecrets.json
 .env
 
+!Pinula.WASM/wwwroot/appsettings*.json
+
 # Python / Tools
 tools/**/.venv/
 tools/**/__pycache__/

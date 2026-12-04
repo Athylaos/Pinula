@@ -17,28 +17,10 @@ builder.Services.AddScoped<ILocalStorage, BlazorLocalStorage>();
 builder.Services.AddTransient<AuthHttpMessageHandler>();
 builder.Services.AddAuthorizationCore();
 
-builder.Services.AddHttpClient("CookApi", client =>
-    {
-        string configUrl;
-        {
-            var currentHost = builder.HostEnvironment.BaseAddress;
+var apiBaseUrl = builder.Configuration["Api:BaseUrl"]
+                 ?? throw new InvalidOperationException("Api:BaseUrl is missing in wwwroot/appsettings.json.");
 
-            if (currentHost.Contains("stage.pinula.app"))
-            {
-                configUrl = "https://stage-api.pinula.app";
-            }
-            else if (currentHost.Contains("pinula.app") && !currentHost.Contains("stage"))
-            {
-                configUrl = "https://api.pinula.app";
-            }
-            else
-            {
-                configUrl = "http://10.0.20.2:5017/";
-            }
-        }
-
-        client.BaseAddress = new Uri(configUrl);
-    })
+builder.Services.AddHttpClient("CookApi", client => client.BaseAddress = new Uri(apiBaseUrl))
     .AddHttpMessageHandler<AuthHttpMessageHandler>();
 
 
