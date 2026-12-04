@@ -18,26 +18,23 @@ namespace Pinula.API.Services
     public class UserBackendService : IUserBackendService
     {
         private readonly PinulaDbContext _db;
-        private readonly IConfiguration _config;
         private readonly ILogger<UserBackendService> _logger;
         private readonly IEmailService _emailService;
         private readonly IImageProcessingService _imageService;
-        private readonly IWebHostEnvironment _env;
+        private readonly ITokenService _tokenService;
 
         public UserBackendService(
             PinulaDbContext db,
-            IConfiguration config,
             ILogger<UserBackendService> logger,
             IEmailService emailService,
             IImageProcessingService imageProcessingService,
-            IWebHostEnvironment env)
+            ITokenService tokenService)
         {
             _db = db;
-            _config = config;
             _logger = logger;
             _emailService = emailService;
             _imageService = imageProcessingService;
-            _env = env;
+            _tokenService = tokenService;
         }
 
         public async Task<bool> VerifyTokenAsync(Guid userId)
@@ -103,7 +100,7 @@ namespace Pinula.API.Services
                     return new LoginResponse { Successful = false, StatusCode = 401, Message = "Invalid credentials." };
                 }
 
-                var token = GenerateJwtToken(user);
+                var token = _tokenService.CreateAccessToken(user);
 
                 return new LoginResponse
                 {
@@ -371,29 +368,6 @@ namespace Pinula.API.Services
                 _logger.LogError(ex, "Error verifying code for {Email}", dto.Email);
                 return new VerificationCodeResponseDto { Successful = false, StatusCode = 500, Message = "Error verifying code." };
             }
-        }
-
-        private string GenerateJwtToken(User user)
-        {
-            var tokenHandler = new JwtSecurityTokenHandler();
-            var keyString = _config["JWTKey:Default"];
-            if (string.IsNullOrEmpty(keyString)) throw new Exception("JWT Key is missing in appsettings.json");
-
-            var key = Encoding.ASCII.GetBytes(keyString);
-            var tokenDescriptor = new SecurityTokenDescriptor
-            {
-                Subject = new ClaimsIdentity(new[]
-                {
-                    new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                    new Claim(ClaimTypes.Email, user.Email),
-                    new Claim(ClaimTypes.Role, user.Role ?? "user")
-                }),
-                Expires = DateTime.UtcNow.AddDays(30),
-                SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
-            };
-
-            var token = tokenHandler.CreateToken(tokenDescriptor);
-            return tokenHandler.WriteToken(token);
         }
 
         private static string GenerateVerificationCode() =>

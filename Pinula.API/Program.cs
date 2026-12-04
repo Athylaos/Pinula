@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +18,8 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+
+using Pinula.API.Extensions;
 using Pinula.API.Options;
 
 
@@ -36,32 +40,23 @@ TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
 
 builder.Services.AddOpenApi();
 
-var jwtKey = builder.Configuration["JWTKey:Default"];
-if (string.IsNullOrEmpty(jwtKey))
-{
-    throw new Exception("JWT Key is missing in configuration!");
-}
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer();
 
-var key = Encoding.ASCII.GetBytes(jwtKey);
-
-builder.Services.AddAuthentication(x =>
-{
-    x.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    x.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-})
-.AddJwtBearer(x =>
-{
-    x.RequireHttpsMetadata = false;
-    x.SaveToken = true;
-    x.TokenValidationParameters = new TokenValidationParameters
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtOptions>>((bearer, jwt) =>
     {
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(key),
-        ValidateIssuer = false,
-        ValidateAudience = false,
-        ClockSkew = TimeSpan.Zero
-    };
-});
+        bearer.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Value.Key)),
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Value.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Value.Audience,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
 
 builder.Services.AddAuthorization(options =>
 {
@@ -105,9 +100,17 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddHealthChecks();
 builder.Services.AddLocalization();
-builder.Services.AddScoped<ITranslationService, TranslationService>();
-builder.Services.AddHttpClient<IEmailService, EmailService>();
+builder.Services.AddSingleton<ITranslationService, TranslationService>();
+builder.Services.AddHttpClient<IEmailService, EmailService>((sp, client) =>
+{
+    var resend = sp.GetRequiredService<IOptions<ResendOptions>>().Value;
+    client.BaseAddress = new Uri("https://api.resend.com/");
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resend.ApiKey);
+});
 builder.Services.AddScoped<IImageProcessingService, ImageProcessingService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ITokenService, TokenService>();
+builder.Services.AddSingleton<IPublicUrlProvider, PublicUrlProvider>();
 
 builder.Services.AddScoped<ICategoryBackendService, CategoryBackendService>();
 builder.Services.AddScoped<IIngredientBackendService, IngredientBackendService>();
@@ -117,24 +120,12 @@ builder.Services.AddScoped<IRecipeBackendService, RecipeBackendService>();
 builder.Services.AddScoped<IUnitBackendService, UnitBackendService>();
 builder.Services.AddScoped<IUserBackendService, UserBackendService>();
 
-builder.Services.AddOptions<PublicUrlOptions>()
-    .BindConfiguration(PublicUrlOptions.SectionName)
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-builder.Services.AddSingleton<IPublicUrlProvider, PublicUrlProvider>();
-
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
-
-builder.Services.AddOptions<CorsOriginsOptions>()
-    .BindConfiguration(CorsOriginsOptions.SectionName)
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
+builder.Services
+    .AddValidatedOptions<PublicUrlOptions>(PublicUrlOptions.SectionName)
+    .AddValidatedOptions<CorsOriginsOptions>(CorsOriginsOptions.SectionName)
+    .AddValidatedOptions<JwtOptions>(JwtOptions.SectionName)
+    .AddValidatedOptions<ResendOptions>(ResendOptions.SectionName)
+    .AddValidatedOptions<DeepLOptions>(DeepLOptions.SectionName);
 
 builder.Services.AddCors();
 

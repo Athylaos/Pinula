@@ -3,8 +3,11 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
+
 using Pinula.Shared.Enums;
 using Pinula.API.Interface;
+using Pinula.API.Options;
 using Pinula.API.Resources;
 
 namespace Pinula.API.Services;
@@ -12,20 +15,16 @@ namespace Pinula.API.Services;
 public class EmailService : IEmailService
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
     private readonly ILogger<EmailService> _logger;
     private readonly IStringLocalizer<App> _localizer;
+    private readonly ResendOptions _options;
 
-    public EmailService(HttpClient httpClient, IConfiguration configuration, ILogger<EmailService> logger, IStringLocalizer<App> localizer)
+    public EmailService(HttpClient httpClient, IOptions<ResendOptions> options, ILogger<EmailService> logger, IStringLocalizer<App> localizer)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
         _logger = logger;
         _localizer = localizer;
-
-        var apiKey = _configuration["Resend:ApiKey"];
-        _httpClient.BaseAddress = new Uri("https://api.resend.com/");
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        _options = options.Value;
     }
 
     public async Task SendVerificationCodeAsync(string email, string code, VerificationCodeType type, string culture = "en")
@@ -36,7 +35,7 @@ public class EmailService : IEmailService
 
         var subject = GetSubjectForType(type);
         var htmlContent = GetEmailTemplate(code, type, cultureInfo);
-        var fromEmail = _configuration["Resend:FromEmail"] ?? "Pinula <noreply@pinula.app>";
+        var fromEmail = _options.FromEmail;
 
         var payload = new
         {
@@ -105,23 +104,23 @@ public class EmailService : IEmailService
                      <meta name="viewport" content="width=device-width, initial-scale=1.0">
                      <style>
                          @import url('https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap');
-                         
-                         body { 
-                             font-family: 'Nunito', 'Segoe UI', Tahoma, sans-serif; 
-                             background-color: #1f1f1f; 
-                             color: #f1f2f6; 
-                             margin: 0; 
-                             padding: 40px 20px; 
+
+                         body {
+                             font-family: 'Nunito', 'Segoe UI', Tahoma, sans-serif;
+                             background-color: #1f1f1f;
+                             color: #f1f2f6;
+                             margin: 0;
+                             padding: 40px 20px;
                              -webkit-font-smoothing: antialiased;
                          }
-                         .card { 
-                             max-width: 500px; 
-                             margin: 0 auto; 
-                             background-color: #212121; 
-                             border-radius: 20px; 
-                             border: 1px solid rgba(255, 255, 255, 0.05); 
-                             padding: 40px 30px; 
-                             text-align: center; 
+                         .card {
+                             max-width: 500px;
+                             margin: 0 auto;
+                             background-color: #212121;
+                             border-radius: 20px;
+                             border: 1px solid rgba(255, 255, 255, 0.05);
+                             padding: 40px 30px;
+                             text-align: center;
                              box-shadow: 0 10px 40px rgba(0,0,0,0.4);
                          }
                          .logo-img {
@@ -135,7 +134,7 @@ public class EmailService : IEmailService
                              outline: none;
                          }
                          h2 {
-                             font-family: 'Alegreya', Georgia, serif; 
+                             font-family: 'Alegreya', Georgia, serif;
                              font-size: 1.8rem;
                              margin-top: 0;
                              margin-bottom: 12px;
@@ -147,17 +146,17 @@ public class EmailService : IEmailService
                              line-height: 1.5;
                              margin-bottom: 25px;
                          }
-                         .code-box { 
-                             background-color: #112718; 
-                             border: 1px dashed rgba(99, 240, 189, 0.6); 
-                             border-radius: 16px; 
-                             padding: 20px 25px; 
-                             font-size: 2.5rem; 
-                             font-weight: 800; 
-                             color: #63f0bd; 
-                             letter-spacing: 8px; 
-                             margin: 0 auto 30px auto; 
-                             display: inline-block; 
+                         .code-box {
+                             background-color: #112718;
+                             border: 1px dashed rgba(99, 240, 189, 0.6);
+                             border-radius: 16px;
+                             padding: 20px 25px;
+                             font-size: 2.5rem;
+                             font-weight: 800;
+                             color: #63f0bd;
+                             letter-spacing: 8px;
+                             margin: 0 auto 30px auto;
+                             display: inline-block;
                              box-shadow: inset 0 0 15px rgba(29, 73, 52, 0.3);
                          }
                          .validity-box {
@@ -171,10 +170,10 @@ public class EmailService : IEmailService
                          .validity-box strong {
                              color: #e0e0e0;
                          }
-                         .footer { 
-                             font-size: 0.8rem; 
-                             color: #666; 
-                             margin-top: 40px; 
+                         .footer {
+                             font-size: 0.8rem;
+                             color: #666;
+                             margin-top: 40px;
                              text-transform: uppercase;
                              letter-spacing: 1px;
                          }
@@ -182,21 +181,21 @@ public class EmailService : IEmailService
                  </head>
                  <body>
                      <div class="card">
-                         <img src="https://api-pinula.hykys.eu/images/icons/pinula_logo_1024.png" 
-                              alt="Pinula logo" 
-                              class="logo-img" 
-                              width="64" 
+                         <img src="https://api-pinula.hykys.eu/images/icons/pinula_logo_1024.png"
+                              alt="Pinula logo"
+                              class="logo-img"
+                              width="64"
                               height="64" />
 
                          <h2>{{title}}</h2>
                          <p>{{bodyPrefix}}</p>
-                         
+
                          <div class="code-box">{{code}}</div>
-                         
+
                          <div class="validity-box">
                              {{validity}}
                          </div>
-                         
+
                          <div class="footer">&copy; {{year}} Pinula. {{rights}}</div>
                      </div>
                  </body>

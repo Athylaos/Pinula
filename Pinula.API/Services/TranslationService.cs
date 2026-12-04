@@ -1,22 +1,16 @@
 using Pinula.API.Interface;
 using DeepL;
 
+using Microsoft.Extensions.Options;
+
+using Pinula.API.Options;
+
 namespace Pinula.API.Services
 {
-    public class TranslationService : ITranslationService
+    public class TranslationService(IOptions<DeepLOptions> options) : ITranslationService
     {
-        private readonly Translator _translator;
+        private readonly Translator _translator = new(options.Value.ApiKey);
 
-        public TranslationService(IConfiguration config)
-        {
-            var apiKey = config["DeepL:ApiKey"];
-
-            if (string.IsNullOrEmpty(apiKey))
-            {
-                throw new ArgumentNullException(nameof(apiKey), "DeepL ApiKey missing in configuration");
-            }
-            _translator = new Translator(apiKey);
-        }
         public async Task<string?> TranslateTextAsync(string text, string targetLanguageCode)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;

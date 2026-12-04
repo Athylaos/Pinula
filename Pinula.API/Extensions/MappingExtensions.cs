@@ -2,7 +2,7 @@ using System.Globalization;
 
 using Mapster;
 
-namespace Pinula.API;
+namespace Pinula.API.Extensions;
 
 public static class MappingExtensions
 {

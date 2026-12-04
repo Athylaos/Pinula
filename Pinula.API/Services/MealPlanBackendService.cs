@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Mapster;
 using Pinula.API;
 using Pinula.API.Context;
+using Pinula.API.Extensions;
 using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Services;
