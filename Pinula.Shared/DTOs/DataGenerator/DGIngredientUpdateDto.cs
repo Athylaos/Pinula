@@ -11,7 +11,7 @@ public class DGIngredientUpdateDto
     public bool IsGlutenFree { get; set; }
     public bool IsLactoseFree { get; set; }
 
-    public string ImageUrl { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
 
     public string? NutriScore { get; set; }
     public int? NovaClassification { get; set; }

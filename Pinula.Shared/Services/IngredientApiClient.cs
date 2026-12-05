@@ -256,14 +256,13 @@ namespace Pinula.Shared.Services
                 var url = $"{BaseUrl}/deleteAdmin/{id}";
                 var response = await _httpClient.DeleteAsync(url);
 
-                if (response is null)
+                if (!response.IsSuccessStatusCode)
                 {
-                    return new GeneralResponse() { StatusCode = (int)HttpStatusCode.NotFound, Successful = false, Message = "Api endpoint not found" };
+                    return new GeneralResponse() { StatusCode = (int)response.StatusCode, Successful = false, Message = "Error while deleting ingredient" };
                 }
-                else
-                {
-                    return await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                }
+
+                return await response.Content.ReadFromJsonAsync<GeneralResponse>() ?? new GeneralResponse() { StatusCode = 500, Successful = false, Message = "Error while deleting ingredient, server returned null" };
+
             }
             catch (Exception ex)
             {

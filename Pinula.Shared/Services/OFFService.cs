@@ -148,7 +148,11 @@ namespace Pinula.Shared.Services
             }
             else
             {
-                string cleanTerm = filter.SearchTerm.Trim();
+                string cleanTerm = string.Empty;
+                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+                {
+                    cleanTerm = filter.SearchTerm.Trim();
+                }
 
                 if (!cleanTerm.EndsWith(" ") && cleanTerm.Length > 2)
                 {

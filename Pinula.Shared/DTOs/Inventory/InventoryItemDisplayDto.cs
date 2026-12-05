@@ -3,8 +3,8 @@ namespace Pinula.Shared.DTOs;
 public class InventoryItemDisplayDto
 {
     public Guid Id { get; set; }
-    public IngredientPreviewDto Ingredient { get; set; }
-    public UnitPreviewDto Unit { get; set; }
+    public IngredientPreviewDto Ingredient { get; set; } = new();
+    public UnitPreviewDto Unit { get; set; } = new();
 
     public decimal Quantity { get; set; }
     public decimal QuantityInGrams { get; set; }
