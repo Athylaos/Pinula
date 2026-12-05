@@ -1,0 +1,138 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.RateLimiting;
+
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+using Npgsql;
+
+using Pinula.API.Context;
+using Pinula.API.Interface;
+using Pinula.API.Options;
+using Pinula.API.Services;
+using Pinula.Shared.Constants;
+
+namespace Pinula.API.Extensions;
+
+public static class ServiceCollectionExtensions
+{
+    public static IServiceCollection AddPinulaOptions(this IServiceCollection services) => services
+        .AddValidatedOptions<PublicUrlOptions>(PublicUrlOptions.SectionName)
+        .AddValidatedOptions<CorsOriginsOptions>(CorsOriginsOptions.SectionName)
+        .AddValidatedOptions<JwtOptions>(JwtOptions.SectionName)
+        .AddValidatedOptions<ResendOptions>(ResendOptions.SectionName)
+        .AddValidatedOptions<DeepLOptions>(DeepLOptions.SectionName);
+
+    public static IServiceCollection AddPinulaDatabase(this IServiceCollection services, IConfiguration configuration)
+    {
+        var dataSourceBuilder = new NpgsqlDataSourceBuilder(configuration.GetConnectionString("DefaultConnection"));
+        dataSourceBuilder.EnableDynamicJson();
+        var dataSource = dataSourceBuilder.Build();
+
+        services.AddDbContext<PinulaDbContext>(options =>
+            options.UseNpgsql(dataSource).UseSnakeCaseNamingConvention());
+        return services;
+    }
+
+    public static IServiceCollection AddPinulaAuthentication(this IServiceCollection services)
+    {
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((bearer, jwt) =>
+            {
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Value.Key)),
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Value.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Value.Audience,
+                    ClockSkew = TimeSpan.FromSeconds(30)
+                };
+            });
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AuthorizationPolicies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
+
+        return services;
+    }
+
+    public static IServiceCollection AddPinulaRateLimiting(this IServiceCollection services)
+    {
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            options.AddPolicy(RateLimitPolicies.AuthStrict, ctx =>
+                FixedWindowPerClient(ctx, permitLimit: 3, queueLimit: 0));
+
+            options.AddPolicy(RateLimitPolicies.General, ctx =>
+                FixedWindowPerClient(ctx, permitLimit: 100, queueLimit: 2));
+        });
+        return services;
+    }
+
+    private static RateLimitPartition<string> FixedWindowPerClient(HttpContext ctx, int permitLimit, int queueLimit) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = queueLimit
+            });
+
+    public static IServiceCollection AddPinulaCors(this IServiceCollection services)
+    {
+        services.AddCors();
+        services.AddOptions<CorsOptions>()
+            .Configure<IOptions<CorsOriginsOptions>>((cors, origins) =>
+                cors.AddDefaultPolicy(policy => policy
+                    .WithOrigins(origins.Value.AllowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials()));
+        return services;
+    }
+
+    public static IServiceCollection AddPinulaForwardedHeaders(this IServiceCollection services) =>
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardedForHeaderName = "CF-Connecting-IP";
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
+
+    public static IServiceCollection AddPinulaServices(this IServiceCollection services)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IPublicUrlProvider, PublicUrlProvider>();
+        services.AddSingleton<ITranslationService, TranslationService>();
+        services.AddScoped<IImageProcessingService, ImageProcessingService>();
+
+        services.AddHttpClient<IEmailService, EmailService>((sp, client) =>
+        {
+            var resend = sp.GetRequiredService<IOptions<ResendOptions>>().Value;
+            client.BaseAddress = new Uri("https://api.resend.com/");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resend.ApiKey);
+        });
+
+        services.AddScoped<ICategoryBackendService, CategoryBackendService>();
+        services.AddScoped<IIngredientBackendService, IngredientBackendService>();
+        services.AddScoped<IInventoryBackendService, InventoryBackendService>();
+        services.AddScoped<IMealPlanBackendService, MealPlanBackendService>();
+        services.AddScoped<IRecipeBackendService, RecipeBackendService>();
+        services.AddScoped<IUnitBackendService, UnitBackendService>();
+        services.AddScoped<IUserBackendService, UserBackendService>();
+        return services;
+    }
+}
