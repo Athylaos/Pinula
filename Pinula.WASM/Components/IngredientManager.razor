@@ -104,7 +104,7 @@
                     <div class="mb-3 text-muted small">Creator: @currentIngredient.UserEmail</div>
                     <div class="mb-3 text-muted small">Created at: @currentIngredient.IngredientCreated</div>
                 }
-                
+
 
                 <div class="mb-3">
                     <label class="form-label fw-bold">Name (English)</label>
@@ -373,7 +373,7 @@
                     ToDefaultUnit = u.AmountInGrams
                 }).ToList();
             }
-            
+
         }
         else
         {
@@ -418,7 +418,7 @@
 
         if (selectedFile != null)
         {
-            fileStream = selectedFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+            fileStream = selectedFile.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
             fileName = selectedFile.Name;
             contentType = selectedFile.ContentType;
         }

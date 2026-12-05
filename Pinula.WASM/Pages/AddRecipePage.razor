@@ -358,7 +358,7 @@
 
 
         var buffer = new byte[_selectedPhoto.Size];
-        using var stream = _selectedPhoto.OpenReadStream(maxAllowedSize: 5120000);
+        using var stream = _selectedPhoto.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
         await stream.ReadAsync(buffer);
 
         SelectedImagePreview = $"data:{_selectedPhoto.ContentType};base64,{Convert.ToBase64String(buffer)}";
@@ -399,7 +399,7 @@
             }
         }
         GetAllCategoriesIds(RootCategories);
-        
+
         var dto = new RecipeCreateDto
         {
             Title = Title,

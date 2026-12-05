@@ -64,8 +64,8 @@
                         <InputFile OnChange="LoadPhoto" style="display: none;" />
                     </label>
                 </div>
-                
-                
+
+
                 <h5 class="value fs-4">* Nutrients for 100g</h5>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
@@ -101,7 +101,7 @@
                         <input type="number" class="custom-select" @bind="newIngDto.Salt" />
                     </div>
                 </div>
-                
+
                 <h5 class="value fs-4">* @Localizer["Diets"]</h5>
                 <div class="row g-2 mb-3">
                     <div class="col-6 flex-row" style="padding-right: 30px;">
@@ -183,12 +183,12 @@
                 <button class="btn btn-link text-gray w-100" @onclick="() => IsVisible = false">@Localizer["BackToSearch"]</button>
             </div>
         </div>
-    </div>    
+    </div>
 }
-    
+
 @code {
     [Parameter] public bool IsVisible { get; set; }
-    
+
     private IngredientCreateDto newIngDto = new();
     private List<IngredientUnitPreviewDto> additionalUnits = new();
     private List<ShoppingCategoryDisplayDto> shoppingCategories = new();
@@ -238,7 +238,7 @@
     private string SelectedImagePreview { get; set; } = string.Empty;
     private IBrowserFile? _selectedPhoto;
     private Guid? shoppingCategoryId;
-    
+
     protected override async Task OnInitializedAsync()
     {
         cultureCode = await LocalStorage.GetStringAsync("culture") ?? string.Empty;
@@ -246,8 +246,8 @@
         availableUnits = allUnits;
         shoppingCategories = await IngredientApiClient.GetAllShoppingCategories();
     }
-    
-    
+
+
     private async Task HandleMainUnitChange(ChangeEventArgs e)
     {
         if (Guid.TryParse(e.Value?.ToString(), out var unitId))
@@ -303,7 +303,7 @@
         additionalUnits.Remove(opt);
         UpdateAvailableUnits();
     }
-    
+
     private async Task LoadPhoto(InputFileChangeEventArgs e)
     {
 
@@ -311,20 +311,20 @@
 
 
         var buffer = new byte[_selectedPhoto.Size];
-        using var stream = _selectedPhoto.OpenReadStream(maxAllowedSize: 5120000);
+        using var stream = _selectedPhoto.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
         await stream.ReadAsync(buffer);
 
         SelectedImagePreview = $"data:{_selectedPhoto.ContentType};base64,{Convert.ToBase64String(buffer)}";
     }
 
-    
+
     private async Task SaveNewIngredient()
     {
         if(cultureCode == "cs" && string.IsNullOrWhiteSpace(nameCs)){ warningText = "Czech name is mandatory"; return; }
         if(cultureCode == "en" && string.IsNullOrWhiteSpace(nameEn)){ warningText = "English name is mandatory"; return; }
         if (selectedMainUnitId is null) { warningText = "Preferred unit has to be selected"; return; }
         if (shoppingCategoryId is null) { warningText = "Category has to be selected"; return; }
-        
+
         if (newIngDto.Calories < 0) { warningText = "Calories can't be negative"; return; }
         if (newIngDto.Proteins < 0) { warningText = "Proteins can't be negative"; return; }
         if (newIngDto.Fats < 0) { warningText = "Fats can't be negative"; return; }

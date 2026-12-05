@@ -275,7 +275,6 @@
     private readonly RecipeFilterParameters _fvFilter = new() { OnlyFavorites = true, Amount = 6 };
 
     private IBrowserFile? selectedFile;
-    private long maxFileSize = 1024 * 1024 * 10;
 
     protected override async Task OnInitializedAsync()
     {
@@ -388,7 +387,7 @@
         {
             if (selectedFile != null)
             {
-                stream = selectedFile.OpenReadStream(maxFileSize);
+                stream = selectedFile.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
             }
 
             var response = await UserApiClient.UpdateUserAsync(

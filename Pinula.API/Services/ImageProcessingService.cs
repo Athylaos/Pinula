@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 using SkiaSharp;
 
@@ -12,7 +13,10 @@ public class ImageProcessingService : IImageProcessingService
 {
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<ImageProcessingService> _logger;
-    private static readonly string[] AllowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
+    private const int MaxDimension = 10_000;
+    private const long MaxPixels = 40_000_000;
+    private static readonly SKEncodedImageFormat[] AllowedFormats =
+        [SKEncodedImageFormat.Jpeg, SKEncodedImageFormat.Png, SKEncodedImageFormat.Webp];
 
     public ImageProcessingService(IWebHostEnvironment env, ILogger<ImageProcessingService> logger)
     {
@@ -34,9 +38,9 @@ public class ImageProcessingService : IImageProcessingService
         if (imageFile is not { Length: > 0 })
             return new ImageProcessResult(false, 400, ErrorMessage: "No image file provided.");
 
-        var extension = Path.GetExtension(imageFile.FileName).ToLowerInvariant();
-        if (!AllowedExtensions.Contains(extension))
-            return new ImageProcessResult(false, 400, ErrorMessage: "Unsupported image format.");
+        if (imageFile.Length > ImageUploadLimits.MaxFileSizeBytes)
+            return new ImageProcessResult(false, 413, ErrorMessage: "Image file is too large.");
+
 
         var uploadFolder = Path.Combine(_env.WebRootPath, "images", subfolder);
         if (!Directory.Exists(uploadFolder))
@@ -52,8 +56,19 @@ public class ImageProcessingService : IImageProcessingService
         try
         {
             await using var stream = imageFile.OpenReadStream();
-            using var originalBitmap = SKBitmap.Decode(stream);
 
+            using var codec = SKCodec.Create(stream);
+            if (codec is null)
+                return new ImageProcessResult(false, 400, ErrorMessage: "Invalid or corrupted image file.");
+
+            if (!AllowedFormats.Contains(codec.EncodedFormat))
+                return new ImageProcessResult(false, 415, ErrorMessage: "Unsupported image format.");
+
+            var info = codec.Info;
+            if (info.Width > MaxDimension || info.Height > MaxDimension || (long)info.Width * info.Height > MaxPixels)
+                return new ImageProcessResult(false, 400, ErrorMessage: "Image dimensions are too large.");
+
+            using var originalBitmap = SKBitmap.Decode(codec);
             if (originalBitmap is null)
                 return new ImageProcessResult(false, 400, ErrorMessage: "Invalid or corrupted image file.");
 
@@ -67,7 +82,7 @@ public class ImageProcessingService : IImageProcessingService
             using var skImage = SKImage.FromBitmap(processedBitmap);
             using var encodedData = skImage.Encode(SKEncodedImageFormat.Webp, quality);
 
-            await using var outputStream = File.OpenWrite(filePath);
+            await using var outputStream = File.Create(filePath);
             encodedData.SaveTo(outputStream);
 
             if (!string.IsNullOrWhiteSpace(oldFileName))
