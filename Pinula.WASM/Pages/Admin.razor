@@ -1,17 +1,18 @@
 ﻿@page "/admin"
 @using Pinula.WASM.Components
 @using Microsoft.AspNetCore.Authorization
-@attribute [Authorize(Roles = "admin")]
+@using Pinula.Shared.Constants
+@attribute [Authorize(Roles = Roles.Admin)]
 
 <div style="background: LightGrey; width: 100vw; position:relative; left: 50%; right: 50%; margin-left: -50vw; margin-right: -50vw;">
     <div style="margin:0 30px;">
         <ul class="nav nav-tabs mb-4 pt-1">
             <li>
-                <button class="nav-link @(activeTab == "categories" ? "active" : "")" 
+                <button class="nav-link @(activeTab == "categories" ? "active" : "")"
                         @onclick='() => activeTab = "categories"'>Categories</button>
             </li>
             <li>
-                <button class="nav-link @(activeTab == "units" ? "active" : "")" 
+                <button class="nav-link @(activeTab == "units" ? "active" : "")"
                         @onclick='() => activeTab = "units"'>Units</button>
             </li>
             <li>

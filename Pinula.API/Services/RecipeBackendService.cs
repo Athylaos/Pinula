@@ -37,7 +37,7 @@ public class RecipeBackendService : IRecipeBackendService
 
         var query = _db.Recipes.AsNoTracking().AsQueryable();
 
-        if (userDb is not null && userDb.Role == "admin" && filter.IncludeUnapproved)
+        if (userDb is not null && userDb.Role == Roles.Admin && filter.IncludeUnapproved)
         {
             //Admin
         }

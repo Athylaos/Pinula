@@ -2,6 +2,7 @@ using Pinula.Shared.DTOs;
 using System.Globalization;
 using System.Text.Json;
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Endpoints
 {
@@ -9,7 +10,7 @@ namespace Pinula.API.Endpoints
     {
         public static void MapCategoryEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/categories").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/categories").RequireRateLimiting(RateLimitPolicies.General);
 
             group.MapGet("/getAll", async (IPublicUrlProvider urls, ICategoryBackendService categoryService) =>
             {
@@ -55,7 +56,7 @@ namespace Pinula.API.Endpoints
                     _ => Results.Json(response, statusCode: response.StatusCode)
                 };
 
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Delete category
             group.MapDelete("/delete/{id:guid}", async (Guid id, ICategoryBackendService categoryService, IWebHostEnvironment env) =>
@@ -69,7 +70,7 @@ namespace Pinula.API.Endpoints
                     404 => Results.NotFound(response),
                     _ => Results.Json(response, statusCode: response.StatusCode)
                 };
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get all categories admin (Flattened with Level)
             group.MapGet("/getAllAdmin", async (IPublicUrlProvider urls, ICategoryBackendService categoryService) =>
@@ -78,7 +79,7 @@ namespace Pinula.API.Endpoints
 
                 var categories = await categoryService.GetAllAdminCategoriesFlattened(imageBaseUrl);
                 return Results.Ok(categories);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
 
 

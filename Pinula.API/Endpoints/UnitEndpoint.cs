@@ -1,6 +1,7 @@
 using Pinula.Shared.DTOs;
 using System.Globalization;
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Endpoints
 {
@@ -8,7 +9,7 @@ namespace Pinula.API.Endpoints
     {
         public static void MapUnitEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/units").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/units").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Get servingUnits
             group.MapGet("/getServing", async (IUnitBackendService service) =>
@@ -31,21 +32,21 @@ namespace Pinula.API.Endpoints
             {
                 var result = await service.CreateUnitAsync(unit);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Delete unit
             group.MapDelete("/{id:guid}", async (Guid id, IUnitBackendService service) =>
             {
                 var result = await service.DeleteUnitAsync(id);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get units admin
             group.MapGet("/getAdmin", async (IUnitBackendService service) =>
             {
                 var units = await service.GetAdminUnitsAsync();
                 return Results.Ok(units);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
         }
 

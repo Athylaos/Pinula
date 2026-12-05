@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Options;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Services;
 
@@ -23,7 +24,7 @@ public class TokenService(IOptions<JwtOptions> options, TimeProvider timeProvide
             [
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role ?? "user")
+                new Claim(ClaimTypes.Role, user.Role ?? Roles.User)
             ]),
             Issuer = _jwt.Issuer,
             Audience = _jwt.Audience,

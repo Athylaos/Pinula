@@ -4,6 +4,7 @@
 @using Pinula.WASM.Components
 @using Microsoft.Extensions.Localization
 @using System.Globalization
+@using Pinula.Shared.Constants
 @inject IUserApiClient UserApiClient
 @inject IRecipeApiClient RecipeApiClient
 @inject NavigationManager NavManager
@@ -14,7 +15,7 @@
 
 <div class="pf-page-wrapper">
     <LoadingView IsLoading="@isLoading" Text="@Localizer["LoadingProfile"]" IsFullScreen="true">
-        
+
         <div class="pf-main-header">
             <div class="pf-user-meta">
                 <div class="pf-avatar-frame">
@@ -25,12 +26,12 @@
                     <span class="pf-user-email-sub">@userProfile?.Email</span>
                 </div>
             </div>
-            
+
             <div class="pf-header-actions">
                 <button class="pf-icon-action-btn pf-logout-accent" @onclick="HandleLogout" title="@Localizer["LogOut"]">
                     @Localizer["LogOut"]
                 </button>
-                @if(userProfile.Role == "admin")
+                @if(userProfile.Role == Roles.Admin)
                 {
                     <button class="pf-icon-action-btn pf-logout-accent" @onclick="HandleAdmin" title="Administrace">
                         ADMIN
@@ -90,12 +91,12 @@
         </div>
 
         <div class="pf-mid-layout-grid">
-            
+
             <div class="pf-content-card">
                 <div class="pf-card-header-block">
                     <h4>@Localizer["AccountInformations"]</h4>
                 </div>
-                
+
                 @if (isEditing)
                 {
                     <div class="pf-card-scroll-body pf-animate-slide">
@@ -145,7 +146,7 @@
                             <span class="pf-info-title">Email</span>
                             <span class="pf-info-data">@userProfile?.Email</span>
                         </div>
-                        
+
                         <div class="pf-form-actions-row mt-4">
                             <button type="button" class="pf-btn-submit-action" @onclick="ToggleEdit">
                                 <i class="bi bi-pencil-fill me-1"></i>@Localizer["EditProfile"]
@@ -200,13 +201,13 @@
 
         <div class="pf-bottom-fullwidth-section">
             <h3 class="pf-section-heading">@Localizer["MyFavorites"]</h3>
-            
+
             @if (fvRecipes != null && fvRecipes.Any())
             {
-                <RecipeGridVertical HasMoreToLoad="@moreFvRecipesToLoad" 
-                                    IsLoading="@isFvRecipesLoading" 
-                                    OnLoadMore="LoadMoreFvRecipes" 
-                                    OnRecipeSelected="RecipeClicked" 
+                <RecipeGridVertical HasMoreToLoad="@moreFvRecipesToLoad"
+                                    IsLoading="@isFvRecipesLoading"
+                                    OnLoadMore="LoadMoreFvRecipes"
+                                    OnRecipeSelected="RecipeClicked"
                                     Recipes="fvRecipes">
                 </RecipeGridVertical>
             }
@@ -249,7 +250,7 @@
     StatusMessage="@statusMessage"
     Positive="@statusPositive"
     VisibleFor="5">
-    
+
 </ToastTop>
 
 @code {
@@ -391,9 +392,9 @@
             }
 
             var response = await UserApiClient.UpdateUserAsync(
-                updateModel, 
-                stream, 
-                selectedFile?.Name ?? string.Empty, 
+                updateModel,
+                stream,
+                selectedFile?.Name ?? string.Empty,
                 selectedFile?.ContentType ?? string.Empty
             );
 

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Globalization;
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Endpoints
 {
@@ -10,7 +11,7 @@ namespace Pinula.API.Endpoints
     {
         public static void MapUserEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/users").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/users").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Verify token
             group.MapGet("/verifyToken", async (ClaimsPrincipal user, IUserBackendService service) =>
@@ -31,14 +32,14 @@ namespace Pinula.API.Endpoints
             {
                 var result = await service.RegisterAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireRateLimiting("AuthStrictPolicy");
+            }).RequireRateLimiting(RateLimitPolicies.AuthStrict);
 
             //---------------------------------------------------------------UserLogin
             group.MapPost("/login", async (UserLoginDto dto, IUserBackendService service) =>
             {
                 var result = await service.LoginAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireRateLimiting("AuthStrictPolicy");
+            }).RequireRateLimiting(RateLimitPolicies.AuthStrict);
 
             //---------------------------------------------------------------GetMe
             group.MapGet("/getMe", async (IPublicUrlProvider urls, ClaimsPrincipal user, IUserBackendService service) =>
@@ -79,35 +80,35 @@ namespace Pinula.API.Endpoints
 
                 var result = await service.ChangePasswordAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).AllowAnonymous().RequireRateLimiting("AuthStrictPolicy");
+            }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.AuthStrict);
 
             //---------------------------------------------------------------Get all users
             group.MapGet("/admin/all", async (IUserBackendService service) =>
             {
                 var users = await service.AdminGetAllUsersAsync();
                 return Results.Ok(users);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Admin change password
             group.MapPost("/admin/changePassword", async (AdminPasswordChangeDto dto, IUserBackendService service) =>
             {
                 var result = await service.AdminChangePasswordAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Admin change comment permission
             group.MapPost("/admin/toggleCommentPermission/{userId:guid}", async (Guid userId, IUserBackendService service) =>
             {
                 var result = await service.AdminToggleCommentPermissionAsync(userId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Admin change recipe creation permission
             group.MapPost("/admin/toggleRecipePermission/{userId:guid}", async (Guid userId, IUserBackendService service) =>
             {
                 var result = await service.AdminToggleRecipePermissionAsync(userId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
 
             // --------------------------------------------------------------- Send verification code
@@ -118,7 +119,7 @@ namespace Pinula.API.Endpoints
 
                 var result = await service.SendVerificationCodeAsync(dto, lang);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireRateLimiting("AuthStrictPolicy");
+            }).RequireRateLimiting(RateLimitPolicies.AuthStrict);
 
             // --------------------------------------------------------------- Verify code
             group.MapPost("/verifyCode", async (VerificationCodeVerifyDto dto, IUserBackendService service) =>

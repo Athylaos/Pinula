@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pinula.API.Context;
 using Pinula.API.Interface;
 using Pinula.API.Models;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs.DataGenerator;
 
 namespace Pinula.API.Endpoints;
@@ -88,7 +89,7 @@ public static class ScriptEndpoint
 
             return Results.Ok(new { Message = $"Successfully updated {updatedCount} ingredients." });
 
-        }).RequireAuthorization("AdminOnly");
+        }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
 
         group.MapPost("/upload-ingredient-image", async ([FromForm] Guid ingredientId, IFormFile image, PinulaDbContext db, IImageProcessingService imageService) =>
@@ -121,7 +122,7 @@ public static class ScriptEndpoint
 
             return Results.Ok(new { Message = "Image uploaded successfully", ImageUrl = uploadResult.FileName });
 
-        }).RequireAuthorization("AdminOnly").DisableAntiforgery();
+        }).RequireAuthorization(AuthorizationPolicies.AdminOnly).DisableAntiforgery();
 
 
         // POST /script/fix-ingredient-image-urls
@@ -156,7 +157,7 @@ public static class ScriptEndpoint
             await db.SaveChangesAsync();
             return Results.Ok(new { Message = $"Successfully fixed image URLs for {updatedCount} ingredients." });
 
-        }).RequireAuthorization("AdminOnly").DisableAntiforgery();
+        }).RequireAuthorization(AuthorizationPolicies.AdminOnly).DisableAntiforgery();
 
     }
 

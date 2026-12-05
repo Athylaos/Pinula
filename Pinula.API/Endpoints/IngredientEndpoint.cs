@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text;
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Endpoints
 {
@@ -31,7 +32,7 @@ namespace Pinula.API.Endpoints
 
         public static void MapIngredientEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/ingredients").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/ingredients").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Get filtered previews
             group.MapGet("/getFilteredPreviews", async ([AsParameters] IngredientFilterParameters filter, IIngredientBackendService ingredientService, IPublicUrlProvider urls) =>
@@ -77,7 +78,7 @@ namespace Pinula.API.Endpoints
                 var list = await ingredientService.AdminGetPreviews(amount, skip, imageBaseUrl);
 
                 return Results.Ok(list);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get ingredient detail admin
             group.MapGet("/getAdmin/{ingredientId:guid}", async (Guid ingredientId, IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>
@@ -89,7 +90,7 @@ namespace Pinula.API.Endpoints
                 if (dto is null) return Results.NotFound("Ingredient not found");
 
                 return Results.Ok(dto);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Delete ingredient admin
             group.MapDelete("/deleteAdmin/{ingredientId:guid}", async (Guid ingredientId, IIngredientBackendService ingredientService) =>
@@ -97,7 +98,7 @@ namespace Pinula.API.Endpoints
                 var result = await ingredientService.AdminDelete(ingredientId);
 
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Update ingredient admin
             group.MapPut("/updateAdmin", async (HttpRequest request, ClaimsPrincipal user, IIngredientBackendService ingredientService, IWebHostEnvironment env) =>
@@ -136,21 +137,21 @@ namespace Pinula.API.Endpoints
 
                 return Results.Json(result, statusCode: result.StatusCode);
 
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Toggle ingredient approval
             group.MapPost("/admin/toggleApproval/{ingredientId:guid}", async (Guid ingredientId, IIngredientBackendService ingredientService) =>
             {
                 var result = await ingredientService.AdminToggleApproval(ingredientId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Toggle ingredient checked
             group.MapPost("/admin/toggleChecked/{ingredientId:guid}", async (Guid ingredientId, IIngredientBackendService ingredientService) =>
             {
                 var result = await ingredientService.AdminToggleChecked(ingredientId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get shopping categories
             group.MapGet("/shoppingCategories/getAll", async (IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>

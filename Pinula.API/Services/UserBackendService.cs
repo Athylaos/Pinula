@@ -74,7 +74,7 @@ namespace Pinula.API.Services
                     Name = dto.Name,
                     Surname = dto.Surname,
                     UserCreated = DateTime.UtcNow,
-                    Role = "user"
+                    Role = Roles.User
                 };
 
                 _db.Users.Add(newUser);

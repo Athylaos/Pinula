@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Endpoints;
@@ -11,7 +12,7 @@ public static class InventoryEndpoint
 {
     public static void MapInventoryEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/inventory").RequireRateLimiting("GeneralApiPolicy");
+        var group = app.MapGroup("/inventory").RequireRateLimiting(RateLimitPolicies.General);
 
 
         //---------------------------------------------------------------Get all inventory items

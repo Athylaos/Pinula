@@ -21,6 +21,7 @@ using Microsoft.Extensions.Options;
 
 using Pinula.API.Extensions;
 using Pinula.API.Options;
+using Pinula.Shared.Constants;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -60,14 +61,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin"));
+    options.AddPolicy(AuthorizationPolicies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
 });
 
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-    options.AddPolicy("AuthStrictPolicy", httpContext =>
+    options.AddPolicy(RateLimitPolicies.AuthStrict, httpContext =>
     {
         var clientIp = httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
@@ -81,7 +82,7 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    options.AddPolicy("GeneralApiPolicy", httpContext =>
+    options.AddPolicy(RateLimitPolicies.General, httpContext =>
     {
         var clientIp = httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
                        ?? httpContext.Connection.RemoteIpAddress?.ToString()

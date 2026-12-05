@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 
+using Pinula.Shared.Constants;
+
 namespace Pinula.API.Endpoints
 {
     public static class RecipeEndpoint
@@ -11,7 +13,7 @@ namespace Pinula.API.Endpoints
 
         public static void MapRecipeEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/recipes").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/recipes").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Get previews filtered
             group.MapGet("/getPreviews/filtered", async (IPublicUrlProvider urls, [AsParameters] RecipeFilterParameters filter, ClaimsPrincipal user, IRecipeBackendService service) =>
@@ -112,14 +114,14 @@ namespace Pinula.API.Endpoints
             {
                 var result = await service.AdminToggleApprovalAsync(recipeId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Toggle recipe checked
             group.MapPost("/admin/toggleChecked/{recipeId:guid}", async (Guid recipeId, IRecipeBackendService service) =>
             {
                 var result = await service.AdminToggleCheckedAsync(recipeId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get all comments
             group.MapGet("/admin/allComments", async (IRecipeBackendService service) =>
@@ -127,14 +129,14 @@ namespace Pinula.API.Endpoints
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
                 var comments = await service.AdminGetAllCommentsAsync(lang);
                 return Results.Ok(comments);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Toggle commentDto approval
             group.MapPost("/admin/toggleCommentApproval/{commentId:guid}", async (Guid commentId, IRecipeBackendService service) =>
             {
                 var result = await service.AdminToggleCommentApprovalAsync(commentId);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireAuthorization("AdminOnly");
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
         }
 

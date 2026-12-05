@@ -6,6 +6,7 @@ using Pinula.API.Models;
 using System.Globalization;
 using System.Security.Claims;
 using Pinula.API.Interface;
+using Pinula.Shared.Constants;
 
 namespace Pinula.API.Endpoints
 {
@@ -13,7 +14,7 @@ namespace Pinula.API.Endpoints
     {
         public static void MapMealPlanEndpoints(this IEndpointRouteBuilder app)
         {
-            var group = app.MapGroup("/mealplan").RequireRateLimiting("GeneralApiPolicy");
+            var group = app.MapGroup("/mealplan").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Get meal plan
             group.MapGet("/get/{id:guid}", async (IPublicUrlProvider urls, Guid id, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
