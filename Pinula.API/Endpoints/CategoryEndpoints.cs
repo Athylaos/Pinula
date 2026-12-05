@@ -46,7 +46,7 @@ namespace Pinula.API.Endpoints
 
                 var file = form.Files.GetFile("image");
 
-                var response = await categoryService.CreateCategory(dto, file, env);
+                var response = await categoryService.CreateCategory(dto, file);
 
                 return response.StatusCode switch
                 {
@@ -59,9 +59,9 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Delete category
-            group.MapDelete("/delete/{id:guid}", async (Guid id, ICategoryBackendService categoryService, IWebHostEnvironment env) =>
+            group.MapDelete("/delete/{id:guid}", async (Guid id, ICategoryBackendService categoryService) =>
             {
-                var response = await categoryService.DeleteCategory(id, env);
+                var response = await categoryService.DeleteCategory(id);
 
                 return response.StatusCode switch
                 {

@@ -1,16 +1,18 @@
-using Mapster;
 using Microsoft.EntityFrameworkCore;
 using Pinula.API.Context;
-using Pinula.Shared.DTOs;
 using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Projections;
 using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Services;
 
 public class CategoryBackendService : ICategoryBackendService
 {
+    private const string ImageSubfolder = "categories";
+    private const int MaxImageWidth = 800;
+
     private readonly PinulaDbContext _db;
     private readonly ILogger<CategoryBackendService> _logger;
     private readonly IImageProcessingService _imageService;
@@ -69,35 +71,41 @@ public class CategoryBackendService : ICategoryBackendService
         {
             Id = categoryDb.Id,
             ParentCategoryId = categoryDb.ParentCategoryId,
-            Name = categoryDb.Names.GetValueOrDefault(lang) ?? categoryDb.Names.GetValueOrDefault("en") ?? "Category",
-            PictureUrl = $"{baseUrl}{(string.IsNullOrWhiteSpace(categoryDb.PictureUrl) ? ImageConstants.DefaultCategory : categoryDb.PictureUrl)}",
+            Name = GetLocalizedName(categoryDb.Names, lang, fallback: "Category"),
+            PictureUrl = BuildPictureUrl(baseUrl, categoryDb.PictureUrl),
             SortOrder = categoryDb.SortOrder,
             ChildCategories = categoryDb.ChildCategories
                 .OrderBy(sub => sub.SortOrder)
-                .Select(sub => new CategoryDisplayDto()
+                .Select(sub => new CategoryDisplayDto
                 {
                     Id = sub.Id,
                     ParentCategoryId = sub.ParentCategoryId,
-                    Name = sub.Names.GetValueOrDefault(lang) ?? sub.Names.GetValueOrDefault("en") ?? "Subcategory",
-                    PictureUrl = $"{baseUrl}{(string.IsNullOrWhiteSpace(sub.PictureUrl) ? ImageConstants.DefaultCategory : sub.PictureUrl)}",
+                    Name = GetLocalizedName(sub.Names, lang, fallback: "Subcategory"),
+                    PictureUrl = BuildPictureUrl(baseUrl, sub.PictureUrl),
                     SortOrder = sub.SortOrder,
                     ChildCategories = new List<CategoryDisplayDto>()
                 }).ToList()
         };
-
         return categoryDto;
     }
 
-    public async Task<CreateCategoryResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile, IWebHostEnvironment webHostEnvironment)
+    public async Task<CreateCategoryResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile)
     {
-        var finalPhotoUrl = ImageConstants.DefaultCategory;
+        if (createDto.ParentCategory is { } parentId &&
+            !await _db.Categories.AnyAsync(c => c.Id == parentId))
+        {
+            return new CreateCategoryResponse { StatusCode = 400, Message = "Parent category not found" };
+        }
+
+        var pictureFileName = ImageConstants.DefaultCategory;
+        var imageUploaded = false;
 
         if (imageFile is { Length: > 0 })
         {
             var uploadResult = await _imageService.SaveImageAsync(
                 imageFile: imageFile,
-                subfolder: "categories",
-                targetWidth: 800,
+                subfolder: ImageSubfolder,
+                targetWidth: MaxImageWidth,
                 targetHeight: 0,
                 resizeType: ImageResizeType.Max,
                 quality: 100);
@@ -111,7 +119,8 @@ public class CategoryBackendService : ICategoryBackendService
                 };
             }
 
-            finalPhotoUrl = uploadResult.FileName!;
+            pictureFileName = uploadResult.FileName!;
+            imageUploaded = true;
         }
 
         var newCategory = new Category
@@ -120,37 +129,52 @@ public class CategoryBackendService : ICategoryBackendService
             Names = createDto.Names,
             SortOrder = createDto.SortOrder,
             ParentCategoryId = createDto.ParentCategory,
-            PictureUrl = finalPhotoUrl
+            PictureUrl = pictureFileName
         };
 
         _db.Categories.Add(newCategory);
-        await _db.SaveChangesAsync();
 
-        return new CreateCategoryResponse()
-        { StatusCode = 201, Message = "Category created", CreatedCategoryId = newCategory.Id };
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            if (imageUploaded)
+                _imageService.DeleteImage(ImageSubfolder, pictureFileName, ImageConstants.DefaultCategory);
+
+            _logger.LogError(ex, "Failed to save category; uploaded image {FileName} was removed", pictureFileName);
+            throw;
+        }
+
+        return new CreateCategoryResponse
+        {
+            StatusCode = 201,
+            Message = "Category created",
+            CreatedCategoryId = newCategory.Id
+        };
     }
 
-    public async Task<GeneralResponse> DeleteCategory(Guid id, IWebHostEnvironment webHostEnvironment)
+    public async Task<GeneralResponse> DeleteCategory(Guid id)
     {
-        var category = await _db.Categories
-            .Include(c => c.ChildCategories)
-            .Include(c => c.Recipes)
-            .FirstOrDefaultAsync(c => c.Id == id);
+        var category = await _db.Categories.FirstOrDefaultAsync(c => c.Id == id);
+        if (category is null)
+            return new GeneralResponse { StatusCode = 404, Message = "Category not found", Successful = false };
 
-        if (category is null) return new() { StatusCode = 404, Message = "Category not found", Successful = false };
-        if (category.ChildCategories.Any()) return new() { StatusCode = 400, Message = "Category has subcategories", Successful = false };
-        if (category.Recipes.Any()) return new() { StatusCode = 400, Message = "Category is linked to recipes", Successful = false };
+        if (await _db.Categories.AnyAsync(c => c.ParentCategoryId == id))
+            return new GeneralResponse { StatusCode = 400, Message = "Category has subcategories", Successful = false };
 
-        if (category.PictureUrl != ImageConstants.DefaultCategory)
-        {
-            var filePath = Path.Combine(webHostEnvironment.WebRootPath, "images", "categories", category.PictureUrl);
-            if (File.Exists(filePath)) File.Delete(filePath);
-        }
+        if (await _db.Categories.Where(c => c.Id == id).AnyAsync(c => c.Recipes.Any()))
+            return new GeneralResponse { StatusCode = 400, Message = "Category is linked to recipes", Successful = false };
+
+        var pictureFileName = category.PictureUrl;
 
         _db.Categories.Remove(category);
         await _db.SaveChangesAsync();
 
-        return new() { StatusCode = 204, Message = "Category deleted", Successful = true };
+        _imageService.DeleteImage(ImageSubfolder, pictureFileName, ImageConstants.DefaultCategory);
+
+        return new GeneralResponse { StatusCode = 204, Message = "Category deleted", Successful = true };
     }
 
     public async Task<List<AdminCategoryDisplayDto>> GetAllAdminCategoriesFlattened(string baseUrl)
@@ -178,7 +202,7 @@ public class CategoryBackendService : ICategoryBackendService
                     Id = cat.Id,
                     ParentCategoryId = cat.ParentCategoryId,
                     Names = cat.Names,
-                    PictureUrl = $"{baseUrl}{(string.IsNullOrWhiteSpace(cat.PictureUrl) ? ImageConstants.DefaultCategory : cat.PictureUrl)}",
+                    PictureUrl = BuildPictureUrl(baseUrl, cat.PictureUrl),
                     SortOrder = cat.SortOrder,
                     Level = level
                 });
@@ -193,4 +217,18 @@ public class CategoryBackendService : ICategoryBackendService
         Traverse(rootCategories, 0);
         return result;
     }
+
+    private static string GetLocalizedName(Dictionary<string, string> names, string lang, string fallback)
+    {
+        if (names.TryGetValue(lang, out var localized) && !string.IsNullOrWhiteSpace(localized))
+            return localized;
+
+        if (names.TryGetValue("en", out var english) && !string.IsNullOrWhiteSpace(english))
+            return english;
+
+        return fallback;
+    }
+
+    private static string BuildPictureUrl(string baseUrl, string? pictureFileName) =>
+        baseUrl + (string.IsNullOrWhiteSpace(pictureFileName) ? ImageConstants.DefaultCategory : pictureFileName);
 }

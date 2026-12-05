@@ -5,11 +5,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Moq;
 using Pinula.API.Context;
 using Pinula.API.Models;
 using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
-using Moq;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using SkiaSharp;
 
@@ -17,24 +18,30 @@ namespace Pinula.API.Tests.Services;
 
 public class CategoryBackendServiceTests : IDisposable
 {
+    private const string BaseUrl = "https://pinula.app/images/categories/";
+
+    // Valid 1x1 GIF: a real image, but not one of the allowed formats.
+    private const string OnePixelGifBase64 = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
     private readonly PinulaDbContext _db;
     private readonly SqliteConnection _connection;
     private readonly CategoryBackendService _service;
-    private readonly Mock<IWebHostEnvironment> _envMock;
     private readonly string _tempFolderPath;
+    private readonly string _categoryImagesPath;
 
     public CategoryBackendServiceTests()
     {
         (_db, _connection) = TestDbContextFactory.CreateInMemoryDbContext();
 
         _tempFolderPath = Path.Combine(Path.GetTempPath(), "PinulaTestUploads_" + Guid.NewGuid());
-        Directory.CreateDirectory(_tempFolderPath);
+        _categoryImagesPath = Path.Combine(_tempFolderPath, "images", "categories");
+        Directory.CreateDirectory(_categoryImagesPath);
 
-        _envMock = new Mock<IWebHostEnvironment>();
-        _envMock.Setup(e => e.WebRootPath).Returns(_tempFolderPath);
+        var envMock = new Mock<IWebHostEnvironment>();
+        envMock.Setup(e => e.WebRootPath).Returns(_tempFolderPath);
 
         var imageService = new ImageProcessingService(
-            _envMock.Object,
+            envMock.Object,
             new Mock<ILogger<ImageProcessingService>>().Object);
 
         _service = new CategoryBackendService(
@@ -55,6 +62,89 @@ public class CategoryBackendServiceTests : IDisposable
         _connection.Dispose();
     }
 
+    #region Helpers
+
+    private static IFormFile CreateFormFile(byte[] content, string fileName, long? reportedLength = null)
+    {
+        var stream = new MemoryStream(content);
+        return new FormFile(stream, 0, reportedLength ?? content.Length, "image", fileName)
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/octet-stream"
+        };
+    }
+
+    private static byte[] CreatePng(int width, int height)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    private static CategoryCreateDto CreateDto(string englishName = "Test", Guid? parentId = null) => new()
+    {
+        Names = new Dictionary<string, string> { { "en", englishName } },
+        SortOrder = 1,
+        ParentCategory = parentId
+    };
+
+    private async Task<Category> SeedCategory(
+        string englishName,
+        short sortOrder = 1,
+        Guid? parentId = null,
+        string pictureUrl = ImageConstants.DefaultCategory)
+    {
+        var category = new Category
+        {
+            Id = Guid.NewGuid(),
+            ParentCategoryId = parentId,
+            SortOrder = sortOrder,
+            PictureUrl = pictureUrl,
+            Names = new Dictionary<string, string> { { "en", englishName } }
+        };
+
+        _db.Categories.Add(category);
+        await _db.SaveChangesAsync();
+        return category;
+    }
+
+    private async Task LinkRecipeToCategory(Category category)
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = "cook@test.cz",
+            Name = "Test",
+            Surname = "Cook",
+            Role = Roles.User,
+            PasswordHash = "hash"
+        };
+
+        var unit = new Unit
+        {
+            Id = Guid.NewGuid(),
+            Code = "portion",
+            Names = new Dictionary<string, string> { { "en", "portion" } },
+            IsServingUnit = true
+        };
+
+        var recipe = new Recipe
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            ServingUnitId = unit.Id,
+            PhotoUrl = ImageConstants.DefaultRecipe,
+            Titles = new Dictionary<string, string> { { "en", "Pancakes" } },
+            Categories = { category }
+        };
+
+        _db.AddRange(user, unit, recipe);
+        await _db.SaveChangesAsync();
+    }
+
+    #endregion
+
     #region GetCategoriesTree
     [Fact]
     public async Task GetCategoriesTree_ShouldBuildNestedTreeAndLocalizeNamesCorrectly()
@@ -68,11 +158,7 @@ public class CategoryBackendServiceTests : IDisposable
             ParentCategoryId = null,
             SortOrder = 1,
             PictureUrl = "main.png",
-            Names = new Dictionary<string, string>
-            {
-                { "cs", "Chody" },
-                { "en", "Courses" }
-            }
+            Names = new Dictionary<string, string> { { "cs", "Chody" }, { "en", "Courses" } }
         };
 
         var childCategory = new Category
@@ -81,27 +167,19 @@ public class CategoryBackendServiceTests : IDisposable
             ParentCategoryId = parentCatId,
             SortOrder = 1,
             PictureUrl = "desserts.png",
-            Names = new Dictionary<string, string>
-            {
-                { "cs", "Dezerty" },
-                { "en", "Desserts" }
-            }
+            Names = new Dictionary<string, string> { { "cs", "Dezerty" }, { "en", "Desserts" } }
         };
 
         _db.Categories.AddRange(parentCategory, childCategory);
         await _db.SaveChangesAsync();
 
-        const string baseUrl = "https://pinula.app/images/categories/";
-        const string lang = "cs";
+        var result = await _service.GetCategoriesTree(BaseUrl, "cs");
 
-        var result = await _service.GetCategoriesTree(baseUrl, lang);
-
-        result.Should().NotBeNull();
-        result.Should().HaveCount(1, "only one category is main");
+        result.Should().HaveCount(1, "only one category is a root category");
 
         var root = result.First();
         root.Id.Should().Be(parentCatId);
-        root.Name.Should().Be("Chody", "with lang=cs should be czech name");
+        root.Name.Should().Be("Chody", "with lang=cs the czech name should be used");
         root.PictureUrl.Should().Be("https://pinula.app/images/categories/main.png");
 
         root.ChildCategories.Should().HaveCount(1, "root category should have 1 child category");
@@ -114,42 +192,47 @@ public class CategoryBackendServiceTests : IDisposable
     [Theory]
     [InlineData("es")]
     [InlineData("cs")]
-    public async Task GetCategoriesTree_ShouldFallbackToEnglish_WhenRequestedLanguageIsNotAvailableOrEmpty(
-        string requestedLang)
+    public async Task GetCategoriesTree_ShouldFallbackToEnglish_WhenRequestedLanguageIsNotAvailableOrEmpty(string requestedLang)
     {
-        var category = new Category
+        _db.Categories.Add(new Category
         {
             Id = Guid.NewGuid(),
             SortOrder = 1,
             PictureUrl = "",
-            Names = new Dictionary<string, string>
-            {
-                { "cs", "" },
-                { "en", "Breakfast" }
-            }
-        };
-
-        _db.Categories.Add(category);
+            Names = new Dictionary<string, string> { { "cs", "" }, { "en", "Breakfast" } }
+        });
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetCategoriesTree("https://pinula.app/", requestedLang);
-
+        var result = await _service.GetCategoriesTree(BaseUrl, requestedLang);
 
         result.Should().HaveCount(1);
         result.First().Name.Should().Be("Breakfast",
-            "language should fallback to english if demanded language is not available or empty");
-        result.First().PictureUrl.Should()
-            .Contain("default_category.png", "with null/empty picture should fallback to default");
+            "language should fall back to english if the requested language is not available or empty");
+        result.First().PictureUrl.Should().EndWith(ImageConstants.DefaultCategory,
+            "an empty picture should fall back to the default image");
     }
+
+    [Fact]
+    public async Task GetCategoriesTree_ShouldOrderRootCategoriesBySortOrder()
+    {
+        await SeedCategory("Second", sortOrder: 2);
+        await SeedCategory("First", sortOrder: 1);
+
+        var result = await _service.GetCategoriesTree(BaseUrl, "en");
+
+        result.Select(c => c.Name).Should().ContainInOrder("First", "Second");
+    }
+
     #endregion
 
     #region GetCategoryWithChildren
+
     [Fact]
     public async Task GetCategoryWithChildren_ShouldReturnNull_WhenCategoryDoesNotExist()
     {
-        var result = await _service.GetCategoryWithChildren("https://pinula.app/", "cs", Guid.NewGuid());
+        var result = await _service.GetCategoryWithChildren(BaseUrl, "cs", Guid.NewGuid());
 
-        result.Should().BeNull("Should return null without existing categoryId");
+        result.Should().BeNull("there is no category with this id");
     }
 
     [Fact]
@@ -163,11 +246,7 @@ public class CategoryBackendServiceTests : IDisposable
             ParentCategoryId = null,
             SortOrder = 1,
             PictureUrl = "parent.png",
-            Names = new Dictionary<string, string>
-            {
-                { "cs", "Hlavní jídla" },
-                { "en", "Main Courses" }
-            }
+            Names = new Dictionary<string, string> { { "cs", "Hlavní jídla" }, { "en", "Main Courses" } }
         };
 
         var child2 = new Category
@@ -191,9 +270,7 @@ public class CategoryBackendServiceTests : IDisposable
         _db.Categories.AddRange(parentCategory, child2, child1);
         await _db.SaveChangesAsync();
 
-        const string baseUrl = "https://pinula.app/images/categories/";
-
-        var result = await _service.GetCategoryWithChildren(baseUrl, "en", parentId);
+        var result = await _service.GetCategoryWithChildren(BaseUrl, "en", parentId);
 
         result.Should().NotBeNull();
         result!.Id.Should().Be(parentId);
@@ -201,42 +278,66 @@ public class CategoryBackendServiceTests : IDisposable
         result.PictureUrl.Should().Be("https://pinula.app/images/categories/parent.png");
 
         result.ChildCategories.Should().HaveCount(2);
-        result.ChildCategories.ElementAt(0).Name.Should().Be("Soups", "Category with lowest sort order should be first");
+        result.ChildCategories.ElementAt(0).Name.Should().Be("Soups", "the category with the lowest sort order should be first");
         result.ChildCategories.ElementAt(1).Name.Should().Be("Sauces");
-        result.ChildCategories.ElementAt(0).ChildCategories.Should().BeEmpty("Subcategories doesn't load theirs subcategories");
+        result.ChildCategories.ElementAt(0).ChildCategories.Should().BeEmpty("subcategories do not load their own subcategories");
     }
 
     [Theory]
     [InlineData("es")]
     [InlineData("cs")]
-    public async Task GetCategoryWithChildren_ShouldFallbackToEnglish_WhenRequestedLanguageIsNotAvailable(string requestedLang)
+    public async Task GetCategoryWithChildren_ShouldFallbackToEnglish_WhenRequestedLanguageIsNotAvailableOrEmpty(string requestedLang)
     {
         var categoryId = Guid.NewGuid();
-        var category = new Category
+        _db.Categories.Add(new Category
         {
             Id = categoryId,
             SortOrder = 1,
             PictureUrl = "",
-            Names = new Dictionary<string, string>
-            {
-                { "en", "Desserts" }
-            }
-        };
-
-        _db.Categories.Add(category);
+            Names = new Dictionary<string, string> { { "cs", "" }, { "en", "Desserts" } }
+        });
         await _db.SaveChangesAsync();
 
-        var result = await _service.GetCategoryWithChildren("https://pinula.app/images/categories/", requestedLang, categoryId);
+        var result = await _service.GetCategoryWithChildren(BaseUrl, requestedLang, categoryId);
 
         result.Should().NotBeNull();
-        result.Name.Should().Be("Desserts",
-            "language should fallback to english if demanded language is not available or empty");
-        result.PictureUrl.Should()
-            .Contain("default_category.png", "with null/empty picture should fallback to default");
+        result!.Name.Should().Be("Desserts",
+            "language should fall back to english if the requested language is not available or empty");
+        result.PictureUrl.Should().EndWith(ImageConstants.DefaultCategory,
+            "an empty picture should fall back to the default image");
     }
+
+    #endregion
+
+    #region GetAllAdminCategoriesFlattened
+
+    [Fact]
+    public async Task GetAllAdminCategoriesFlattened_ShouldListChildrenDirectlyAfterParentWithLevel()
+    {
+        var secondRoot = await SeedCategory("Drinks", sortOrder: 2);
+        var firstRoot = await SeedCategory("Meals", sortOrder: 1);
+        var child = await SeedCategory("Soups", sortOrder: 1, parentId: firstRoot.Id);
+
+        var result = await _service.GetAllAdminCategoriesFlattened(BaseUrl);
+
+        result.Select(c => c.Id).Should().Equal(firstRoot.Id, child.Id, secondRoot.Id);
+        result.Select(c => c.Level).Should().Equal(0, 1, 0);
+    }
+
+    [Fact]
+    public async Task GetAllAdminCategoriesFlattened_ShouldBuildFullPictureUrl()
+    {
+        await SeedCategory("Meals", pictureUrl: "meals.webp");
+
+        var result = await _service.GetAllAdminCategoriesFlattened(BaseUrl);
+
+        result.Single().PictureUrl.Should().Be("https://pinula.app/images/categories/meals.webp");
+    }
+
     #endregion
 
     #region CreateCategory
+
     [Fact]
     public async Task CreateCategory_ShouldCreateCategoryWithDefaultImage_WhenImageFileIsNull()
     {
@@ -247,9 +348,8 @@ public class CategoryBackendServiceTests : IDisposable
             ParentCategory = null
         };
 
-        var result = await _service.CreateCategory(createDto, imageFile: null, _envMock.Object);
+        var result = await _service.CreateCategory(createDto, imageFile: null);
 
-        result.Should().NotBeNull();
         result.StatusCode.Should().Be(201);
         result.Message.Should().Be("Category created");
         result.CreatedCategoryId.Should().NotBeNull();
@@ -258,88 +358,187 @@ public class CategoryBackendServiceTests : IDisposable
         savedCategory.Should().NotBeNull();
         savedCategory!.Names["en"].Should().Be("Coffee");
         savedCategory.SortOrder.Should().Be(5);
-        savedCategory.PictureUrl.Should().Be("default_category.png", "Should use default image, when non is provided");
+        savedCategory.PictureUrl.Should().Be(ImageConstants.DefaultCategory, "the default image is used when none is provided");
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldSaveImageAsWebpResizedToMaxWidth_WhenValidImageIsProvided()
+    {
+        var file = CreateFormFile(CreatePng(1600, 400), "dessert.png");
+
+        var result = await _service.CreateCategory(CreateDto("Desserts"), file);
+
+        result.StatusCode.Should().Be(201);
+
+        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        savedCategory!.PictureUrl.Should().EndWith(".webp", "images are converted to webp");
+
+        var savedFilePath = Path.Combine(_categoryImagesPath, savedCategory.PictureUrl);
+        File.Exists(savedFilePath).Should().BeTrue("the image file should be written to disk");
+
+        using var savedImage = SKBitmap.Decode(savedFilePath);
+        savedImage.Width.Should().Be(800, "category images are resized to a maximum width of 800 px");
+        savedImage.Height.Should().Be(200, "the aspect ratio is preserved");
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldNotUpscaleImage_WhenImageIsSmallerThanMaxWidth()
+    {
+        var file = CreateFormFile(CreatePng(100, 50), "small.png");
+
+        var result = await _service.CreateCategory(CreateDto(), file);
+
+        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        using var savedImage = SKBitmap.Decode(Path.Combine(_categoryImagesPath, savedCategory!.PictureUrl));
+        savedImage.Width.Should().Be(100);
+        savedImage.Height.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldSaveParent_WhenParentCategoryExists()
+    {
+        var parent = await SeedCategory("Meals");
+
+        var result = await _service.CreateCategory(CreateDto("Soups", parent.Id), imageFile: null);
+
+        result.StatusCode.Should().Be(201);
+        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        savedCategory!.ParentCategoryId.Should().Be(parent.Id);
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldReturn400AndNotSaveImage_WhenParentCategoryDoesNotExist()
+    {
+        var file = CreateFormFile(CreatePng(10, 10), "image.png");
+
+        var result = await _service.CreateCategory(CreateDto(parentId: Guid.NewGuid()), file);
+
+        result.StatusCode.Should().Be(400);
+        result.Message.Should().Be("Parent category not found");
+        (await _db.Categories.CountAsync()).Should().Be(0);
+        Directory.EnumerateFiles(_categoryImagesPath).Should().BeEmpty("the image must not be saved when the category is rejected");
     }
 
     [Theory]
-    [InlineData("script.exe")]
-    [InlineData("document.pdf")]
-    [InlineData("archive.zip")]
-    public async Task CreateCategory_ShouldReturn400_WhenImageExtensionIsUnsupported(string fileName)
+    [InlineData("script.exe", "MZ\u0090\u0000")]        // start of a Windows executable
+    [InlineData("document.pdf", "%PDF-1.4")]
+    [InlineData("archive.zip", "PK\u0003\u0004")]
+    [InlineData("fake.png", "This is not an image")]    // image extension, non-image content
+    public async Task CreateCategory_ShouldReturn400_WhenFileContentIsNotAnImage(string fileName, string content)
     {
-        var createDto = new CategoryCreateDto { Names = new Dictionary<string, string> { { "en", "Test" } }, SortOrder = 1 };
+        var file = CreateFormFile(Encoding.Latin1.GetBytes(content), fileName);
 
-        var fileMock = new Mock<IFormFile>();
-        fileMock.Setup(f => f.FileName).Returns(fileName);
-        fileMock.Setup(f => f.Length).Returns(1024);
-
-        var result = await _service.CreateCategory(createDto, fileMock.Object, _envMock.Object);
-
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Unsupported image format.");
-
-        var categoryCount = await _db.Categories.CountAsync();
-        categoryCount.Should().Be(0, "Category shouldn't be saved when wrong image type is provided");
-    }
-
-    [Fact]
-    public async Task CreateCategory_ShouldReturn400_WhenImageStreamIsCorrupted()
-    {
-        var createDto = new CategoryCreateDto { Names = new Dictionary<string, string> { { "en", "Test" } } };
-
-        var invalidStream = new MemoryStream(Encoding.UTF8.GetBytes("This is not image"));
-
-        var fileMock = new Mock<IFormFile>();
-        fileMock.Setup(f => f.FileName).Returns("test.png");
-        fileMock.Setup(f => f.Length).Returns(invalidStream.Length);
-        fileMock.Setup(f => f.OpenReadStream()).Returns(invalidStream);
-
-        var result = await _service.CreateCategory(createDto, fileMock.Object, _envMock.Object);
+        var result = await _service.CreateCategory(CreateDto(), file);
 
         result.StatusCode.Should().Be(400);
         result.Message.Should().Be("Invalid or corrupted image file.");
-
-        var categoryCount = await _db.Categories.CountAsync();
-        categoryCount.Should().Be(0, "Category shouldn't be saved when processing image fails");
+        (await _db.Categories.CountAsync()).Should().Be(0, "the category must not be saved when the image is invalid");
     }
 
     [Fact]
-    public async Task CreateCategory_ShouldProcessImageAndSaveCategory_WhenValidImageIsProvided()
+    public async Task CreateCategory_ShouldReturn415_WhenImageFormatIsNotAllowed()
     {
-        var createDto = new CategoryCreateDto
-        {
-            Names = new Dictionary<string, string> { { "cs", "Dezerty" }, { "en", "Desserts" } },
-            SortOrder = 2
-        };
+        var file = CreateFormFile(Convert.FromBase64String(OnePixelGifBase64), "image.gif");
 
-        using var imageStream = new MemoryStream();
-        using (var bitmap = new SKBitmap(10, 10))
-        using (var skImage = SKImage.FromBitmap(bitmap))
-        using (var encoded = skImage.Encode(SKEncodedImageFormat.Png, 100))
-        {
-            encoded.SaveTo(imageStream);
-        }
-        imageStream.Position = 0;
+        var result = await _service.CreateCategory(CreateDto(), file);
 
-        var fileMock = new Mock<IFormFile>();
-        fileMock.Setup(f => f.FileName).Returns("dessert.png");
-        fileMock.Setup(f => f.Length).Returns(imageStream.Length);
-        fileMock.Setup(f => f.OpenReadStream()).Returns(imageStream);
-
-        var result = await _service.CreateCategory(createDto, fileMock.Object, _envMock.Object);
-
-        result.StatusCode.Should().Be(201);
-        result.CreatedCategoryId.Should().NotBeNull();
-
-        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
-        savedCategory.Should().NotBeNull();
-        savedCategory!.PictureUrl.Should().EndWith(".webp", "Image should be converted to .webp");
-        savedCategory.PictureUrl.Should().NotBe("default_category.png");
-
-        var expectedFilePath = Path.Combine(_tempFolderPath, "images", "categories", savedCategory.PictureUrl);
-        File.Exists(expectedFilePath).Should().BeTrue("Image file should be on drive");
+        result.StatusCode.Should().Be(415);
+        result.Message.Should().Be("Unsupported image format.");
+        (await _db.Categories.CountAsync()).Should().Be(0);
     }
+
+    [Fact]
+    public async Task CreateCategory_ShouldReturn413_WhenFileIsTooLarge()
+    {
+        var file = CreateFormFile(CreatePng(10, 10), "huge.png",
+            reportedLength: ImageUploadLimits.MaxFileSizeBytes + 1);
+
+        var result = await _service.CreateCategory(CreateDto(), file);
+
+        result.StatusCode.Should().Be(413);
+        result.Message.Should().Be("Image file is too large.");
+        (await _db.Categories.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldReturn400_WhenImageDimensionsAreTooLarge()
+    {
+        var file = CreateFormFile(CreatePng(10_001, 1), "wide.png");
+
+        var result = await _service.CreateCategory(CreateDto(), file);
+
+        result.StatusCode.Should().Be(400);
+        result.Message.Should().Be("Image dimensions are too large.");
+        (await _db.Categories.CountAsync()).Should().Be(0);
+    }
+
     #endregion
 
+    #region DeleteCategory
 
+    [Fact]
+    public async Task DeleteCategory_ShouldReturn404_WhenCategoryDoesNotExist()
+    {
+        var result = await _service.DeleteCategory(Guid.NewGuid());
+
+        result.StatusCode.Should().Be(404);
+        result.Successful.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DeleteCategory_ShouldReturn400_WhenCategoryHasSubcategories()
+    {
+        var parent = await SeedCategory("Meals");
+        await SeedCategory("Soups", parentId: parent.Id);
+
+        var result = await _service.DeleteCategory(parent.Id);
+
+        result.StatusCode.Should().Be(400);
+        result.Message.Should().Be("Category has subcategories");
+        (await _db.Categories.CountAsync()).Should().Be(2, "nothing should be deleted");
+    }
+
+    [Fact]
+    public async Task DeleteCategory_ShouldReturn400_WhenCategoryIsLinkedToRecipe()
+    {
+        var category = await SeedCategory("Breakfast");
+        await LinkRecipeToCategory(category);
+
+        var result = await _service.DeleteCategory(category.Id);
+
+        result.StatusCode.Should().Be(400);
+        result.Message.Should().Be("Category is linked to recipes");
+        (await _db.Categories.AnyAsync(c => c.Id == category.Id)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DeleteCategory_ShouldDeleteCategoryAndItsImage()
+    {
+        const string fileName = "breakfast.webp";
+        var imagePath = Path.Combine(_categoryImagesPath, fileName);
+        await File.WriteAllBytesAsync(imagePath, [1, 2, 3]);
+        var category = await SeedCategory("Breakfast", pictureUrl: fileName);
+
+        var result = await _service.DeleteCategory(category.Id);
+
+        result.StatusCode.Should().Be(204);
+        result.Successful.Should().BeTrue();
+        (await _db.Categories.AnyAsync(c => c.Id == category.Id)).Should().BeFalse();
+        File.Exists(imagePath).Should().BeFalse("the category image should be removed from disk");
+    }
+
+    [Fact]
+    public async Task DeleteCategory_ShouldKeepDefaultImage()
+    {
+        var defaultImagePath = Path.Combine(_categoryImagesPath, ImageConstants.DefaultCategory);
+        await File.WriteAllBytesAsync(defaultImagePath, [1, 2, 3]);
+        var category = await SeedCategory("Breakfast", pictureUrl: ImageConstants.DefaultCategory);
+
+        var result = await _service.DeleteCategory(category.Id);
+
+        result.StatusCode.Should().Be(204);
+        File.Exists(defaultImagePath).Should().BeTrue("the shared default image must never be deleted");
+    }
+
+    #endregion
 }
