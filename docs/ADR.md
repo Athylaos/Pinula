@@ -100,3 +100,20 @@ This document records the core architectural decisions made during the design an
 * **Consequences & Trade-offs:**
     * **Positive:** Keeps the .NET backend lightweight and focused on low-latency user traffic, allows independent iteration on AI prompts and Python tooling, and routes all final writes through API validation and `SkiaSharp` WebP processing.
     * **Negative:** Requires maintaining Pydantic schemas (`tools/data-generator/schemas.py`) alongside C# DTOs (`DGIngredientUpdateDto`) and protecting `ScriptEndpoint` routes with strict API key/admin authorization.
+
+---
+
+## ADR-010: Account existence is observable (accepted risk, mitigated by rate limiting)
+
+* **Status:** Accepted
+* **Context:** Registration and password reset tell the user right away whether an email is already registered. The WASM pages call `GET /users/checkEmail`, which returns `200` for a free email and `404` for a taken one, and show a specific message for each case. Users can fix a typo or switch between sign-up and reset immediately, but anyone can also check whether an email has an account.
+* **Decision:** Keep the explicit check and limit how fast it can be used, per client IP (`CF-Connecting-IP`):
+    * `/users/checkEmail`: 10 requests per minute (`EmailLookup`)
+    * `/users/sendVerificationCode`: 5 requests per 10 minutes (`VerificationSend`), plus a 60-second cooldown per email
+    * Rejected requests get `429` with `Error.RateLimit.Exceeded` and a `Retry-After` header.
+* **Consequences & Trade-offs:**
+    * **Positive:** Fast, specific feedback before the user waits for an email, and a simple flow with no extra steps.
+    * **Negative:** Limits are per IP, so slow enumeration from many addresses is still possible. Registration also reveals a taken email on its own (`Error.Auth.EmailAlreadyRegistered`). Verification emails are sent inside the request, so response time can still differ between existing and unknown accounts until sending moves to an outbox.
+* **Alternatives considered:** A neutral response ("if an account exists, we sent a code") would give worse UX for typos, would still leak through timing until the outbox exists, and registration would need its own redesign. CAPTCHA adds a third-party dependency and friction for every user, with no observed abuse to justify it.
+* **Revisit when:** an email outbox is introduced, or logs or the rate limiter show abuse of these endpoints.
+*
