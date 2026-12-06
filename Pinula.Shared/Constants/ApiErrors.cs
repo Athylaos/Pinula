@@ -23,6 +23,7 @@ public static class ApiErrors
         public const string CodeExpired = "Error.Verification.CodeExpired";
         public const string TooManyAttempts = "Error.Verification.TooManyAttempts";
         public const string TokenInvalid = "Error.Verification.TokenInvalid";
+        public const string ResendTooSoon = "Error.Verification.ResendTooSoon";
     }
 
     public static class Validation

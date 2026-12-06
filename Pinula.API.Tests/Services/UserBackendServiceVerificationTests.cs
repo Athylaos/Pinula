@@ -23,6 +23,7 @@ public class UserBackendServiceVerificationTests : IDisposable
     private readonly PinulaDbContext _db;
     private readonly SqliteConnection _connection;
     private readonly UserBackendService _service;
+    private readonly Mock<IEmailService> _emailService = new();
 
     public UserBackendServiceVerificationTests()
     {
@@ -31,7 +32,7 @@ public class UserBackendServiceVerificationTests : IDisposable
         _service = new UserBackendService(
             _db,
             new Mock<ILogger<UserBackendService>>().Object,
-            new Mock<IEmailService>().Object,
+            _emailService.Object,
             new Mock<IImageProcessingService>().Object,
             new Mock<ITokenService>().Object);
     }
@@ -111,6 +112,28 @@ public class UserBackendServiceVerificationTests : IDisposable
             new VerificationCodeRequestDto { Email = " ", CodeType = VerificationCodeType.PasswordReset }, "en");
 
         result.ErrorCode.Should().Be(ApiErrors.Validation.RequiredFields);
+    }
+
+    [Fact]
+    public async Task SendVerificationCodeAsync_WithinCooldown_ReturnsResendTooSoonWithSeconds()
+    {
+        _db.VerificationCodes.Add(new VerificationCode
+        {
+            Email = Email,
+            Code = "irrelevant",
+            Type = VerificationCodeType.PasswordReset,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(15)
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.SendVerificationCodeAsync(
+            new VerificationCodeRequestDto { Email = Email, CodeType = VerificationCodeType.PasswordReset }, "en");
+
+        result.StatusCode.Should().Be(429);
+        result.ErrorCode.Should().Be(ApiErrors.Verification.ResendTooSoon);
+        int.Parse(result.ErrorArgs!.Single()).Should().BeInRange(1, ValidationRules.VerificationCodeResendSeconds);
+        _emailService.Verify(e => e.SendVerificationCodeAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<VerificationCodeType>(), It.IsAny<string>()), Times.Never);
     }
 
     private Task<VerificationCodeResponseDto> VerifyAsync(string code) =>

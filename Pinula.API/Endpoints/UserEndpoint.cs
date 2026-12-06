@@ -25,7 +25,7 @@ namespace Pinula.API.Endpoints
             {
                 var isAvailable = await service.CheckEmailAvailableAsync(email);
                 return isAvailable ? Results.Ok() : Results.NotFound();
-            });
+            }).RequireRateLimiting(RateLimitPolicies.EmailLookup);
 
             //---------------------------------------------------------------UserRegistration
             group.MapPost("/register", async (UserRegistrationDto dto, IUserBackendService service) =>
@@ -113,7 +113,7 @@ namespace Pinula.API.Endpoints
 
                 var result = await service.SendVerificationCodeAsync(dto, lang);
                 return Results.Json(result, statusCode: result.StatusCode);
-            }).RequireRateLimiting(RateLimitPolicies.AuthStrict);
+            }).RequireRateLimiting(RateLimitPolicies.VerificationSend);
 
             // --------------------------------------------------------------- Verify code
             group.MapPost("/verifyCode", async (VerificationCodeVerifyDto dto, IUserBackendService service) =>

@@ -300,9 +300,11 @@ namespace Pinula.API.Services
                 var latestCode = await _db.VerificationCodes.Where(c => c.Email == cleanEmail && c.Type == dto.CodeType)
                     .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync();
 
-                if (latestCode is not null && latestCode.CreatedAt.AddSeconds(60) > DateTime.UtcNow)
+                var resendAllowedAt = latestCode?.CreatedAt.AddSeconds(ValidationRules.VerificationCodeResendSeconds);
+                if (resendAllowedAt > DateTime.UtcNow)
                 {
-                    return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Please wait before requesting a new code.", ErrorCode = ApiErrors.RateLimited };
+                    var wait = (int)Math.Ceiling((resendAllowedAt.Value - DateTime.UtcNow).TotalSeconds);
+                    return new GeneralResponse { Successful = false, StatusCode = 429, Message = "Please wait before requesting a new code.", ErrorCode = ApiErrors.Verification.ResendTooSoon, ErrorArgs = [wait.ToString()] };
                 }
 
                 var oldCodes = await _db.VerificationCodes.Where(c => c.Email == cleanEmail && c.Type == dto.CodeType).ToListAsync();

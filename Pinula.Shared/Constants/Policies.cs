@@ -9,4 +9,6 @@ public static class RateLimitPolicies
 {
     public const string AuthStrict = "AuthStrictPolicy";
     public const string General = "GeneralApiPolicy";
+    public const string VerificationSend = "VerificationSendPolicy";
+    public const string EmailLookup = "EmailLookupPolicy";
 }

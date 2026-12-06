@@ -76,10 +76,13 @@ public static class ServiceCollectionExtensions
             options.OnRejected = WriteRateLimitRejectionAsync;
 
             options.AddPolicy(RateLimitPolicies.AuthStrict, ctx =>
-                FixedWindowPerClient(ctx, permitLimit: 3, queueLimit: 0));
-
+                FixedWindowPerClient(ctx, 10, TimeSpan.FromMinutes(1)));
+            options.AddPolicy(RateLimitPolicies.VerificationSend, ctx =>
+                FixedWindowPerClient(ctx, 5, TimeSpan.FromMinutes(10)));
+            options.AddPolicy(RateLimitPolicies.EmailLookup, ctx =>
+                FixedWindowPerClient(ctx, 10, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimitPolicies.General, ctx =>
-                FixedWindowPerClient(ctx, permitLimit: 100, queueLimit: 2));
+                FixedWindowPerClient(ctx, 100, TimeSpan.FromMinutes(1), queueLimit: 2));
         });
         return services;
     }
@@ -94,13 +97,13 @@ public static class ServiceCollectionExtensions
             cancellationToken);
     }
 
-    private static RateLimitPartition<string> FixedWindowPerClient(HttpContext ctx, int permitLimit, int queueLimit) =>
+    private static RateLimitPartition<string> FixedWindowPerClient(HttpContext ctx, int permitLimit, TimeSpan window, int queueLimit = 0) =>
         RateLimitPartition.GetFixedWindowLimiter(
             ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = permitLimit,
-                Window = TimeSpan.FromMinutes(1),
+                Window = window,
                 QueueLimit = queueLimit
             });
 

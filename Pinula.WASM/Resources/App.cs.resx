@@ -861,6 +861,15 @@
   <data name="RecoverYourAccount" xml:space="preserve">
     <value>Obnovte svoje heslo</value>
   </data>
+  <data name="ResendCode" xml:space="preserve">
+    <value>Poslat kód znovu</value>
+  </data>
+  <data name="ResendCodeIn" xml:space="preserve">
+    <value>Poslat znovu za {0} s</value>
+  </data>
+  <data name="CodeResent" xml:space="preserve">
+    <value>Nový kód byl odeslán.</value>
+  </data>
   <data name="Verify" xml:space="preserve">
     <value>Zkontrolovat</value>
   </data>
@@ -1061,6 +1070,9 @@
   </data>
   <data name="Error.Verification.TooManyAttempts" xml:space="preserve">
     <value>Příliš mnoho chybných pokusů. Vyžádejte si prosím nový kód.</value>
+  </data>
+  <data name="Error.Verification.ResendTooSoon" xml:space="preserve">
+    <value>Nový kód si můžete vyžádat za {0} s.</value>
   </data>
   <data name="Error.Verification.TokenInvalid" xml:space="preserve">
     <value>Ověření už není platné. Začněte prosím obnovu hesla znovu.</value>
