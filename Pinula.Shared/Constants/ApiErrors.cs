@@ -1,0 +1,62 @@
+namespace Pinula.Shared.Constants;
+
+
+public static class ApiErrors
+{
+    public const string Network = "Error.Network";
+    public const string Unknown = "Error.Unknown";
+    public const string RateLimited = "Error.RateLimit.Exceeded";
+
+    public static class Http
+    {
+        public const string BadRequest = "Error.Http.BadRequest";
+        public const string Unauthorized = "Error.Http.Unauthorized";
+        public const string Forbidden = "Error.Http.Forbidden";
+        public const string NotFound = "Error.Http.NotFound";
+        public const string TooManyRequests = "Error.Http.TooManyRequests";
+        public const string Server = "Error.Http.Server";
+    }
+
+    public static class Verification
+    {
+        public const string CodeWrong = "Error.Verification.CodeWrong";
+        public const string CodeExpired = "Error.Verification.CodeExpired";
+        public const string TooManyAttempts = "Error.Verification.TooManyAttempts";
+        public const string TokenInvalid = "Error.Verification.TokenInvalid";
+    }
+
+    public static class Validation
+    {
+        public const string RequiredFields = "Error.Validation.RequiredFields";
+        public const string InvalidEmail = "Error.Validation.InvalidEmail";
+        public const string PasswordTooShort = "Error.Validation.PasswordTooShort";
+        public const string PasswordsNotMatching = "Error.Validation.PasswordsNotMatching";
+        public const string CodeRequired = "Error.Validation.CodeRequired";
+    }
+
+    public static class Image
+    {
+        public const string TooLarge = "Error.Image.TooLarge";
+        public const string UnsupportedFormat = "Error.Image.UnsupportedFormat";
+        public const string Invalid = "Error.Image.Invalid";
+    }
+
+    public static class Auth
+    {
+        public const string PasswordResetFailed = "Error.Auth.PasswordResetFailed";
+        public const string InvalidCredentials = "Error.Auth.InvalidCredentials";
+        public const string EmailAlreadyRegistered = "Error.Auth.EmailAlreadyRegistered";
+        public const string EmailNotRegistered = "Error.Auth.EmailNotRegistered";
+    }
+
+    public static string FromHttpStatus(int status) => status switch
+    {
+        400 => Http.BadRequest,
+        401 => Http.Unauthorized,
+        403 => Http.Forbidden,
+        404 => Http.NotFound,
+        429 => Http.TooManyRequests,
+        >= 500 and <= 599 => Http.Server,
+        _ => Unknown
+    };
+}

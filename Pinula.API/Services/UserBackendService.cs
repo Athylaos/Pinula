@@ -51,18 +51,20 @@ namespace Pinula.API.Services
 
         public async Task<GeneralResponse> RegisterAsync(UserRegistrationDto dto)
         {
+            if (IsPasswordTooShort(dto.Password)) return PasswordTooShortResponse<GeneralResponse>();
+
             try
             {
                 var cleanEmail = dto.Email.Trim().ToLower();
                 if (await _db.Users.AnyAsync(u => u.Email == cleanEmail))
                 {
-                    return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Email already in use" };
+                    return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Email already in use", ErrorCode = ApiErrors.Auth.EmailAlreadyRegistered };
                 }
 
                 var verificationCode = await _db.VerificationCodes.FirstOrDefaultAsync(c =>
                     c.Id == dto.VerificationToken && c.IsUsed && c.ExpiresAt > DateTime.UtcNow && c.Email == cleanEmail && c.Type == VerificationCodeType.Registration);
 
-                if (verificationCode is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Wrong verification token" };
+                if (verificationCode is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Wrong verification token", ErrorCode = ApiErrors.Verification.TokenInvalid };
 
                 _db.VerificationCodes.Remove(verificationCode);
 
@@ -85,7 +87,7 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error registering user {Email}", dto.Email);
-                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Registration failed." };
+                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Registration failed.", ErrorCode = ApiErrors.Http.Server };
             }
         }
 
@@ -97,7 +99,7 @@ namespace Pinula.API.Services
 
                 if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
                 {
-                    return new LoginResponse { Successful = false, StatusCode = 401, Message = "Invalid credentials." };
+                    return new LoginResponse { Successful = false, StatusCode = 401, Message = "Invalid credentials.", ErrorCode = ApiErrors.Auth.InvalidCredentials };
                 }
 
                 var token = _tokenService.CreateAccessToken(user);
@@ -114,7 +116,7 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error logging in user {Email}", dto.Email);
-                return new LoginResponse { Successful = false, StatusCode = 500, Message = "Login failed." };
+                return new LoginResponse { Successful = false, StatusCode = 500, Message = "Login failed.", ErrorCode = ApiErrors.Http.Server };
             }
         }
 
@@ -168,7 +170,7 @@ namespace Pinula.API.Services
             try
             {
                 var dbUser = await _db.Users.FindAsync(userId);
-                if (dbUser == null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found" };
+                if (dbUser == null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found", ErrorCode = ApiErrors.Http.NotFound };
 
                 if (imageFile is { Length: > 0 })
                 {
@@ -183,7 +185,7 @@ namespace Pinula.API.Services
                         defaultFileName: ImageConstants.DefaultAvatar);
 
                     if (!uploadResult.Successful)
-                        return new GeneralResponse { Successful = false, StatusCode = 400, Message = uploadResult.ErrorMessage! };
+                        return new GeneralResponse { Successful = false, StatusCode = uploadResult.StatusCode, Message = uploadResult.ErrorMessage!, ErrorCode = ImageErrorCode(uploadResult.StatusCode) };
 
                     dbUser.AvatarUrl = uploadResult.FileName!;
                 }
@@ -197,22 +199,25 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating user {UserId}", userId);
-                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Update failed." };
+                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Update failed.", ErrorCode = ApiErrors.Http.Server };
             }
         }
 
         public async Task<GeneralResponse> ChangePasswordAsync(PasswordChangeDto dto)
         {
+            if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.NewPassword)) return RequiredFieldsResponse<GeneralResponse>();
+            if (IsPasswordTooShort(dto.NewPassword)) return PasswordTooShortResponse<GeneralResponse>();
+
             try
             {
                 var cleanEmail = dto.Email.Trim().ToLower();
                 var code = await _db.VerificationCodes.FirstOrDefaultAsync(c =>
                     c.Id == dto.VerificationToken && c.Email == cleanEmail && c.Type == VerificationCodeType.PasswordReset && c.IsUsed && c.ExpiresAt > DateTime.UtcNow);
 
-                if (code is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid or expired token." };
+                if (code is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid or expired token.", ErrorCode = ApiErrors.Verification.TokenInvalid };
 
                 var userDb = await _db.Users.FirstOrDefaultAsync(u => u.Email == cleanEmail);
-                if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found." };
+                if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found.", ErrorCode = ApiErrors.Http.NotFound };
 
                 userDb.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
                 userDb.SecurityStamp = Guid.NewGuid();
@@ -224,7 +229,7 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error changing password for {Email}", dto.Email);
-                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Password change failed." };
+                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Password change failed.", ErrorCode = ApiErrors.Auth.PasswordResetFailed };
             }
         }
 
@@ -245,10 +250,12 @@ namespace Pinula.API.Services
 
         public async Task<GeneralResponse> AdminChangePasswordAsync(AdminPasswordChangeDto dto)
         {
+            if (IsPasswordTooShort(dto.NewPassword)) return PasswordTooShortResponse<GeneralResponse>();
+
             try
             {
                 var userDb = await _db.Users.FirstOrDefaultAsync(u => u.Id == dto.UserId);
-                if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+                if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Not found", ErrorCode = ApiErrors.Http.NotFound };
 
                 userDb.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
                 userDb.SecurityStamp = Guid.NewGuid();
@@ -259,14 +266,14 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error admin changing password for {UserId}", dto.UserId);
-                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Error changing password" };
+                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Error changing password", ErrorCode = ApiErrors.Http.Server };
             }
         }
 
         public async Task<ToggleBoolResponse> AdminToggleCommentPermissionAsync(Guid userId)
         {
             var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-            if (user is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+            if (user is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found", ErrorCode = ApiErrors.Http.NotFound };
 
             user.CanComment = !user.CanComment;
             await _db.SaveChangesAsync();
@@ -276,7 +283,7 @@ namespace Pinula.API.Services
         public async Task<ToggleBoolResponse> AdminToggleRecipePermissionAsync(Guid userId)
         {
             var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-            if (user is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+            if (user is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found", ErrorCode = ApiErrors.Http.NotFound };
 
             user.CanCreateRecipes = !user.CanCreateRecipes;
             await _db.SaveChangesAsync();
@@ -285,6 +292,8 @@ namespace Pinula.API.Services
 
         public async Task<GeneralResponse> SendVerificationCodeAsync(VerificationCodeRequestDto dto, string lang)
         {
+            if (string.IsNullOrWhiteSpace(dto.Email)) return RequiredFieldsResponse<GeneralResponse>();
+
             try
             {
                 var cleanEmail = dto.Email.Trim().ToLower();
@@ -293,7 +302,7 @@ namespace Pinula.API.Services
 
                 if (latestCode is not null && latestCode.CreatedAt.AddSeconds(60) > DateTime.UtcNow)
                 {
-                    return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Please wait before requesting a new code." };
+                    return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Please wait before requesting a new code.", ErrorCode = ApiErrors.RateLimited };
                 }
 
                 var oldCodes = await _db.VerificationCodes.Where(c => c.Email == cleanEmail && c.Type == dto.CodeType).ToListAsync();
@@ -331,12 +340,14 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending verification code to {Email}", dto.Email);
-                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Failed to send code." };
+                return new GeneralResponse { Successful = false, StatusCode = 500, Message = "Failed to send code.", ErrorCode = ApiErrors.Http.Server };
             }
         }
 
         public async Task<VerificationCodeResponseDto> VerifyCodeAsync(VerificationCodeVerifyDto dto)
         {
+            if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Code)) return RequiredFieldsResponse<VerificationCodeResponseDto>();
+
             try
             {
                 var cleanEmail = dto.Email.Trim().ToLower();
@@ -344,20 +355,22 @@ namespace Pinula.API.Services
                     .Where(c => c.Email == cleanEmail && c.Type == dto.CodeType && !c.IsUsed)
                     .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync();
 
-                if (codeRecord is null) return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, CodeExpired = true };
+                if (codeRecord is null) return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, ErrorCode = ApiErrors.Verification.CodeExpired };
 
-                if (codeRecord.ExpiresAt < DateTime.UtcNow || codeRecord.AttemptCount >= 5)
+                if (codeRecord.AttemptCount >= MaxVerificationAttempts || codeRecord.ExpiresAt < DateTime.UtcNow)
                 {
                     codeRecord.IsUsed = true;
                     await _db.SaveChangesAsync();
-                    return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, CodeExpired = codeRecord.ExpiresAt < DateTime.UtcNow, RateLimited = codeRecord.AttemptCount >= 5 };
+                    var errorCode = codeRecord.AttemptCount >= MaxVerificationAttempts ? ApiErrors.Verification.TooManyAttempts : ApiErrors.Verification.CodeExpired;
+                    return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, ErrorCode = errorCode };
                 }
 
                 if (!VerifyCodeHash(codeRecord.Code, dto.Code))
                 {
                     codeRecord.AttemptCount++;
                     await _db.SaveChangesAsync();
-                    return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, WrongCode = true };
+                    var remainingAttempts = MaxVerificationAttempts - codeRecord.AttemptCount;
+                    return new VerificationCodeResponseDto { Successful = false, StatusCode = 400, ErrorCode = ApiErrors.Verification.CodeWrong, ErrorArgs = [remainingAttempts.ToString()] };
                 }
 
                 codeRecord.IsUsed = true;
@@ -368,9 +381,27 @@ namespace Pinula.API.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error verifying code for {Email}", dto.Email);
-                return new VerificationCodeResponseDto { Successful = false, StatusCode = 500, Message = "Error verifying code." };
+                return new VerificationCodeResponseDto { Successful = false, StatusCode = 500, Message = "Error verifying code.", ErrorCode = ApiErrors.Http.Server };
             }
         }
+
+        private const int MaxVerificationAttempts = 5;
+
+        private static bool IsPasswordTooShort(string? password) =>
+            (password?.Length ?? 0) < ValidationRules.PasswordMinLength;
+
+        private static T PasswordTooShortResponse<T>() where T : GeneralResponse, new() =>
+            new() { StatusCode = 400, Message = "Password is too short.", ErrorCode = ApiErrors.Validation.PasswordTooShort, ErrorArgs = [ValidationRules.PasswordMinLength.ToString()] };
+
+        private static T RequiredFieldsResponse<T>() where T : GeneralResponse, new() =>
+            new() { StatusCode = 400, Message = "Required fields are missing.", ErrorCode = ApiErrors.Validation.RequiredFields };
+
+        private static string ImageErrorCode(int statusCode) => statusCode switch
+        {
+            413 => ApiErrors.Image.TooLarge,
+            415 => ApiErrors.Image.UnsupportedFormat,
+            _ => ApiErrors.Image.Invalid
+        };
 
         private static string GenerateVerificationCode() =>
             RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6");

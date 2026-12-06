@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +17,7 @@ using Pinula.API.Interface;
 using Pinula.API.Options;
 using Pinula.API.Services;
 using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Extensions;
 
@@ -71,6 +73,7 @@ public static class ServiceCollectionExtensions
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = WriteRateLimitRejectionAsync;
 
             options.AddPolicy(RateLimitPolicies.AuthStrict, ctx =>
                 FixedWindowPerClient(ctx, permitLimit: 3, queueLimit: 0));
@@ -79,6 +82,16 @@ public static class ServiceCollectionExtensions
                 FixedWindowPerClient(ctx, permitLimit: 100, queueLimit: 2));
         });
         return services;
+    }
+
+    private static async ValueTask WriteRateLimitRejectionAsync(OnRejectedContext context, CancellationToken cancellationToken)
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new GeneralResponse { Successful = false, StatusCode = StatusCodes.Status429TooManyRequests, ErrorCode = ApiErrors.RateLimited },
+            cancellationToken);
     }
 
     private static RateLimitPartition<string> FixedWindowPerClient(HttpContext ctx, int permitLimit, int queueLimit) =>

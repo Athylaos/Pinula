@@ -408,13 +408,13 @@
             else
             {
                 statusPositive = false;
-                statusMessage = Localizer["ProfileUpdateFail"];
+                statusMessage = Localizer.Error(ApiError.FromResponse(response));
             }
         }
         catch (Exception ex)
         {
             statusPositive = false;
-            statusMessage = Localizer["ProfileUpdateProcessFail"];
+            statusMessage = Localizer[ApiErrors.Unknown];
         }
         finally
         {

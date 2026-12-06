@@ -1,8 +1,10 @@
 ﻿@using Pinula.Shared.Constants
 @using Pinula.Shared.DTOs
 @using Pinula.Shared.Interface
+@using Microsoft.Extensions.Localization
 @inject IUserApiClient UserApiClient
 @inject IJSRuntime JSRuntime
+@inject IStringLocalizer<App> Localizer
 
 <h3>Manage Users</h3>
 
@@ -151,7 +153,7 @@ else
         else
         {
             isError = true;
-            statusMessage = response.Message;
+            statusMessage = Localizer.Error(ApiError.FromResponse(response));
         }
     }
 

@@ -46,7 +46,7 @@ namespace Pinula.API.Endpoints
             {
                 string baseUrl = urls.MediaBaseUrl;
                 var userData = await service.GetMeAsync(user.GetUserId(), baseUrl);
-                return userData != null ? Results.Ok(userData) : Results.NotFound("User not found");
+                return userData != null ? Results.Ok(userData) : Results.Json(new GeneralResponse { StatusCode = 404, ErrorCode = ApiErrors.Http.NotFound }, statusCode: 404);
             }).RequireAuthorization();
 
             //---------------------------------------------------------------GetUserDisplay
@@ -54,7 +54,7 @@ namespace Pinula.API.Endpoints
             {
                 string baseUrl = urls.MediaBaseUrl;
                 var userData = await service.GetUserDisplayAsync(userId, baseUrl);
-                return userData != null ? Results.Ok(userData) : Results.NotFound();
+                return userData != null ? Results.Ok(userData) : Results.Json(new GeneralResponse { StatusCode = 404, ErrorCode = ApiErrors.Http.NotFound }, statusCode: 404);
             });
 
             //---------------------------------------------------------------Update user
@@ -62,10 +62,8 @@ namespace Pinula.API.Endpoints
             {
                 var form = await request.ReadFormAsync();
                 var dtoStr = form["userData"];
-                if (string.IsNullOrEmpty(dtoStr)) return Results.BadRequest("Missing user data.");
-
-                var dto = JsonSerializer.Deserialize<UserUpdateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (dto == null) return Results.BadRequest("Invalid user data.");
+                var dto = string.IsNullOrEmpty(dtoStr) ? null : JsonSerializer.Deserialize<UserUpdateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (dto == null) return Results.Json(new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Http.BadRequest }, statusCode: 400);
 
                 var file = form.Files.GetFile("image");
                 var result = await service.UpdateUserAsync(user.GetUserId(), dto, file);
@@ -75,9 +73,6 @@ namespace Pinula.API.Endpoints
             // --------------------------------------------------------------- Reset / Change password
             group.MapPost("/changePassword", async (PasswordChangeDto dto, IUserBackendService service) =>
             {
-                if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 6)
-                    return Results.BadRequest("Invalid email or password.");
-
                 var result = await service.ChangePasswordAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
             }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.AuthStrict);
@@ -114,7 +109,6 @@ namespace Pinula.API.Endpoints
             // --------------------------------------------------------------- Send verification code
             group.MapPost("/sendVerificationCode", async (VerificationCodeRequestDto dto, IUserBackendService service) =>
             {
-                if (string.IsNullOrWhiteSpace(dto.Email)) return Results.BadRequest("Email is required.");
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 
                 var result = await service.SendVerificationCodeAsync(dto, lang);
@@ -124,9 +118,6 @@ namespace Pinula.API.Endpoints
             // --------------------------------------------------------------- Verify code
             group.MapPost("/verifyCode", async (VerificationCodeVerifyDto dto, IUserBackendService service) =>
             {
-                if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Code))
-                    return Results.BadRequest("Email and code are required.");
-
                 var result = await service.VerifyCodeAsync(dto);
                 return Results.Json(result, statusCode: result.StatusCode);
             });

@@ -8,6 +8,7 @@ using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
 
@@ -81,6 +82,40 @@ public class UserBackendServicePasswordTests : IDisposable
 
         result.Successful.Should().BeTrue();
         (await GetStoredStampAsync(user.Id)).Should().NotBe(originalStamp);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_ShortPassword_ReturnsPasswordTooShortWithMinLength()
+    {
+        var result = await _service.ChangePasswordAsync(new PasswordChangeDto
+        {
+            Email = Email,
+            NewPassword = "123",
+            VerificationToken = Guid.NewGuid()
+        });
+
+        result.StatusCode.Should().Be(400);
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooShort);
+        result.ErrorArgs.Should().Equal(ValidationRules.PasswordMinLength.ToString());
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_MissingEmail_ReturnsRequiredFields()
+    {
+        var result = await _service.ChangePasswordAsync(new PasswordChangeDto { NewPassword = "new-password-123" });
+
+        result.ErrorCode.Should().Be(ApiErrors.Validation.RequiredFields);
+    }
+
+    [Fact]
+    public async Task AdminChangePasswordAsync_ShortPassword_ReturnsPasswordTooShortAndKeepsStamp()
+    {
+        var user = await SeedUserAsync();
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = "123" });
+
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooShort);
+        (await GetStoredStampAsync(user.Id)).Should().Be(user.SecurityStamp);
     }
 
     private async Task<User> SeedUserAsync()

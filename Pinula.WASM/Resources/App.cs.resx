@@ -324,12 +324,6 @@
   <data name="Skip" xml:space="preserve">
     <value>Přeskočit</value>
   </data>
-  <data name="WrongLogin" xml:space="preserve">
-    <value>Špatný email nebo heslo</value>
-  </data>
-  <data name="LoginError" xml:space="preserve">
-    <value>Během přihlašování nastala chyba</value>
-  </data>
   <data name="PasswordResetMsg" xml:space="preserve">
     <value>Pro resetování hesla prosíme kontaktujte podporu</value>
   </data>
@@ -456,12 +450,6 @@
   <data name="MyRecipesEmpty" xml:space="preserve">
     <value>Tvoje kuchařka je prázdná. Přidej nové recepty!</value>
   </data>
-  <data name="PasswordsNotMatching" xml:space="preserve">
-    <value>Hesla se neschodují</value>
-  </data>
-  <data name="ToShortPassword" xml:space="preserve">
-    <value>Heslo musí být alespoň 5 znaků dlouhé</value>
-  </data>
   <data name="PasswordUpdateSuccess" xml:space="preserve">
     <value>Heslo bylo úspěšně změněno</value>
   </data>
@@ -473,12 +461,6 @@
   </data>
   <data name="ProfileUpdatedSuccess" xml:space="preserve">
     <value>Profil úspěšně upraven</value>
-  </data>
-  <data name="ProfileUpdateFail" xml:space="preserve">
-    <value>Změny na profilu byly odmítnuty</value>
-  </data>
-  <data name="ProfileUpdateProcessFail" xml:space="preserve">
-    <value>Zpracování selhalo. Obrázek může být typu: .jpg, .jpeg, .png, .webp. A musí být menší než 10MB.</value>
   </data>
   <data name="LoadingRecipe" xml:space="preserve">
     <value>Připravuji tento recept</value>
@@ -555,17 +537,8 @@
   <data name="Back" xml:space="preserve">
     <value>Zpátky</value>
   </data>
-  <data name="FillAllFields" xml:space="preserve">
-    <value>Prosíme vyplňte všechna pole</value>
-  </data>
-  <data name="InvalidEmailFormat" xml:space="preserve">
-    <value>Nesprávný formát emailu, použijte např. priklad@email.com</value>
-  </data>
   <data name="EmailAlreadyRegistred" xml:space="preserve">
     <value>Email je již zaregistrován, prosíme přihlaste se</value>
-  </data>
-  <data name="RegistrationError" xml:space="preserve">
-    <value>Došlo k problému při vytváření účtu, zkuste to později znovu.</value>
   </data>
   <data name="Recipe" xml:space="preserve">
     <value>Recept</value>
@@ -882,27 +855,6 @@
   <data name="MarkAsCooked" xml:space="preserve">
     <value>Dokončit vaření</value>
   </data>
-  <data name="EmailAlreadyRegistered" xml:space="preserve">
-    <value>Tento e-mail je již používán. Prosíme přihlašte se.</value>
-  </data>
-  <data name="MissingVerificationToken" xml:space="preserve">
-    <value>Chybí ověření e-mailu. Zkuste to znovu.</value>
-  </data>
-  <data name="ErrorSendingCode" xml:space="preserve">
-    <value>Odeslání kódu na e-mail selhalo. Zkuste to znovu později.</value>
-  </data>
-  <data name="CodeExpired" xml:space="preserve">
-    <value>Platnost kódu vypršela</value>
-  </data>
-  <data name="VerificationFailed" xml:space="preserve">
-    <value>E-mail oveření selhalo. Zkuste to znovu.</value>
-  </data>
-  <data name="WrongCode" xml:space="preserve">
-    <value>Špatný kód</value>
-  </data>
-  <data name="TooManyAttempts" xml:space="preserve">
-    <value>Příliš mnoho pokusů. Požádejte si o nový kód.</value>
-  </data>
   <data name="ResetPassword" xml:space="preserve">
     <value>Resetování hesla</value>
   </data>
@@ -1068,13 +1020,85 @@
   <data name="WrongInvitationCode" xml:space="preserve">
     <value>Špatný zvací kód. Zadejte platný kód nebo vytvořte novou skupinu.</value>
   </data>
-  <data name="EmailNotFound" xml:space="preserve">
-    <value>Tento email není zaregistrován</value>
-  </data>
   <data name="DoNotClose" xml:space="preserve">
     <value>Nezavírejte toto okno</value>
   </data>
   <data name="CheckEmailInbox" xml:space="preserve">
     <value>Zkontrolujte svojí emailovou schránku pro verifikační kód</value>
+  </data>
+  <data name="Error.Http.BadRequest" xml:space="preserve">
+    <value>Požadavek je neplatný. Zkontrolujte zadané údaje.</value>
+  </data>
+  <data name="Error.Http.Unauthorized" xml:space="preserve">
+    <value>Pro pokračování se musíte přihlásit.</value>
+  </data>
+  <data name="Error.Http.Forbidden" xml:space="preserve">
+    <value>K této akci nemáte oprávnění.</value>
+  </data>
+  <data name="Error.Http.NotFound" xml:space="preserve">
+    <value>Požadovaná položka nebyla nalezena.</value>
+  </data>
+  <data name="Error.Http.TooManyRequests" xml:space="preserve">
+    <value>Příliš mnoho požadavků. Zkuste to prosím za chvíli.</value>
+  </data>
+  <data name="Error.Http.Server" xml:space="preserve">
+    <value>Na naší straně se něco pokazilo. Zkuste to prosím později.</value>
+  </data>
+  <data name="Error.Network" xml:space="preserve">
+    <value>Nelze se připojit k serveru. Zkontrolujte připojení k internetu a zkuste to znovu.</value>
+  </data>
+  <data name="Error.Unknown" xml:space="preserve">
+    <value>Došlo k neočekávané chybě. Zkuste to prosím znovu.</value>
+  </data>
+  <data name="Error.RateLimit.Exceeded" xml:space="preserve">
+    <value>Příliš mnoho pokusů. Zkuste to prosím za několik minut.</value>
+  </data>
+  <data name="Error.Verification.CodeWrong" xml:space="preserve">
+    <value>Špatný kód. Zbývající pokusy: {0}.</value>
+  </data>
+  <data name="Error.Verification.CodeExpired" xml:space="preserve">
+    <value>Platnost kódu vypršela. Vyžádejte si prosím nový.</value>
+  </data>
+  <data name="Error.Verification.TooManyAttempts" xml:space="preserve">
+    <value>Příliš mnoho chybných pokusů. Vyžádejte si prosím nový kód.</value>
+  </data>
+  <data name="Error.Verification.TokenInvalid" xml:space="preserve">
+    <value>Ověření už není platné. Začněte prosím obnovu hesla znovu.</value>
+  </data>
+  <data name="Error.Auth.PasswordResetFailed" xml:space="preserve">
+    <value>Heslo se nepodařilo změnit. Zkuste to prosím znovu.</value>
+  </data>
+  <data name="Error.Auth.InvalidCredentials" xml:space="preserve">
+    <value>Nesprávný e-mail nebo heslo.</value>
+  </data>
+  <data name="Error.Auth.EmailAlreadyRegistered" xml:space="preserve">
+    <value>Tento e-mail je již zaregistrován. Zkuste se přihlásit.</value>
+  </data>
+  <data name="Error.Validation.RequiredFields" xml:space="preserve">
+    <value>Vyplňte prosím všechna povinná pole.</value>
+  </data>
+  <data name="Error.Validation.InvalidEmail" xml:space="preserve">
+    <value>Zadejte prosím platnou e-mailovou adresu.</value>
+  </data>
+  <data name="Error.Validation.PasswordTooShort" xml:space="preserve">
+    <value>Heslo musí mít alespoň {0} znaků.</value>
+  </data>
+  <data name="Error.Validation.PasswordsNotMatching" xml:space="preserve">
+    <value>Hesla se neshodují.</value>
+  </data>
+  <data name="Error.Validation.CodeRequired" xml:space="preserve">
+    <value>Zadejte prosím celý ověřovací kód.</value>
+  </data>
+  <data name="Error.Image.TooLarge" xml:space="preserve">
+    <value>Obrázek je příliš velký.</value>
+  </data>
+  <data name="Error.Image.UnsupportedFormat" xml:space="preserve">
+    <value>Tento formát obrázku není podporován.</value>
+  </data>
+  <data name="Error.Image.Invalid" xml:space="preserve">
+    <value>Obrázek je neplatný nebo poškozený.</value>
+  </data>
+  <data name="Error.Auth.EmailNotRegistered" xml:space="preserve">
+    <value>Tento e-mail není zaregistrován.</value>
   </data>
 </root>

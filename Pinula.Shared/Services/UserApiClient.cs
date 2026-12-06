@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Pinula.Shared.Interface;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Constants;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -27,13 +28,12 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/changePassword", passwordDto);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error while changing password");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -89,20 +89,17 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/login", loginDto);
-                var authResult = await response.Content.ReadFromJsonAsync<LoginResponse>();
+                var result = await ReadResultAsync<LoginResponse>(response);
 
-                if (authResult != null && authResult.Successful)
-                {
-                    await _tokenStorage.SaveTokenAsync(authResult.Token);
-                    return authResult;
-                }
+                if (result.Successful)
+                    await _tokenStorage.SaveTokenAsync(result.Token);
 
-                return authResult ?? new LoginResponse { Successful = false, Message = "Empty response from server" };
+                return result;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Login error");
-                return new LoginResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new LoginResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -117,13 +114,12 @@ namespace Pinula.Shared.Services
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/register", userDto, cts.Token);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Registration error");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -143,13 +139,12 @@ namespace Pinula.Shared.Services
                 }
 
                 var response = await _httpClient.PutAsync($"{BaseUrl}/update", content);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error while updating user");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -173,13 +168,12 @@ namespace Pinula.Shared.Services
             {
                 var dto = new AdminPasswordChangeDto { UserId = userId, NewPassword = newPassword };
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/admin/changePassword", dto);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error while changing user password as admin");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -188,13 +182,12 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentPermission/{userId}", null);
-                var result = await response.Content.ReadFromJsonAsync<ToggleBoolResponse>();
-                return result ?? new ToggleBoolResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<ToggleBoolResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error toggling comment permission for {UserId}", userId);
-                return new ToggleBoolResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new ToggleBoolResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -203,13 +196,12 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleRecipePermission/{userId}", null);
-                var result = await response.Content.ReadFromJsonAsync<ToggleBoolResponse>();
-                return result ?? new ToggleBoolResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<ToggleBoolResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error toggling recipe permission for {UserId}", userId);
-                return new ToggleBoolResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new ToggleBoolResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -218,13 +210,12 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/sendVerificationCode", requestDto);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "SendCodeRequest Error");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
         }
 
@@ -233,14 +224,22 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/verifyCode", verifyDto);
-                var result = await response.Content.ReadFromJsonAsync<VerificationCodeResponseDto>();
-                return result ?? new VerificationCodeResponseDto { Successful = false, Message = "Empty response from server" };
+                return await ReadResultAsync<VerificationCodeResponseDto>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "VerifyCodeRequest Error");
-                return new VerificationCodeResponseDto { Successful = false, Message = $"Client error: {ex.Message}" };
+                return new VerificationCodeResponseDto { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
+        }
+
+        private static async Task<T> ReadResultAsync<T>(HttpResponseMessage response) where T : GeneralResponse, new()
+        {
+            if (response.IsSuccessStatusCode)
+                return await response.Content.ReadFromJsonAsync<T>() ?? new T { ErrorCode = ApiErrors.Unknown };
+
+            var error = await ApiErrorParser.FromResponseAsync(response);
+            return new T { StatusCode = (int)response.StatusCode, ErrorCode = error.Code, ErrorArgs = error.Args };
         }
 
         public async Task<bool> IsEmailAvailable(string email)

@@ -160,7 +160,7 @@
     {
         if (string.IsNullOrWhiteSpace(emailEntry) || !IsValidEmail(emailEntry))
         {
-            ShowError(Localizer["InvalidEmailFormat"]);
+            ShowError(Localizer[ApiErrors.Validation.InvalidEmail]);
             return;
         }
 
@@ -173,7 +173,7 @@
 
             if (!isEmailAvailable)
             {
-                ShowError(Localizer["EmailAlreadyRegistered"]);
+                ShowError(Localizer[ApiErrors.Auth.EmailAlreadyRegistered]);
                 return;
             }
 
@@ -190,7 +190,7 @@
             }
             else
             {
-                ShowError(Localizer["ErrorSendingCode"]);
+                ShowError(Localizer.Error(ApiError.FromResponse(response)));
             }
         }
         finally
@@ -203,7 +203,7 @@
     {
         if (string.IsNullOrWhiteSpace(verificationCodeEntry))
         {
-            ShowError(Localizer["EnterCode"]);
+            ShowError(Localizer[ApiErrors.Validation.CodeRequired]);
             return;
         }
 
@@ -227,19 +227,12 @@
             }
             else
             {
-                if (result.RateLimited)
-                    ShowError(Localizer["TooManyAttempts"]);
-                else if (result.CodeExpired)
-                    ShowError(Localizer["CodeExpired"]);
-                else if (result.WrongCode)
-                    ShowError(Localizer["WrongCode"]);
-                else
-                    ShowError(Localizer["VerificationFailed"]);
+                ShowError(Localizer.Error(ApiError.FromResponse(result)));
             }
         }
         catch
         {
-            ShowError(Localizer["VerificationError"]);
+            ShowError(Localizer[ApiErrors.Unknown]);
         }
         finally
         {
@@ -251,25 +244,25 @@
     {
         if (string.IsNullOrWhiteSpace(nameEntry) || string.IsNullOrWhiteSpace(surnameEntry) || string.IsNullOrWhiteSpace(emailEntry))
         {
-            ShowError(Localizer["FillAllFields"]);
+            ShowError(Localizer[ApiErrors.Validation.RequiredFields]);
             return;
         }
 
         if (password1 != password2)
         {
-            ShowError(Localizer["PasswordsNotMatching"]);
+            ShowError(Localizer[ApiErrors.Validation.PasswordsNotMatching]);
             return;
         }
 
-        if (password1.Length < 6)
+        if (password1.Length < ValidationRules.PasswordMinLength)
         {
-            ShowError(Localizer["ToShortPassword"]);
+            ShowError(Localizer[ApiErrors.Validation.PasswordTooShort, ValidationRules.PasswordMinLength]);
             return;
         }
 
         if (authenticationToken == null)
         {
-            ShowError(Localizer["MissingVerificationToken"]);
+            ShowError(Localizer[ApiErrors.Verification.TokenInvalid]);
             return;
         }
 
@@ -290,7 +283,7 @@
             var response = await UserApiClient.RegisterAsync(registrationDto);
             if (!response.Successful)
             {
-                ShowError(Localizer["RegistrationError"]);
+                ShowError(Localizer.Error(ApiError.FromResponse(response)));
                 return;
             }
             var loginResult = await UserApiClient.LoginAsync(new UserLoginDto { Email = emailEntry, Password = password1 });
@@ -308,7 +301,7 @@
         }
         catch (Exception)
         {
-            ShowError(Localizer["RegistrationError"]);
+            ShowError(Localizer[ApiErrors.Unknown]);
         }
         finally
         {
