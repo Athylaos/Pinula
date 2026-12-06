@@ -77,12 +77,25 @@ public class UserBackendServiceAuthTests : IDisposable
     public async Task RegisterAsync_ShortPassword_ReturnsPasswordTooShort()
     {
         var registration = NewRegistration("new@example.com");
-        registration.Password = "123";
+        registration.Password = new string('a', ValidationRules.PasswordMinLength - 1);
 
         var result = await _service.RegisterAsync(registration);
 
         result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooShort);
         result.ErrorArgs.Should().Equal(ValidationRules.PasswordMinLength.ToString());
+    }
+
+    [Fact]
+    public async Task RegisterAsync_TooLongPassword_ReturnsPasswordTooLong()
+    {
+        var registration = NewRegistration("new@example.com");
+        registration.Password = new string('a', ValidationRules.PasswordMaxBytes + 1);
+
+        var result = await _service.RegisterAsync(registration);
+
+        result.StatusCode.Should().Be(400);
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooLong);
+        result.ErrorArgs.Should().Equal("72");
     }
 
     [Fact]

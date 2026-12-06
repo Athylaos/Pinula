@@ -45,23 +45,13 @@ public class UserBackendServicePasswordTests : IDisposable
     {
         var user = await SeedUserAsync();
         var originalStamp = user.SecurityStamp;
-
-        var code = new VerificationCode
-        {
-            Email = Email,
-            Code = "irrelevant",
-            Type = VerificationCodeType.PasswordReset,
-            IsUsed = true,
-            ExpiresAt = DateTime.UtcNow.AddMinutes(10)
-        };
-        _db.VerificationCodes.Add(code);
-        await _db.SaveChangesAsync();
+        var token = await SeedUsedResetCodeAsync();
 
         var result = await _service.ChangePasswordAsync(new PasswordChangeDto
         {
             Email = Email,
             NewPassword = "new-password-123",
-            VerificationToken = code.Id
+            VerificationToken = token
         });
 
         result.Successful.Should().BeTrue();
@@ -90,7 +80,7 @@ public class UserBackendServicePasswordTests : IDisposable
         var result = await _service.ChangePasswordAsync(new PasswordChangeDto
         {
             Email = Email,
-            NewPassword = "123",
+            NewPassword = new string('a', ValidationRules.PasswordMinLength - 1),
             VerificationToken = Guid.NewGuid()
         });
 
@@ -112,10 +102,105 @@ public class UserBackendServicePasswordTests : IDisposable
     {
         var user = await SeedUserAsync();
 
-        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = "123" });
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = new string('a', ValidationRules.PasswordMinLength - 1) });
 
         result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooShort);
         (await GetStoredStampAsync(user.Id)).Should().Be(user.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_TooLongPassword_ReturnsPasswordTooLongWithMaxLength()
+    {
+        var result = await _service.ChangePasswordAsync(new PasswordChangeDto
+        {
+            Email = Email,
+            NewPassword = new string('a', ValidationRules.PasswordMaxBytes + 1),
+            VerificationToken = Guid.NewGuid()
+        });
+
+        result.StatusCode.Should().Be(400);
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooLong);
+        result.ErrorArgs.Should().Equal("72");
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_PasswordOfMaxLength_Succeeds()
+    {
+        await SeedUserAsync();
+        var token = await SeedUsedResetCodeAsync();
+
+        var result = await _service.ChangePasswordAsync(new PasswordChangeDto
+        {
+            Email = Email,
+            NewPassword = new string('a', ValidationRules.PasswordMaxBytes),
+            VerificationToken = token
+        });
+
+        result.Successful.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AdminChangePasswordAsync_TooLongPassword_ReturnsPasswordTooLongAndKeepsStamp()
+    {
+        var user = await SeedUserAsync();
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = new string('a', ValidationRules.PasswordMaxBytes + 1) });
+
+        result.StatusCode.Should().Be(400);
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooLong);
+        result.ErrorArgs.Should().Equal("72");
+        (await GetStoredStampAsync(user.Id)).Should().Be(user.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task AdminChangePasswordAsync_PasswordOfMaxLength_Succeeds()
+    {
+        var user = await SeedUserAsync();
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = new string('a', ValidationRules.PasswordMaxBytes) });
+
+        result.Successful.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("č", 37)]   // 37 chars, 74 bytes
+    [InlineData("😀", 19)]  // 38 chars (surrogate pairs), 76 bytes
+    public async Task AdminChangePasswordAsync_MultiByteCharsOverByteLimit_ReturnsPasswordTooLong(string ch, int count)
+    {
+        var user = await SeedUserAsync();
+        var password = string.Concat(Enumerable.Repeat(ch, count));
+        password.Length.Should().BeLessThan(ValidationRules.PasswordMaxBytes);
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = password });
+
+        result.ErrorCode.Should().Be(ApiErrors.Validation.PasswordTooLong);
+        result.ErrorArgs.Should().Equal("72");
+    }
+
+    [Fact]
+    public async Task AdminChangePasswordAsync_MultiBytePasswordOfExactlyMaxBytes_Succeeds()
+    {
+        var user = await SeedUserAsync();
+        var password = new string('č', ValidationRules.PasswordMaxBytes / 2); // 36 chars, 72 bytes
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto { UserId = user.Id, NewPassword = password });
+
+        result.Successful.Should().BeTrue();
+    }
+
+    private async Task<Guid> SeedUsedResetCodeAsync()
+    {
+        var code = new VerificationCode
+        {
+            Email = Email,
+            Code = "irrelevant",
+            Type = VerificationCodeType.PasswordReset,
+            IsUsed = true,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(10)
+        };
+        _db.VerificationCodes.Add(code);
+        await _db.SaveChangesAsync();
+        return code.Id;
     }
 
     private async Task<User> SeedUserAsync()

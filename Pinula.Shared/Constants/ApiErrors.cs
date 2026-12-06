@@ -31,6 +31,7 @@ public static class ApiErrors
         public const string RequiredFields = "Error.Validation.RequiredFields";
         public const string InvalidEmail = "Error.Validation.InvalidEmail";
         public const string PasswordTooShort = "Error.Validation.PasswordTooShort";
+        public const string PasswordTooLong = "Error.Validation.PasswordTooLong";
         public const string PasswordsNotMatching = "Error.Validation.PasswordsNotMatching";
         public const string CodeRequired = "Error.Validation.CodeRequired";
     }

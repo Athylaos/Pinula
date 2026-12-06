@@ -1092,6 +1092,9 @@
   <data name="Error.Validation.InvalidEmail" xml:space="preserve">
     <value>Please enter a valid email address.</value>
   </data>
+  <data name="Error.Validation.PasswordTooLong" xml:space="preserve">
+    <value>Password is too long. It can have at most {0} bytes (letters with diacritics count as 2, emoji as 4).</value>
+  </data>
   <data name="Error.Validation.PasswordTooShort" xml:space="preserve">
     <value>Password must be at least {0} characters long.</value>
   </data>

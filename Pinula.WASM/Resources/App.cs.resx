@@ -1092,6 +1092,9 @@
   <data name="Error.Validation.InvalidEmail" xml:space="preserve">
     <value>Zadejte prosím platnou e-mailovou adresu.</value>
   </data>
+  <data name="Error.Validation.PasswordTooLong" xml:space="preserve">
+    <value>Heslo je příliš dlouhé. Může mít nejvýše {0} bajtů (znak s diakritikou se počítá za 2, emoji za 4).</value>
+  </data>
   <data name="Error.Validation.PasswordTooShort" xml:space="preserve">
     <value>Heslo musí mít alespoň {0} znaků.</value>
   </data>

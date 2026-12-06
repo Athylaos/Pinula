@@ -51,7 +51,7 @@ namespace Pinula.API.Services
 
         public async Task<GeneralResponse> RegisterAsync(UserRegistrationDto dto)
         {
-            if (IsPasswordTooShort(dto.Password)) return PasswordTooShortResponse<GeneralResponse>();
+            if (PasswordValidationError(dto.Password) is { } passwordError) return PasswordErrorResponse<GeneralResponse>(passwordError);
 
             try
             {
@@ -206,7 +206,7 @@ namespace Pinula.API.Services
         public async Task<GeneralResponse> ChangePasswordAsync(PasswordChangeDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.NewPassword)) return RequiredFieldsResponse<GeneralResponse>();
-            if (IsPasswordTooShort(dto.NewPassword)) return PasswordTooShortResponse<GeneralResponse>();
+            if (PasswordValidationError(dto.NewPassword) is { } passwordError) return PasswordErrorResponse<GeneralResponse>(passwordError);
 
             try
             {
@@ -250,7 +250,7 @@ namespace Pinula.API.Services
 
         public async Task<GeneralResponse> AdminChangePasswordAsync(AdminPasswordChangeDto dto)
         {
-            if (IsPasswordTooShort(dto.NewPassword)) return PasswordTooShortResponse<GeneralResponse>();
+            if (PasswordValidationError(dto.NewPassword) is { } passwordError) return PasswordErrorResponse<GeneralResponse>(passwordError);
 
             try
             {
@@ -389,11 +389,24 @@ namespace Pinula.API.Services
 
         private const int MaxVerificationAttempts = 5;
 
-        private static bool IsPasswordTooShort(string? password) =>
-            (password?.Length ?? 0) < ValidationRules.PasswordMinLength;
+        private static string? PasswordValidationError(string? password)
+        {
+            if ((password?.Length ?? 0) < ValidationRules.PasswordMinLength) return ApiErrors.Validation.PasswordTooShort;
+            if (ValidationRules.IsPasswordTooLong(password)) return ApiErrors.Validation.PasswordTooLong;
+            return null;
+        }
 
-        private static T PasswordTooShortResponse<T>() where T : GeneralResponse, new() =>
-            new() { StatusCode = 400, Message = "Password is too short.", ErrorCode = ApiErrors.Validation.PasswordTooShort, ErrorArgs = [ValidationRules.PasswordMinLength.ToString()] };
+        private static T PasswordErrorResponse<T>(string errorCode) where T : GeneralResponse, new()
+        {
+            var tooLong = errorCode == ApiErrors.Validation.PasswordTooLong;
+            return new()
+            {
+                StatusCode = 400,
+                Message = tooLong ? "Password is too long." : "Password is too short.",
+                ErrorCode = errorCode,
+                ErrorArgs = [(tooLong ? ValidationRules.PasswordMaxBytes : ValidationRules.PasswordMinLength).ToString()]
+            };
+        }
 
         private static T RequiredFieldsResponse<T>() where T : GeneralResponse, new() =>
             new() { StatusCode = 400, Message = "Required fields are missing.", ErrorCode = ApiErrors.Validation.RequiredFields };

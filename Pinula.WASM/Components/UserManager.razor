@@ -142,6 +142,13 @@ else
             return;
         }
 
+        if (ValidationRules.IsPasswordTooLong(newPassword))
+        {
+            isError = true;
+            statusMessage = Localizer[ApiErrors.Validation.PasswordTooLong, ValidationRules.PasswordMaxBytes];
+            return;
+        }
+
         var response = await UserApiClient.AdminChangePasswordAsync(selectedUser.Id, newPassword);
 
         if (response.Successful)
