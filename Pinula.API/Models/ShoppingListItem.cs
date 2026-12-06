@@ -13,7 +13,7 @@ public class ShoppingListItem
     public bool IsPurchased { get; set; }
 
     public Guid? MealPlanIngredientId { get; set; }
-    public MealPlanIngredient MealPlanIngredient { get; set; } = new();
+    public MealPlanIngredient MealPlanIngredient { get; set; } = null!;
 
     public virtual Group Group { get; set; } = null!;
     public virtual Ingredient Ingredient { get; set; } = null!;
