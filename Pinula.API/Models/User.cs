@@ -17,6 +17,7 @@ public partial class User
     public bool CanComment { get; set; } = true;
     public bool CanCreateRecipes { get; set; } = true;
     public Guid? GroupId { get; set; }
+    public Guid SecurityStamp { get; set; } = Guid.NewGuid();
 
 
     [JsonIgnore]

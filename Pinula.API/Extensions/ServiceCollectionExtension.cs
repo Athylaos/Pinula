@@ -56,6 +56,8 @@ public static class ServiceCollectionExtensions
                     ValidAudience = jwt.Value.Audience,
                     ClockSkew = TimeSpan.FromSeconds(30)
                 };
+                bearer.Events ??= new JwtBearerEvents();
+                bearer.Events.OnTokenValidated = SecurityStampValidator.OnTokenValidated;
             });
 
         services.AddAuthorizationBuilder()

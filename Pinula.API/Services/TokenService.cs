@@ -24,7 +24,8 @@ public class TokenService(IOptions<JwtOptions> options, TimeProvider timeProvide
             [
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role ?? Roles.User)
+                new Claim(ClaimTypes.Role, user.Role ?? Roles.User),
+                new Claim(PinulaClaimTypes.SecurityStamp, user.SecurityStamp.ToString())
             ]),
             Issuer = _jwt.Issuer,
             Audience = _jwt.Audience,

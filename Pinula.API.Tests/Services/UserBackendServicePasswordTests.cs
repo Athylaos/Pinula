@@ -1,0 +1,104 @@
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Moq;
+using Pinula.API.Context;
+using Pinula.API.Interface;
+using Pinula.API.Models;
+using Pinula.API.Services;
+using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
+
+namespace Pinula.API.Tests.Services;
+
+public class UserBackendServicePasswordTests : IDisposable
+{
+    private const string Email = "user@example.com";
+
+    private readonly PinulaDbContext _db;
+    private readonly SqliteConnection _connection;
+    private readonly UserBackendService _service;
+
+    public UserBackendServicePasswordTests()
+    {
+        (_db, _connection) = TestDbContextFactory.CreateInMemoryDbContext();
+
+        _service = new UserBackendService(
+            _db,
+            new Mock<ILogger<UserBackendService>>().Object,
+            new Mock<IEmailService>().Object,
+            new Mock<IImageProcessingService>().Object,
+            new Mock<ITokenService>().Object);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_RegeneratesSecurityStamp()
+    {
+        var user = await SeedUserAsync();
+        var originalStamp = user.SecurityStamp;
+
+        var code = new VerificationCode
+        {
+            Email = Email,
+            Code = "irrelevant",
+            Type = VerificationCodeType.PasswordReset,
+            IsUsed = true,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(10)
+        };
+        _db.VerificationCodes.Add(code);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.ChangePasswordAsync(new PasswordChangeDto
+        {
+            Email = Email,
+            NewPassword = "new-password-123",
+            VerificationToken = code.Id
+        });
+
+        result.Successful.Should().BeTrue();
+        (await GetStoredStampAsync(user.Id)).Should().NotBe(originalStamp);
+    }
+
+    [Fact]
+    public async Task AdminChangePasswordAsync_RegeneratesSecurityStamp()
+    {
+        var user = await SeedUserAsync();
+        var originalStamp = user.SecurityStamp;
+
+        var result = await _service.AdminChangePasswordAsync(new AdminPasswordChangeDto
+        {
+            UserId = user.Id,
+            NewPassword = "new-password-123"
+        });
+
+        result.Successful.Should().BeTrue();
+        (await GetStoredStampAsync(user.Id)).Should().NotBe(originalStamp);
+    }
+
+    private async Task<User> SeedUserAsync()
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = Email,
+            Name = "Test",
+            Surname = "User",
+            Role = "user",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("old-password-123")
+        };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        return user;
+    }
+
+    private Task<Guid> GetStoredStampAsync(Guid userId) =>
+        _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.SecurityStamp).SingleAsync();
+}

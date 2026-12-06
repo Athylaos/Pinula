@@ -970,6 +970,10 @@ namespace Pinula.API.Migrations
                         .HasDefaultValue("user")
                         .HasColumnName("role");
 
+                    b.Property<Guid>("SecurityStamp")
+                        .HasColumnType("uuid")
+                        .HasColumnName("security_stamp");
+
                     b.Property<string>("Surname")
                         .IsRequired()
                         .HasColumnType("text")

@@ -215,6 +215,7 @@ namespace Pinula.API.Services
                 if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found." };
 
                 userDb.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+                userDb.SecurityStamp = Guid.NewGuid();
                 _db.VerificationCodes.Remove(code);
                 await _db.SaveChangesAsync();
 
@@ -250,6 +251,7 @@ namespace Pinula.API.Services
                 if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Not found" };
 
                 userDb.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+                userDb.SecurityStamp = Guid.NewGuid();
                 await _db.SaveChangesAsync();
 
                 return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Password changed." };
