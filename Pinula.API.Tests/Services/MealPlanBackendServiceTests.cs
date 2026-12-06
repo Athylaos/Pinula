@@ -1,0 +1,415 @@
+using System.Data.Common;
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pinula.API.Context;
+using Pinula.API.Models;
+using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
+
+namespace Pinula.API.Tests.Services;
+
+public class MealPlanBackendServiceTests : IDisposable
+{
+    private static readonly DateTime Soon = new(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Later = new(2030, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private readonly PinulaDbContext _db;
+    private readonly SqliteConnection _connection;
+    private readonly Guid _groupId = Guid.NewGuid();
+    private readonly Guid _userId = Guid.NewGuid();
+    private readonly Guid _gramId = Guid.NewGuid();
+    private readonly Guid _pieceId = Guid.NewGuid();
+    private readonly Guid _categoryId = Guid.NewGuid();
+    private readonly Guid _recipeId = Guid.NewGuid();
+    private readonly Guid _flourId;
+    private readonly Guid _eggId;
+
+    public MealPlanBackendServiceTests()
+    {
+        (_db, _connection) = TestDbContextFactory.CreateInMemoryDbContext();
+
+        _db.Groups.Add(new Group { Id = _groupId, Name = "Home", InviteCode = "AAAA-BBBB-CCCC" });
+        _db.Users.Add(new User
+        {
+            Id = _userId, Email = "cook@example.com", Name = "Test", Surname = "Cook",
+            Role = "user", PasswordHash = "hash", GroupId = _groupId
+        });
+        _db.Units.AddRange(new Unit { Id = _gramId, Code = "g" }, new Unit { Id = _pieceId, Code = "pc" });
+        _db.ShoppingCategories.Add(new ShoppingCategory { Id = _categoryId, Code = "other" });
+        _db.Recipes.Add(new Recipe { Id = _recipeId, UserId = _userId, PhotoUrl = "r.png", ServingUnitId = _pieceId });
+        _db.SaveChanges();
+
+        _flourId = AddIngredient();
+        _eggId = AddIngredient();
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    #region Helpers
+
+    // One gram weighs 1 g, one piece weighs 50 g.
+    private Guid AddIngredient(Guid? baseIngredientId = null)
+    {
+        var id = Guid.NewGuid();
+        _db.Ingredients.Add(new Ingredient
+        {
+            Id = id, UserId = _userId, DefaultUnitId = _gramId, ShoppingCategoryId = _categoryId,
+            BaseIngredientId = baseIngredientId,
+            IngredientUnits =
+            [
+                new IngredientUnit { UnitId = _gramId, AmountInGrams = 1 },
+                new IngredientUnit { UnitId = _pieceId, AmountInGrams = 50 }
+            ]
+        });
+        _db.SaveChanges();
+        return id;
+    }
+
+    private Guid AddStock(Guid ingredientId, decimal grams, DateTime? expiration, Guid? groupId = null)
+    {
+        var id = Guid.NewGuid();
+        _db.InventoryItems.Add(new InventoryItem
+        {
+            Id = id, GroupId = groupId ?? _groupId, IngredientId = ingredientId, UnitId = _gramId,
+            Quantity = grams, QuantityInGrams = grams, ExpirationDate = expiration
+        });
+        _db.SaveChanges();
+        return id;
+    }
+
+    // Every operation gets its own context, like a request does in production.
+    private PinulaDbContext NewContext(params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
+
+    private static MealPlanBackendService CreateService(PinulaDbContext db) =>
+        new(db, NullLogger<MealPlanBackendService>.Instance, TimeProvider.System);
+
+    private RecipeIngredientDisplayDto Grams(Guid ingredientId, decimal quantity, decimal factor = 1) => new()
+    {
+        Ingredient = new IngredientPreviewDto { Id = ingredientId },
+        Unit = new UnitPreviewDto { Id = _gramId },
+        Quantity = quantity,
+        ConversionFactor = factor
+    };
+
+    private RecipeIngredientDisplayDto Pieces(Guid ingredientId, decimal quantity) => new()
+    {
+        Ingredient = new IngredientPreviewDto { Id = ingredientId },
+        Unit = new UnitPreviewDto { Id = _pieceId },
+        Quantity = quantity,
+        ConversionFactor = 50
+    };
+
+    private async Task<Guid> CreatePlanAsync(params RecipeIngredientDisplayDto[] ingredients)
+    {
+        await using var db = NewContext();
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, new MealPlanCreateDto
+        {
+            Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, RecipeId = _recipeId,
+            UsersId = [_userId], Ingredients = [.. ingredients]
+        });
+        result.StatusCode.Should().Be(201);
+        return result.Id!.Value;
+    }
+
+    private async Task UpdatePlanAsync(Guid planId, RecipeIngredientDisplayDto[] ingredients, params IInterceptor[] interceptors)
+    {
+        await using var db = NewContext(interceptors);
+        var result = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, new MealPlanUpdateDto
+        {
+            Id = planId, Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, Servings = 1,
+            UsersIds = [_userId], Ingredients = [.. ingredients]
+        });
+        result.StatusCode.Should().Be(200);
+    }
+
+    private async Task<List<InventoryMealPlanAllocation>> AllocationsAsync()
+    {
+        await using var db = NewContext();
+        return await db.InventoryMealPlanAllocations.AsNoTracking().Include(a => a.MealPlanIngredient).ToListAsync();
+    }
+
+    private async Task<Dictionary<Guid, decimal>> AllocatedGramsByItemAsync() =>
+        (await AllocationsAsync()).GroupBy(a => a.InventoryItemId)
+        .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedQuantityInGrams));
+
+    private async Task<List<ShoppingListItem>> ShoppingListAsync()
+    {
+        await using var db = NewContext();
+        return await db.ShoppingListItems.AsNoTracking().ToListAsync();
+    }
+
+    #endregion
+
+    #region CreateMealPlanAsync
+
+    [Fact]
+    public async Task Create_AllocatesFromEarliestExpiringItem()
+    {
+        AddStock(_flourId, 500, Later);
+        var soon = AddStock(_flourId, 500, Soon);
+
+        await CreatePlanAsync(Grams(_flourId, 300));
+
+        (await AllocatedGramsByItemAsync()).Should().Equal(new Dictionary<Guid, decimal> { [soon] = 300 });
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_UsesItemsWithoutExpirationLast()
+    {
+        var noDate = AddStock(_flourId, 100, null);
+        var later = AddStock(_flourId, 100, Later);
+        var soon = AddStock(_flourId, 100, Soon);
+
+        await CreatePlanAsync(Grams(_flourId, 250));
+
+        (await AllocatedGramsByItemAsync()).Should().BeEquivalentTo(
+            new Dictionary<Guid, decimal> { [soon] = 100, [later] = 100, [noDate] = 50 });
+    }
+
+    [Fact]
+    public async Task Create_PutsShortfallOnShoppingListInRequestedUnit()
+    {
+        AddStock(_eggId, 100, Soon);
+
+        await CreatePlanAsync(Pieces(_eggId, 5));
+
+        var allocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        allocation.AllocatedQuantityInGrams.Should().Be(100);
+
+        var item = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        item.QuantityInGrams.Should().Be(150);
+        item.Quantity.Should().Be(3);
+        item.UnitId.Should().Be(_pieceId);
+        item.IngredientId.Should().Be(_eggId);
+        item.GroupId.Should().Be(_groupId);
+        item.ShoppingCategoryId.Should().Be(_categoryId);
+        item.IsPurchased.Should().BeFalse();
+        item.MealPlanIngredientId.Should().Be(allocation.MealPlanIngredientId);
+    }
+
+    [Fact]
+    public async Task Create_RespectsAllocationsOfOtherPlans()
+    {
+        var stock = AddStock(_flourId, 500, Soon);
+        await CreatePlanAsync(Grams(_flourId, 400));
+
+        await CreatePlanAsync(Grams(_flourId, 300));
+
+        (await AllocatedGramsByItemAsync())[stock].Should().Be(500);
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task Create_BaseAndBrandedIngredientShareBrandedStockWithoutOverbooking()
+    {
+        var brandedId = AddIngredient(baseIngredientId: _flourId);
+        var stock = AddStock(brandedId, 500, Soon);
+
+        await CreatePlanAsync(Grams(_flourId, 300), Grams(brandedId, 300));
+
+        (await AllocatedGramsByItemAsync())[stock].Should().Be(500);
+        (await ShoppingListAsync()).Sum(s => s.QuantityInGrams).Should().Be(100);
+    }
+
+    [Fact]
+    public async Task Create_BrandedIngredientDoesNotUseBaseStock()
+    {
+        var brandedId = AddIngredient(baseIngredientId: _flourId);
+        AddStock(_flourId, 500, Soon);
+
+        await CreatePlanAsync(Grams(brandedId, 300), Grams(_flourId, 100));
+
+        var allocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        allocation.MealPlanIngredient.IngredientId.Should().Be(_flourId);
+        (await ShoppingListAsync()).Should().ContainSingle().Which.IngredientId.Should().Be(brandedId);
+    }
+
+    [Fact]
+    public async Task Create_IgnoresStockOfOtherGroups()
+    {
+        var otherGroupId = Guid.NewGuid();
+        _db.Groups.Add(new Group { Id = otherGroupId, Name = "Other", InviteCode = "DDDD-EEEE-FFFF" });
+        AddStock(_flourId, 500, Soon, otherGroupId);
+
+        await CreatePlanAsync(Grams(_flourId, 300));
+
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(300);
+    }
+
+    [Fact]
+    public async Task Create_UnitNotDefinedForIngredient_SavesPlanWithoutAllocationOrShoppingItem()
+    {
+        AddStock(_flourId, 500, Soon);
+        _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
+        await _db.SaveChangesAsync();
+
+        await CreatePlanAsync(Pieces(_flourId, 2));
+
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region UpdateMealPlanAsync
+
+    [Fact]
+    public async Task Update_AllocatesNewIngredientAndKeepsUnchangedAllocations()
+    {
+        AddStock(_flourId, 500, Soon);
+        var eggs = AddStock(_eggId, 100, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        var original = (await AllocationsAsync()).Single();
+
+        await UpdatePlanAsync(planId, [Grams(_flourId, 300), Pieces(_eggId, 3)]);
+
+        var allocations = await AllocationsAsync();
+        allocations.Should().HaveCount(2);
+        allocations.Should().ContainSingle(a => a.Id == original.Id && a.AllocatedQuantityInGrams == 300);
+        allocations.Should().ContainSingle(a => a.InventoryItemId == eggs && a.AllocatedQuantityInGrams == 100);
+
+        var shopping = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        shopping.QuantityInGrams.Should().Be(50);
+        shopping.Quantity.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Update_ChangedQuantity_ReallocatesAsIfOldAllocationDidNotExist()
+    {
+        var stock = AddStock(_flourId, 500, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 400));
+        var original = (await AllocationsAsync()).Single();
+
+        await UpdatePlanAsync(planId, [Grams(_flourId, 600)]);
+
+        var allocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        allocation.Id.Should().NotBe(original.Id);
+        allocation.InventoryItemId.Should().Be(stock);
+        allocation.AllocatedQuantityInGrams.Should().Be(500);
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task Update_RemovedIngredient_FreesStockForIngredientAddedInSameUpdate()
+    {
+        var brandedId = AddIngredient(baseIngredientId: _flourId);
+        var stock = AddStock(brandedId, 500, Soon);
+        var planId = await CreatePlanAsync(Grams(brandedId, 500));
+
+        await UpdatePlanAsync(planId, [Grams(_flourId, 500)]);
+
+        var allocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        allocation.InventoryItemId.Should().Be(stock);
+        allocation.AllocatedQuantityInGrams.Should().Be(500);
+        allocation.MealPlanIngredient.IngredientId.Should().Be(_flourId);
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Update_ZeroConversionFactor_DropsAllocationWithoutFailing()
+    {
+        AddStock(_flourId, 500, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+
+        await UpdatePlanAsync(planId, [Grams(_flourId, 300, factor: 0)]);
+
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region MarkAsCookedAsync / DeleteMealPlanAsync
+
+    [Fact]
+    public async Task MarkAsCooked_DeductsStockAndRemovesAllocationsAndShoppingItems()
+    {
+        var depleted = AddStock(_flourId, 100, Soon);
+        var partial = AddStock(_flourId, 500, Later);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300), Pieces(_eggId, 1));
+        (await ShoppingListAsync()).Should().ContainSingle();
+
+        await using (var db = NewContext())
+            (await CreateService(db).MarkAsCookedAsync(_groupId, planId)).StatusCode.Should().Be(200);
+
+        await using var check = NewContext();
+        var items = await check.InventoryItems.AsNoTracking().ToListAsync();
+        items.Should().NotContain(i => i.Id == depleted);
+        var left = items.Should().ContainSingle(i => i.Id == partial).Subject;
+        left.QuantityInGrams.Should().Be(300);
+        left.Quantity.Should().Be(300);
+        (await check.MealPlans.SingleAsync()).IsCooked.Should().BeTrue();
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Delete_RemovesAllocationsAndUnpurchasedItemsAndKeepsStock()
+    {
+        var stock = AddStock(_flourId, 100, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        (await AllocationsAsync()).Should().ContainSingle();
+        (await ShoppingListAsync()).Should().ContainSingle();
+
+        await using (var db = NewContext())
+            (await CreateService(db).DeleteMealPlanAsync(_groupId, planId)).StatusCode.Should().Be(200);
+
+        await using var check = NewContext();
+        (await check.MealPlans.AnyAsync()).Should().BeFalse();
+        (await check.InventoryItems.AsNoTracking().SingleAsync(i => i.Id == stock)).QuantityInGrams.Should().Be(100);
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region Query count
+
+    [Fact]
+    public async Task CreateAndUpdate_LoadInventoryInSingleQuery()
+    {
+        var thirdId = AddIngredient();
+        var counter = new InventoryQueryCounter();
+
+        Guid planId;
+        await using (var db = NewContext(counter))
+        {
+            var result = await CreateService(db).CreateMealPlanAsync(_groupId, new MealPlanCreateDto
+            {
+                Date = new DateOnly(2029, 12, 1), RecipeId = _recipeId, UsersId = [_userId],
+                Ingredients = [Grams(_flourId, 1), Grams(_eggId, 1), Grams(thirdId, 1)]
+            });
+            planId = result.Id!.Value;
+        }
+        counter.Count.Should().Be(1);
+
+        counter.Count = 0;
+        await UpdatePlanAsync(planId, [Grams(_flourId, 2), Grams(_eggId, 2), Grams(thirdId, 2)], counter);
+        counter.Count.Should().Be(1);
+    }
+
+    private sealed class InventoryQueryCounter : DbCommandInterceptor
+    {
+        public int Count { get; set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FROM \"InventoryItems\"")) Count++;
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    #endregion
+}
