@@ -13,7 +13,7 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-builder.Services.AddScoped<ILocalStorage, BlazorLocalStorage>();
+builder.Services.AddSingleton<ILocalStorage, BlazorLocalStorage>();
 builder.Services.AddTransient<AuthHttpMessageHandler>();
 builder.Services.AddAuthorizationCore();
 
@@ -41,8 +41,8 @@ builder.Services.AddHttpClient<OFFService>(client =>
 });
 
 
-builder.Services.AddScoped<ApiAuthenticationStateProvider>();
-builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<ApiAuthenticationStateProvider>());
+builder.Services.AddSingleton<ApiAuthenticationStateProvider>();
+builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<ApiAuthenticationStateProvider>());
 
 var host = builder.Build();
 
