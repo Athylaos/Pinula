@@ -92,20 +92,20 @@ public class MealPlanBackendServiceTests : IDisposable
     private static MealPlanBackendService CreateService(PinulaDbContext db) =>
         new(db, NullLogger<MealPlanBackendService>.Instance, TimeProvider.System);
 
-    private RecipeIngredientDisplayDto Grams(Guid ingredientId, decimal quantity, decimal factor = 1) => new()
+    private RecipeIngredientDisplayDto Grams(Guid ingredientId, decimal quantity) => new()
     {
         Ingredient = new IngredientPreviewDto { Id = ingredientId },
         Unit = new UnitPreviewDto { Id = _gramId },
         Quantity = quantity,
-        ConversionFactor = factor
+        ConversionFactor = 1
     };
 
-    private RecipeIngredientDisplayDto Pieces(Guid ingredientId, decimal quantity) => new()
+    private RecipeIngredientDisplayDto Pieces(Guid ingredientId, decimal quantity, decimal factor = 50) => new()
     {
         Ingredient = new IngredientPreviewDto { Id = ingredientId },
         Unit = new UnitPreviewDto { Id = _pieceId },
         Quantity = quantity,
-        ConversionFactor = 50
+        ConversionFactor = factor
     };
 
     private async Task<Guid> CreatePlanAsync(params RecipeIngredientDisplayDto[] ingredients)
@@ -140,6 +140,12 @@ public class MealPlanBackendServiceTests : IDisposable
     private async Task<Dictionary<Guid, decimal>> AllocatedGramsByItemAsync() =>
         (await AllocationsAsync()).GroupBy(a => a.InventoryItemId)
         .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedQuantityInGrams));
+
+    private async Task<List<MealPlanIngredient>> PlanIngredientsAsync()
+    {
+        await using var db = NewContext();
+        return await db.MealPlanIngredients.AsNoTracking().ToListAsync();
+    }
 
     private async Task<List<ShoppingListItem>> ShoppingListAsync()
     {
@@ -258,6 +264,21 @@ public class MealPlanBackendServiceTests : IDisposable
 
         (await AllocationsAsync()).Should().BeEmpty();
         (await ShoppingListAsync()).Should().BeEmpty();
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.ConversionFactor.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_IgnoresConversionFactorFromClient()
+    {
+        AddStock(_eggId, 100, Soon);
+
+        await CreatePlanAsync(Pieces(_eggId, 3, factor: 999));
+
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.ConversionFactor.Should().Be(50);
+        (await AllocationsAsync()).Should().ContainSingle().Which.AllocatedQuantityInGrams.Should().Be(100);
+        var shopping = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        shopping.QuantityInGrams.Should().Be(50);
+        shopping.Quantity.Should().Be(1);
     }
 
     #endregion
@@ -316,14 +337,69 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(999)]
+    public async Task Update_UnchangedIngredient_KeepsAllocationAndShoppingItemWhateverFactorClientSends(int clientFactor)
+    {
+        AddStock(_eggId, 100, Soon);
+        var planId = await CreatePlanAsync(Pieces(_eggId, 3));
+        var allocation = (await AllocationsAsync()).Single();
+        var shopping = (await ShoppingListAsync()).Single();
+
+        await UpdatePlanAsync(planId, [Pieces(_eggId, 3, clientFactor)]);
+
+        var keptAllocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        keptAllocation.Id.Should().Be(allocation.Id);
+        keptAllocation.AllocatedQuantityInGrams.Should().Be(100);
+        var keptShopping = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        keptShopping.Id.Should().Be(shopping.Id);
+        keptShopping.QuantityInGrams.Should().Be(50);
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.ConversionFactor.Should().Be(50);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(999)]
+    public async Task Update_ChangedAndAddedIngredients_AllocateWithFactorFromDatabase(int clientFactor)
+    {
+        var eggs = AddStock(_eggId, 200, Soon);
+        var flour = AddStock(_flourId, 500, Soon);
+        var planId = await CreatePlanAsync(Pieces(_eggId, 1));
+
+        await UpdatePlanAsync(planId, [Pieces(_eggId, 6, clientFactor), Pieces(_flourId, 2, clientFactor)]);
+
+        (await AllocatedGramsByItemAsync()).Should().BeEquivalentTo(new Dictionary<Guid, decimal> { [eggs] = 200, [flour] = 100 });
+        var shopping = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        shopping.QuantityInGrams.Should().Be(100);
+        shopping.Quantity.Should().Be(2);
+        (await PlanIngredientsAsync()).Should().HaveCount(2).And.OnlyContain(i => i.ConversionFactor == 50);
+    }
+
     [Fact]
-    public async Task Update_ZeroConversionFactor_DropsAllocationWithoutFailing()
+    public async Task Update_ChangedUnit_ReallocatesWithFactorOfNewUnit()
+    {
+        AddStock(_eggId, 500, Soon);
+        var planId = await CreatePlanAsync(Grams(_eggId, 3));
+
+        await UpdatePlanAsync(planId, [Pieces(_eggId, 3, factor: 0)]);
+
+        (await AllocationsAsync()).Should().ContainSingle().Which.AllocatedQuantityInGrams.Should().Be(150);
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.ConversionFactor.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task Update_UnitNotDefinedForIngredient_SavesQuantityWithoutAllocationOrShoppingItem()
     {
         AddStock(_flourId, 500, Soon);
-        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
+        await _db.SaveChangesAsync();
+        var planId = await CreatePlanAsync(Pieces(_flourId, 2));
 
-        await UpdatePlanAsync(planId, [Grams(_flourId, 300, factor: 0)]);
+        await UpdatePlanAsync(planId, [Pieces(_flourId, 5)]);
 
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.Quantity.Should().Be(5);
         (await AllocationsAsync()).Should().BeEmpty();
         (await ShoppingListAsync()).Should().BeEmpty();
     }

@@ -134,11 +134,13 @@ public class MealPlanBackendService : IMealPlanBackendService
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 
-        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).Include(i => i.IngredientUnits).ToListAsync();
+        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToListAsync();
         if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist." };
 
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist." };
+
+        var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
 
         var newMPId = Guid.NewGuid();
         var mealPlan = new MealPlan
@@ -156,7 +158,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                 MealPlanId = newMPId,
                 IngredientId = i.Ingredient.Id,
                 UnitId = i.Unit.Id,
-                ConversionFactor = i.ConversionFactor,
+                ConversionFactor = conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)),
                 Quantity = i.Quantity
             }).ToList()
         };
@@ -166,8 +168,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var demands = mealPlan.MealPlanIngredients.Select(mpi =>
         {
             var dbIngredient = existingIngredients.First(i => i.Id == mpi.IngredientId);
-            var dbConversionFactor = dbIngredient.IngredientUnits.Where(u => u.UnitId == mpi.UnitId).Select(u => u.AmountInGrams).FirstOrDefault();
-            return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId, dbConversionFactor);
+            return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId);
         }).ToList();
 
         await AllocateInventoryAsync(groupId, demands);
@@ -225,6 +226,8 @@ public class MealPlanBackendService : IMealPlanBackendService
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist." };
 
+        var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+
         var mpiToAllocate = new List<MealPlanIngredient>();
         var removedAllocationIds = new HashSet<Guid>();
 
@@ -245,10 +248,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             }
             else
             {
-                var oldQuantityGrams = mpi.Quantity * mpi.ConversionFactor;
-                var newQuantityGrams = dtoIngredient.Quantity * dtoIngredient.ConversionFactor;
-
-                if (oldQuantityGrams != newQuantityGrams || mpi.UnitId != dtoIngredient.Unit.Id)
+                if (mpi.Quantity != dtoIngredient.Quantity || mpi.UnitId != dtoIngredient.Unit.Id)
                 {
                     var allocations = await _db.InventoryMealPlanAllocations.Where(a => a.MealPlanIngredientId == mpi.Id).ToListAsync();
                     _db.InventoryMealPlanAllocations.RemoveRange(allocations);
@@ -257,7 +257,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                     var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id && !s.IsPurchased).ToListAsync();
                     _db.ShoppingListItems.RemoveRange(shoppingItems);
 
-                    mpi.ConversionFactor = dtoIngredient.ConversionFactor;
+                    mpi.ConversionFactor = conversionFactors.GetValueOrDefault((mpi.IngredientId, dtoIngredient.Unit.Id));
                     mpi.Quantity = dtoIngredient.Quantity;
                     mpi.UnitId = dtoIngredient.Unit.Id;
 
@@ -276,7 +276,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                     MealPlanId = mealPlan.Id,
                     IngredientId = ingredientDto.Ingredient.Id,
                     UnitId = ingredientDto.Unit.Id,
-                    ConversionFactor = ingredientDto.ConversionFactor,
+                    ConversionFactor = conversionFactors.GetValueOrDefault((ingredientDto.Ingredient.Id, ingredientDto.Unit.Id)),
                     Quantity = ingredientDto.Quantity
                 };
                 _db.MealPlanIngredients.Add(newMPI);
@@ -292,7 +292,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var demands = mpiToAllocate.Select(mpi =>
         {
             var dbIngredient = existingIngredients.First(i => i.Id == mpi.IngredientId);
-            return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId, mpi.ConversionFactor);
+            return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId);
         }).ToList();
 
         await AllocateInventoryAsync(groupId, demands, removedAllocationIds);
@@ -301,7 +301,18 @@ public class MealPlanBackendService : IMealPlanBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan updated successfully" };
     }
 
-    private sealed record IngredientDemand(MealPlanIngredient Ingredient, Guid ShoppingCategoryId, decimal GramsPerUnit);
+    private async Task<Dictionary<(Guid IngredientId, Guid UnitId), decimal>> GetConversionFactorsAsync(IReadOnlyCollection<(Guid IngredientId, Guid UnitId)> pairs)
+    {
+        var ingredientIds = pairs.Select(p => p.IngredientId).Distinct().ToList();
+        var unitIds = pairs.Select(p => p.UnitId).Distinct().ToList();
+
+        return await _db.IngredientUnits
+            .AsNoTracking()
+            .Where(iu => ingredientIds.Contains(iu.IngredientId) && unitIds.Contains(iu.UnitId))
+            .ToDictionaryAsync(iu => (iu.IngredientId, iu.UnitId), iu => iu.AmountInGrams);
+    }
+
+    private sealed record IngredientDemand(MealPlanIngredient Ingredient, Guid ShoppingCategoryId);
 
     private async Task AllocateInventoryAsync(Guid groupId, IReadOnlyCollection<IngredientDemand> demands, ISet<Guid>? removedAllocationIds = null)
     {
@@ -319,13 +330,13 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         var allocator = new FefoAllocator(inventoryItems, removedAllocationIds, _timeProvider);
 
-        foreach (var (ingredient, shoppingCategoryId, gramsPerUnit) in demands)
+        foreach (var (ingredient, shoppingCategoryId) in demands)
         {
             var candidates = inventoryItems
                 .Where(ii => ii.IngredientId == ingredient.IngredientId || ii.Ingredient.BaseIngredientId == ingredient.IngredientId)
                 .ToList();
 
-            var outcome = allocator.Allocate(ingredient.Id, candidates, ingredient.Quantity * gramsPerUnit);
+            var outcome = allocator.Allocate(ingredient.Id, candidates, ingredient.Quantity * ingredient.ConversionFactor);
             _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
 
             if (outcome.ShortfallGrams > 0)
@@ -336,7 +347,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                     GroupId = groupId,
                     IngredientId = ingredient.IngredientId,
                     UnitId = ingredient.UnitId,
-                    Quantity = outcome.ShortfallGrams / gramsPerUnit,
+                    Quantity = outcome.ShortfallGrams / ingredient.ConversionFactor,
                     QuantityInGrams = outcome.ShortfallGrams,
                     ShoppingCategoryId = shoppingCategoryId,
                     IsPurchased = false,
