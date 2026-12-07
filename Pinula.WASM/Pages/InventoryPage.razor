@@ -1,4 +1,5 @@
 @using Microsoft.Extensions.Localization
+@using Pinula.Shared.Constants
 @using Pinula.Shared.Interface
 @using Pinula.Shared.DTOs
 @using Pinula.WASM.Components
@@ -25,7 +26,7 @@
                     {
                         <p style="text-align: left; padding: 4px" class="subtitle">@Localizer["PantryDescription1"] @FilteredItems.Count() @Localizer["PantryDescription2"], @FilteredItems.Count(i => i.ExpirationDate <= DateTime.Today.AddDays(3) && i.ExpirationDate >= DateTime.Today) @Localizer["PantryDescription3"] @FilteredItems.Count(i => i.ExpirationDate <= DateTime.Today) @Localizer["PantryDescription4"]</p>
                     }
-                    
+
                     <button class="btn-group-action" @onclick="ToggleAddInventoryModal">
                         <img src="images/icons/plus.png" alt="plus"/>
                         <!--<span>@Localizer["AddInventoryIngredient"]</span>-->
@@ -43,7 +44,7 @@
                     <img src="images/icons/search.png" alt="searchIcon"/>
                 </div>
         </div>
-        
+
         @if (!FilteredItems.Any())
         {
             <div class="pin-empty-state">
@@ -67,12 +68,12 @@
                             </div>
                             <div class="line"></div>
                         </div>
-                        
+
                         <div class="pin-inventory-grid">
                             @foreach (var item in categoryGroup)
                             {
-                                <InventoryItemCard @key="item.Id" 
-                                                   Item="item" 
+                                <InventoryItemCard @key="item.Id"
+                                                   Item="item"
                                                    OnEdit="ToggleEditInventoryModal" />
                             }
                         </div>
@@ -83,7 +84,7 @@
     </div>
 </LoadingView>
 
-<AddInventoryPopup 
+<AddInventoryPopup
     IsVisible="addInventoryItemVisible"
     OnIngredientAdded="AddInventoryItem"
     OnClose="ToggleAddInventoryModal">
@@ -102,6 +103,8 @@
 <IsInGroupPopup>
 </IsInGroupPopup>
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
+
 @code {
     private List<InventoryItemDisplayDto> inventoryItems = new();
     private string searchQuery = string.Empty;
@@ -109,6 +112,7 @@
     private bool addInventoryItemVisible = false;
     private bool editInventoryItemVisible = false;
     private InventoryItemDisplayDto updatingItem = new();
+    private string statusMsg = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -126,7 +130,7 @@
         string.IsNullOrWhiteSpace(searchQuery)
             ? inventoryItems.OrderBy(i => i.ExpirationDate)
             : inventoryItems.Where(i => i.Ingredient?.Name.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) == true).OrderBy(i => i.ExpirationDate);
-    
+
 
     private void ToggleAddInventoryModal()
     {
@@ -135,10 +139,17 @@
 
     private async Task AddInventoryItem(InventoryItemCreateDto ingredientDto)
     {
-        await InventoryApiClient.CreateInventoryItemAsync(ingredientDto);
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.CreateInventoryItemAsync(ingredientDto);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            return;
+        }
+
         await LoadInventoryAsync();
     }
-    
+
     private void ToggleEditInventoryModal(InventoryItemDisplayDto dto)
     {
         updatingItem = dto;
@@ -148,14 +159,28 @@
     private async Task HandleEditItem(InventoryItemUpdateDto item)
     {
         editInventoryItemVisible = !editInventoryItemVisible;
-        await InventoryApiClient.UpdateInventoryItemAsync(item);
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.UpdateInventoryItemAsync(item);
+        if (!result.Successful) ShowError(result);
+
         await LoadInventoryAsync();
     }
-    
-    private void HandleDeleteItem(Guid id)
+
+    private async Task HandleDeleteItem(Guid id)
     {
         editInventoryItemVisible = !editInventoryItemVisible;
-        inventoryItems.Remove(inventoryItems.First(i => i.Id == id));
-        InventoryApiClient.DeleteInventoryItemAsync(id);
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.DeleteInventoryItemAsync(id);
+        if (!result.Successful) ShowError(result);
+
+        if (result.Successful || result.ErrorCode == ApiErrors.Inventory.NotFound)
+        {
+            inventoryItems.RemoveAll(i => i.Id == id);
+        }
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
     }
 }

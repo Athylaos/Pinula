@@ -1140,4 +1140,28 @@
   <data name="Error.Group.InvalidInviteCode" xml:space="preserve">
     <value>Neplatný kód pozvánky.</value>
   </data>
+  <data name="Error.Inventory.NotFound" xml:space="preserve">
+    <value>Tato položka už ve spíži není.</value>
+  </data>
+  <data name="Error.Inventory.IngredientNotFound" xml:space="preserve">
+    <value>Vybraná ingredience už neexistuje.</value>
+  </data>
+  <data name="Error.Inventory.UnitNotFound" xml:space="preserve">
+    <value>Vybraná jednotka už neexistuje.</value>
+  </data>
+  <data name="Error.Inventory.InvalidQuantity" xml:space="preserve">
+    <value>Množství musí být větší než 0.</value>
+  </data>
+  <data name="Error.ShoppingList.NotFound" xml:space="preserve">
+    <value>Tato položka už v nákupním seznamu není.</value>
+  </data>
+  <data name="Error.ShoppingList.IngredientNotFound" xml:space="preserve">
+    <value>Vybraná ingredience už neexistuje.</value>
+  </data>
+  <data name="Error.ShoppingList.UnitNotFound" xml:space="preserve">
+    <value>Vybraná jednotka už neexistuje.</value>
+  </data>
+  <data name="Error.ShoppingList.InvalidQuantity" xml:space="preserve">
+    <value>Množství musí být větší než 0.</value>
+  </data>
 </root>

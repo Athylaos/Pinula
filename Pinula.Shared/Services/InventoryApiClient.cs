@@ -42,62 +42,14 @@ public class InventoryApiClient : IInventoryApiClient
         }
     }
 
-    public async Task<bool> CreateInventoryItemAsync(InventoryItemCreateDto dto)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/create", dto);
+    public Task<GeneralResponse> CreateInventoryItemAsync(InventoryItemCreateDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/create", dto), _logger, "creating inventory item");
 
-            if (response.IsSuccessStatusCode) return true;
+    public Task<GeneralResponse> UpdateInventoryItemAsync(InventoryItemUpdateDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PutAsJsonAsync($"{BaseUrl}/update", dto), _logger, "updating inventory item");
 
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to create inventory items. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while creating inventory item");
-            return false;
-        }
-    }
-
-    public async Task<bool> UpdateInventoryItemAsync(InventoryItemUpdateDto dto)
-    {
-        try
-        {
-            var response = await _httpClient.PutAsJsonAsync($"{BaseUrl}/update", dto);
-
-            if (response.IsSuccessStatusCode) return true;
-
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to update inventory items. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while updating inventory item");
-            return false;
-        }
-    }
-
-    public async Task<bool> DeleteInventoryItemAsync(Guid id)
-    {
-        try
-        {
-            var response = await _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}");
-
-            if (response.IsSuccessStatusCode) return true;
-
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to delete inventory item. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while deleting inventory item");
-            return false;
-        }
-    }
+    public Task<GeneralResponse> DeleteInventoryItemAsync(Guid id) =>
+        ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}"), _logger, "deleting inventory item");
 
     public async Task<List<ShoppingItemDisplayDto>> GetAllShoppingItemsAsync()
     {
@@ -123,79 +75,15 @@ public class InventoryApiClient : IInventoryApiClient
         }
     }
 
-    public async Task<bool> CreateShoppingItemAsync(ShoppingItemCreateDto dto)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/shoppingListItems/create", dto);
+    public Task<GeneralResponse> CreateShoppingItemAsync(ShoppingItemCreateDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/shoppingListItems/create", dto), _logger, "creating shopping list item");
 
-            if (response.IsSuccessStatusCode) return true;
+    public Task<GeneralResponse> DeleteShoppingItemAsync(Guid id) =>
+        ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/shoppingListItems/delete/{id}"), _logger, "deleting shopping list item");
 
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to create shopping list item. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while creating shopping list item");
-            return false;
-        }
-    }
+    public Task<GeneralResponse> ChangeShoppingItemPurchasedAsync(Guid id) =>
+        ApiRequest.SendAsync(() => _httpClient.PutAsync($"{BaseUrl}/shoppingListItems/changePurchased/{id}", null), _logger, "changing purchased status of shopping list item");
 
-    public async Task<bool> DeleteShoppingItemAsync(Guid id)
-    {
-        try
-        {
-            var response = await _httpClient.DeleteAsync($"{BaseUrl}/shoppingListItems/delete/{id}");
-
-            if (response.IsSuccessStatusCode) return true;
-
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to delete shopping list item. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while deleting shopping list item");
-            return false;
-        }
-    }
-
-    public async Task<bool> ChangeShoppingItemPurchasedAsync(Guid id)
-    {
-        try
-        {
-            var response = await _httpClient.PutAsync($"{BaseUrl}/shoppingListItems/changePurchased/{id}", null);
-
-            if (response.IsSuccessStatusCode) return true;
-
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to change purchased status for shopping list item. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while changing purchased status for shopping list item");
-            return false;
-        }
-    }
-
-    public async Task<bool> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/shoppingListItemsToPantry", dtos);
-
-            if (response.IsSuccessStatusCode) return true;
-
-            var errorBody = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to create inventory items. Status: {StatusCode}, Error: {Error}", response.StatusCode, errorBody);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error while creating inventory item");
-            return false;
-        }
-    }
+    public Task<GeneralResponse> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos) =>
+        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/shoppingListItemsToPantry", dtos), _logger, "moving shopping list items to pantry");
 }

@@ -10,6 +10,8 @@ using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Tests.Services;
 
@@ -86,11 +88,11 @@ public class InventoryBackendServiceTests : IDisposable
     #region Group access
 
     [Theory]
-    [InlineData("deleteStock")]
-    [InlineData("updateStock")]
-    [InlineData("deleteShopping")]
-    [InlineData("toggleShopping")]
-    public async Task ItemOfAnotherGroup_ReturnsNotFoundAndStaysUnchanged(string operation)
+    [InlineData("deleteStock", ApiErrors.Inventory.NotFound)]
+    [InlineData("updateStock", ApiErrors.Inventory.NotFound)]
+    [InlineData("deleteShopping", ApiErrors.ShoppingList.NotFound)]
+    [InlineData("toggleShopping", ApiErrors.ShoppingList.NotFound)]
+    public async Task ItemOfAnotherGroup_ReturnsNotFoundAndStaysUnchanged(string operation, string errorCode)
     {
         var stockId = AddStock(500);
         var shoppingItemId = AddShoppingItem(200);
@@ -107,7 +109,7 @@ public class InventoryBackendServiceTests : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
-        result.StatusCode.Should().Be(404);
+        ShouldFail(result, 404, errorCode);
 
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(500);
@@ -160,6 +162,72 @@ public class InventoryBackendServiceTests : IDisposable
         inTransaction.Should().BeTrue();
         groupLock.Verify(l => l.AcquireAsync(_groupId, It.IsAny<CancellationToken>()), Times.Once);
         groupLock.VerifyNoOtherCalls();
+    }
+
+    #endregion
+
+    #region Error codes
+
+    [Theory]
+    [InlineData("ingredient", 404, ApiErrors.Inventory.IngredientNotFound)]
+    [InlineData("unit", 404, ApiErrors.Inventory.UnitNotFound)]
+    [InlineData("quantity", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("grams", 400, ApiErrors.Inventory.InvalidQuantity)]
+    public async Task CreateStock_InvalidInput_ReturnsErrorCodeAndSavesNothing(string invalid, int statusCode, string errorCode)
+    {
+        var dto = new InventoryItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100, QuantityInGrams = 100 };
+        if (invalid == "ingredient") dto.IngredientId = Guid.NewGuid();
+        if (invalid == "unit") dto.UnitId = Guid.NewGuid();
+        if (invalid == "quantity") dto.Quantity = 0;
+        if (invalid == "grams") dto.QuantityInGrams = 0;
+        await using var db = NewContext();
+
+        var result = await CreateService(db).CreateInventoryItemAsync(_groupId, dto);
+
+        ShouldFail(result, statusCode, errorCode);
+        await using var check = NewContext();
+        (await check.InventoryItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("ingredient", 404, ApiErrors.ShoppingList.IngredientNotFound)]
+    [InlineData("unit", 404, ApiErrors.ShoppingList.UnitNotFound)]
+    [InlineData("quantity", 400, ApiErrors.ShoppingList.InvalidQuantity)]
+    [InlineData("grams", 400, ApiErrors.ShoppingList.InvalidQuantity)]
+    public async Task CreateShoppingItem_InvalidInput_ReturnsErrorCodeAndSavesNothing(string invalid, int statusCode, string errorCode)
+    {
+        var dto = new ShoppingItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100, QuantityInGrams = 100 };
+        if (invalid == "ingredient") dto.IngredientId = Guid.NewGuid();
+        if (invalid == "unit") dto.UnitId = Guid.NewGuid();
+        if (invalid == "quantity") dto.Quantity = 0;
+        if (invalid == "grams") dto.QuantityInGrams = 0;
+        await using var db = NewContext();
+
+        var result = await CreateService(db).CreateShoppingListItemAsync(_groupId, dto);
+
+        ShouldFail(result, statusCode, errorCode);
+        await using var check = NewContext();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateStock_ZeroQuantity_ReturnsErrorCodeAndKeepsStock()
+    {
+        var stockId = AddStock(500);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 0 });
+
+        ShouldFail(result, 400, ApiErrors.Inventory.InvalidQuantity);
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync()).Quantity.Should().Be(500);
+    }
+
+    private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
+    {
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(statusCode);
+        result.ErrorCode.Should().Be(errorCode);
     }
 
     #endregion

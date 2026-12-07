@@ -68,6 +68,22 @@ public static class ApiErrors
         public const string InvalidInviteCode = "Error.Group.InvalidInviteCode";
     }
 
+    public static class Inventory
+    {
+        public const string NotFound = "Error.Inventory.NotFound";
+        public const string IngredientNotFound = "Error.Inventory.IngredientNotFound";
+        public const string UnitNotFound = "Error.Inventory.UnitNotFound";
+        public const string InvalidQuantity = "Error.Inventory.InvalidQuantity";
+    }
+
+    public static class ShoppingList
+    {
+        public const string NotFound = "Error.ShoppingList.NotFound";
+        public const string IngredientNotFound = "Error.ShoppingList.IngredientNotFound";
+        public const string UnitNotFound = "Error.ShoppingList.UnitNotFound";
+        public const string InvalidQuantity = "Error.ShoppingList.InvalidQuantity";
+    }
+
     public static string FromHttpStatus(int status) => status switch
     {
         400 => Http.BadRequest,

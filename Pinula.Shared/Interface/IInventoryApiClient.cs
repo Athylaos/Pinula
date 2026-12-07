@@ -5,14 +5,14 @@ namespace Pinula.Shared.Interface;
 public interface IInventoryApiClient
 {
     public Task<List<InventoryItemDisplayDto>> GetAllInventoryItemsAsync();
-    public Task<bool> CreateInventoryItemAsync(InventoryItemCreateDto dto);
-    public Task<bool> UpdateInventoryItemAsync(InventoryItemUpdateDto dto);
-    public Task<bool> DeleteInventoryItemAsync(Guid id);
+    public Task<GeneralResponse> CreateInventoryItemAsync(InventoryItemCreateDto dto);
+    public Task<GeneralResponse> UpdateInventoryItemAsync(InventoryItemUpdateDto dto);
+    public Task<GeneralResponse> DeleteInventoryItemAsync(Guid id);
 
     public Task<List<ShoppingItemDisplayDto>> GetAllShoppingItemsAsync();
-    public Task<bool> CreateShoppingItemAsync(ShoppingItemCreateDto dto);
-    public Task<bool> DeleteShoppingItemAsync(Guid id);
-    public Task<bool> ChangeShoppingItemPurchasedAsync(Guid id);
+    public Task<GeneralResponse> CreateShoppingItemAsync(ShoppingItemCreateDto dto);
+    public Task<GeneralResponse> DeleteShoppingItemAsync(Guid id);
+    public Task<GeneralResponse> ChangeShoppingItemPurchasedAsync(Guid id);
 
-    public Task<bool> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos);
+    public Task<GeneralResponse> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos);
 }

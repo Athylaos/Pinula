@@ -6,6 +6,7 @@ using Pinula.API.Context;
 using Pinula.API.Extensions;
 using Pinula.API.Interface;
 using Pinula.API.Models;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Services;
@@ -29,7 +30,6 @@ public class InventoryBackendService : IInventoryBackendService
         return (authResult, groupDb?.Id ?? Guid.Empty);
     }
 
-
     public async Task<List<InventoryItemDisplayDto>> GetAllInventoryItemsAsync(Guid groupId, string baseUrl, string lang)
     {
         var items = await _db.InventoryItems
@@ -47,14 +47,11 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> CreateInventoryItemAsync(Guid groupId, InventoryItemCreateDto dto)
     {
-        if (!await _db.Ingredients.AnyAsync(i => i.Id == dto.IngredientId))
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found" };
+        if (!await _db.Ingredients.AnyAsync(i => i.Id == dto.IngredientId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.Inventory.IngredientNotFound };
 
-        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId))
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found" };
+        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found", ErrorCode = ApiErrors.Inventory.UnitNotFound };
 
-        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0)
-            return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0" };
+        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
 
         var newItem = new InventoryItem
         {
@@ -79,11 +76,9 @@ public class InventoryBackendService : IInventoryBackendService
     private async Task<GeneralResponse> UpdateInventoryItemCoreAsync(Guid groupId, InventoryItemUpdateDto dto)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
-        if (item is null)
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found" };
+        if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
 
-        if (dto.Quantity <= 0)
-            return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0" };
+        if (dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
 
         if (dto.Quantity.HasValue)
         {
@@ -107,8 +102,7 @@ public class InventoryBackendService : IInventoryBackendService
     private async Task<GeneralResponse> DeleteInventoryItemCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
-        if (item is null)
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found" };
+        if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
 
         _db.InventoryItems.Remove(item);
         _db.InventoryMealPlanAllocations.RemoveRange(await _db.InventoryMealPlanAllocations.Where(a => a.InventoryItemId == item.Id).ToListAsync());
@@ -135,14 +129,11 @@ public class InventoryBackendService : IInventoryBackendService
     public async Task<GeneralResponse> CreateShoppingListItemAsync(Guid groupId, ShoppingItemCreateDto dto)
     {
         var ingredient = await _db.Ingredients.AsNoTracking().FirstOrDefaultAsync(i => i.Id == dto.IngredientId);
-        if (ingredient is null)
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found" };
+        if (ingredient is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.ShoppingList.IngredientNotFound };
 
-        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId))
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found" };
+        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found", ErrorCode = ApiErrors.ShoppingList.UnitNotFound };
 
-        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0)
-            return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0" };
+        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.ShoppingList.InvalidQuantity };
 
         var shoppingCategoryId = dto.ShoppingCategoryId ?? ingredient.ShoppingCategoryId;
 
@@ -170,8 +161,7 @@ public class InventoryBackendService : IInventoryBackendService
     private async Task<GeneralResponse> DeleteShoppingListItemCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
-        if (item is null)
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found" };
+        if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found", ErrorCode = ApiErrors.ShoppingList.NotFound };
 
         _db.ShoppingListItems.Remove(item);
         await _db.SaveChangesAsync();
@@ -185,8 +175,7 @@ public class InventoryBackendService : IInventoryBackendService
     private async Task<GeneralResponse> ToggleShoppingListItemPurchasedCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
-        if (item is null)
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found" };
+        if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found", ErrorCode = ApiErrors.ShoppingList.NotFound };
 
         item.IsPurchased = !item.IsPurchased;
         await _db.SaveChangesAsync();
@@ -194,8 +183,8 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping item status toggled successfully" };
     }
 
-    public Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId,
-        List<InventoryItemCreateDto> inventoryItems) => _db.ExecuteLockedAsync(_groupLock, groupId, () => ConvertShoppingItemsToPantryCoreAsync(groupId, inventoryItems));
+    public Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => ConvertShoppingItemsToPantryCoreAsync(groupId, inventoryItems));
 
     private async Task<GeneralResponse> ConvertShoppingItemsToPantryCoreAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems)
     {
@@ -243,8 +232,6 @@ public class InventoryBackendService : IInventoryBackendService
 
             _db.ShoppingListItems.Remove(itemDb);
         }
-
-
 
         await _db.SaveChangesAsync();
         return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Items successfully moved to pantry" };

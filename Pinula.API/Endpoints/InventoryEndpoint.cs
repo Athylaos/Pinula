@@ -1,4 +1,3 @@
-
 using System.Globalization;
 using System.Security.Claims;
 
@@ -13,7 +12,6 @@ public static class InventoryEndpoint
     public static void MapInventoryEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/inventory").RequireRateLimiting(RateLimitPolicies.General);
-
 
         //---------------------------------------------------------------Get all inventory items
         group.MapGet("/getAll", async (IPublicUrlProvider urls, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
@@ -35,10 +33,7 @@ public static class InventoryEndpoint
             if (authResult != Results.Ok()) return authResult;
 
             var result = await inventoryService.CreateInventoryItemAsync(groupId, dto);
-
-            return result.StatusCode == 201
-                ? Results.Created("/inventory/getAll", result)
-                : Results.Json(result, statusCode: result.StatusCode);
+            return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
         //---------------------------------------------------------------Update inventory item
@@ -61,7 +56,6 @@ public static class InventoryEndpoint
             return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
-
         //---------------------------------------------------------------Get all shopping items
         group.MapGet("/shoppingListItems/getAll", async (IPublicUrlProvider urls, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {
@@ -82,10 +76,7 @@ public static class InventoryEndpoint
             if (authResult != Results.Ok()) return authResult;
 
             var result = await inventoryService.CreateShoppingListItemAsync(groupId, dto);
-
-            return result.StatusCode == 201
-                ? Results.Created("/inventory/shoppingListItems/getAll", result)
-                : Results.Json(result, statusCode: result.StatusCode);
+            return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
         //---------------------------------------------------------------Delete shopping item
@@ -115,11 +106,7 @@ public static class InventoryEndpoint
             if (authResult != Results.Ok()) return authResult;
 
             var result = await inventoryService.ConvertShoppingItemsToPantryAsync(groupId, inventoryItems);
-
-            return result.StatusCode == 201
-                ? Results.Created("/inventory/getAll", result)
-                : Results.Json(result, statusCode: result.StatusCode);
+            return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
-
     }
 }

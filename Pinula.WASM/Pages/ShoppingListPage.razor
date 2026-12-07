@@ -1,4 +1,5 @@
 @using Microsoft.Extensions.Localization
+@using Pinula.Shared.Constants
 @using Pinula.Shared.Interface
 @using Pinula.Shared.DTOs
 @using Pinula.WASM.Components
@@ -118,12 +119,14 @@
     ItemsCreated="AddShoppingListItemsToPantry">
 </ShoppingListItemsToPantryPopup>
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
 
 @code {
     private ShoppingListItemsToPantryPopup? _popupRef;
     private List<ShoppingItemDisplayDto> ShoppingItems = new();
     private bool isLoading = true;
     private bool addToShoppingListVisible = false;
+    private string statusMsg = string.Empty;
     private readonly HashSet<Guid> _pendingItems = new();
 
     protected override async Task OnInitializedAsync()
@@ -145,14 +148,27 @@
 
     private async Task AddShoppingItem(ShoppingItemCreateDto itemDto)
     {
-        await InventoryApiClient.CreateShoppingItemAsync(itemDto);
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.CreateShoppingItemAsync(itemDto);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            return;
+        }
+
         await LoadShoppingList();
     }
 
     private async Task RemoveItem(ShoppingItemDisplayDto item)
     {
-        ShoppingItems.Remove(item);
-        await InventoryApiClient.DeleteShoppingItemAsync(item.Id);
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.DeleteShoppingItemAsync(item.Id);
+        if (!result.Successful) ShowError(result);
+
+        if (result.Successful || result.ErrorCode == ApiErrors.ShoppingList.NotFound)
+        {
+            ShoppingItems.RemoveAll(i => i.Id == item.Id);
+        }
     }
 
     private async Task ChangePurchasedStatus(ShoppingItemDisplayDto item)
@@ -161,11 +177,13 @@
 
         try
         {
-            var success = await InventoryApiClient.ChangeShoppingItemPurchasedAsync(item.Id);
+            statusMsg = string.Empty;
+            var result = await InventoryApiClient.ChangeShoppingItemPurchasedAsync(item.Id);
 
-            if (!success)
+            if (!result.Successful)
             {
                 item.IsPurchased = !item.IsPurchased;
+                ShowError(result);
             }
         }
         finally
@@ -189,13 +207,20 @@
 
     private async Task AddShoppingListItemsToPantry(List<InventoryItemCreateDto> dtos)
     {
-        var success = await InventoryApiClient.AddShoppingListItemToPantry(dtos);
-        if (success)
+        statusMsg = string.Empty;
+        var result = await InventoryApiClient.AddShoppingListItemToPantry(dtos);
+        if (!result.Successful)
         {
-            ShoppingItems.RemoveAll(si => si.IsPurchased);
-
-            _popupRef?.Close();
+            ShowError(result);
+            return;
         }
+
+        ShoppingItems.RemoveAll(si => si.IsPurchased);
+        _popupRef?.Close();
     }
 
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
+    }
 }

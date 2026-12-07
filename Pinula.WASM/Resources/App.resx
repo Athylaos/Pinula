@@ -1140,4 +1140,28 @@
   <data name="Error.Group.InvalidInviteCode" xml:space="preserve">
     <value>Invalid invitation code.</value>
   </data>
+  <data name="Error.Inventory.NotFound" xml:space="preserve">
+    <value>This item is no longer in the pantry.</value>
+  </data>
+  <data name="Error.Inventory.IngredientNotFound" xml:space="preserve">
+    <value>The selected ingredient no longer exists.</value>
+  </data>
+  <data name="Error.Inventory.UnitNotFound" xml:space="preserve">
+    <value>The selected unit no longer exists.</value>
+  </data>
+  <data name="Error.Inventory.InvalidQuantity" xml:space="preserve">
+    <value>Quantity must be greater than 0.</value>
+  </data>
+  <data name="Error.ShoppingList.NotFound" xml:space="preserve">
+    <value>This item is no longer on the shopping list.</value>
+  </data>
+  <data name="Error.ShoppingList.IngredientNotFound" xml:space="preserve">
+    <value>The selected ingredient no longer exists.</value>
+  </data>
+  <data name="Error.ShoppingList.UnitNotFound" xml:space="preserve">
+    <value>The selected unit no longer exists.</value>
+  </data>
+  <data name="Error.ShoppingList.InvalidQuantity" xml:space="preserve">
+    <value>Quantity must be greater than 0.</value>
+  </data>
 </root>
