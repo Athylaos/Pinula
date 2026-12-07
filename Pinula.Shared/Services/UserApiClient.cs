@@ -28,7 +28,7 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/changePassword", passwordDto);
-                return await ReadResultAsync<GeneralResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
@@ -89,7 +89,7 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/login", loginDto);
-                var result = await ReadResultAsync<LoginResponse>(response);
+                var result = await ApiErrorParser.ReadResultAsync<LoginResponse>(response);
 
                 if (result.Successful)
                     await _tokenStorage.SaveTokenAsync(result.Token);
@@ -114,7 +114,7 @@ namespace Pinula.Shared.Services
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/register", userDto, cts.Token);
-                return await ReadResultAsync<GeneralResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
@@ -139,7 +139,7 @@ namespace Pinula.Shared.Services
                 }
 
                 var response = await _httpClient.PutAsync($"{BaseUrl}/update", content);
-                return await ReadResultAsync<GeneralResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
@@ -168,7 +168,7 @@ namespace Pinula.Shared.Services
             {
                 var dto = new AdminPasswordChangeDto { UserId = userId, NewPassword = newPassword };
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/admin/changePassword", dto);
-                return await ReadResultAsync<GeneralResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
@@ -182,7 +182,7 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentPermission/{userId}", null);
-                return await ReadResultAsync<ToggleBoolResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<ToggleBoolResponse>(response);
             }
             catch (Exception ex)
             {
@@ -196,7 +196,7 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleRecipePermission/{userId}", null);
-                return await ReadResultAsync<ToggleBoolResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<ToggleBoolResponse>(response);
             }
             catch (Exception ex)
             {
@@ -210,7 +210,7 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/sendVerificationCode", requestDto);
-                return await ReadResultAsync<GeneralResponse>(response);
+                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
             }
             catch (Exception ex)
             {
@@ -224,22 +224,13 @@ namespace Pinula.Shared.Services
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/verifyCode", verifyDto);
-                return await ReadResultAsync<VerificationCodeResponseDto>(response);
+                return await ApiErrorParser.ReadResultAsync<VerificationCodeResponseDto>(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "VerifyCodeRequest Error");
                 return new VerificationCodeResponseDto { ErrorCode = ApiErrorParser.FromException(ex).Code };
             }
-        }
-
-        private static async Task<T> ReadResultAsync<T>(HttpResponseMessage response) where T : GeneralResponse, new()
-        {
-            if (response.IsSuccessStatusCode)
-                return await response.Content.ReadFromJsonAsync<T>() ?? new T { ErrorCode = ApiErrors.Unknown };
-
-            var error = await ApiErrorParser.FromResponseAsync(response);
-            return new T { StatusCode = (int)response.StatusCode, ErrorCode = error.Code, ErrorArgs = error.Args };
         }
 
         public async Task<bool> IsEmailAvailable(string email)

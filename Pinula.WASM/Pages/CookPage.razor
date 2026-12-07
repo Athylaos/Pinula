@@ -100,6 +100,8 @@
     }
 </LoadingView>
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
+
 @code {
     [Parameter]
     public Guid Id { get; set; }
@@ -109,6 +111,7 @@
 
     private bool isLoading = false;
     private bool isVisibleEditPopup = false;
+    private string statusMsg = string.Empty;
     
     private int currentActiveStep = 1;
     private HashSet<string> checkedIngredients = new();
@@ -155,26 +158,54 @@
 
     public async Task CookMealPlan()
     {
-        await MealPlanApiClient.MarkAsCookedAsync(Id);
-        NavManager.NavigateTo("/planner");
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.MarkAsCookedAsync(Id);
+        if (result.Successful)
+        {
+            NavManager.NavigateTo("/planner");
+        }
+        else
+        {
+            ShowError(result);
+        }
     }
     
     public async Task DeleteMealPlan()
     {
-        await MealPlanApiClient.RemoveRecipeFromPlanAsync(Id);
-        NavManager.NavigateTo("/planner");
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.RemoveRecipeFromPlanAsync(Id);
+        if (result.Successful)
+        {
+            NavManager.NavigateTo("/planner");
+        }
+        else
+        {
+            ShowError(result);
+        }
     }
     
     public async Task SaveMealPlan(MealPlanUpdateDto dto)
     {
         isVisibleEditPopup = false;
         isLoading = true;
-        await MealPlanApiClient.UpdateMealPlanAsync(dto);
-        
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.UpdateMealPlanAsync(dto);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            isLoading = false;
+            return;
+        }
+
         mealPlan = await MealPlanApiClient.GetMealPlanAsync(Id);
         if (mealPlan is not null) isLoading = false;
     }
     
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
+    }
+
     private void SetActiveStep(int stepNumber)
     {
         currentActiveStep = stepNumber;

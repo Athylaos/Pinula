@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Pinula.API.Models;
 using Pinula.API.Context;
 using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Services;
 
@@ -67,19 +68,19 @@ public static class HelperFunctions
         var userId = user.GetUserId();
         if (userId == Guid.Empty)
         {
-            return (Results.Unauthorized(), null, null);
+            return (Results.Json(new GeneralResponse { StatusCode = 401, Message = "User is not authenticated", ErrorCode = ApiErrors.Http.Unauthorized }, statusCode: 401), null, null);
         }
 
         var userDb = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (userDb is null)
         {
-            return (Results.NotFound("User not found"), null, null);
+            return (Results.Json(new GeneralResponse { StatusCode = 404, Message = "User not found", ErrorCode = ApiErrors.Http.NotFound }, statusCode: 404), null, null);
         }
 
         var groupDb = await db.Groups.Include(g => g.Users).FirstOrDefaultAsync(g => g.Users.Contains(userDb));
         if (groupDb is null)
         {
-            return (Results.NotFound("User is not in group"), userDb, null);
+            return (Results.Json(new GeneralResponse { StatusCode = 404, Message = "User is not in group", ErrorCode = ApiErrors.Group.NotInGroup }, statusCode: 404), userDb, null);
         }
 
         return (Results.Ok(), userDb, groupDb);

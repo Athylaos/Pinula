@@ -10,6 +10,7 @@ using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
 
@@ -529,6 +530,8 @@ public class MealPlanBackendServiceTests : IDisposable
         result.Successful.Should().BeFalse();
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync(i => i.Id == stock)).QuantityInGrams.Should().Be(500);
+        result.StatusCode.Should().Be(409);
+        result.ErrorCode.Should().Be(ApiErrors.MealPlan.AlreadyCooked);
     }
 
     [Theory]
@@ -550,6 +553,7 @@ public class MealPlanBackendServiceTests : IDisposable
             : await service.DeleteMealPlanAsync(_groupId, planId);
 
         result.StatusCode.Should().Be(404);
+        result.ErrorCode.Should().Be(ApiErrors.MealPlan.NotFound);
     }
 
     [Fact]
@@ -613,6 +617,7 @@ public class MealPlanBackendServiceTests : IDisposable
             Guid.NewGuid(), planId, UpdateDto(planId, Pieces(_flourId, 5)));
 
         result.StatusCode.Should().Be(404);
+        result.ErrorCode.Should().Be(ApiErrors.MealPlan.NotFound);
         (await PlanIngredientsAsync()).Should().ContainSingle()
             .Which.Quantity.Should().Be(10);
     }
@@ -627,8 +632,122 @@ public class MealPlanBackendServiceTests : IDisposable
             Guid.NewGuid(), planId);
 
         result.StatusCode.Should().Be(404);
+        result.ErrorCode.Should().Be(ApiErrors.MealPlan.NotFound);
         (await MealPlansAsync()).Should().ContainSingle()
             .Which.Id.Should().Be(planId);
+    }
+
+    #endregion
+
+    #region Error codes
+
+    [Theory]
+    [InlineData("users", 400, ApiErrors.MealPlan.NoUsersSelected)]
+    [InlineData("ingredient", 404, ApiErrors.MealPlan.IngredientNotFound)]
+    [InlineData("unit", 404, ApiErrors.MealPlan.UnitNotFound)]
+    public async Task Create_InvalidInput_ReturnsErrorCode(string invalid, int statusCode, string errorCode)
+    {
+        var dto = CreateDto(Grams(_flourId, 100));
+        if (invalid == "users") dto.UsersId = [];
+        if (invalid == "ingredient") dto.Ingredients[0].Ingredient.Id = Guid.NewGuid();
+        if (invalid == "unit") dto.Ingredients[0].Unit.Id = Guid.NewGuid();
+        await using var db = NewContext();
+
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, dto);
+
+        ShouldFail(result, statusCode, errorCode);
+    }
+
+    [Theory]
+    [InlineData("users", 400, ApiErrors.MealPlan.NoUsersSelected)]
+    [InlineData("noIngredients", 400, ApiErrors.MealPlan.NoIngredientsSelected)]
+    [InlineData("ingredient", 404, ApiErrors.MealPlan.IngredientNotFound)]
+    [InlineData("unit", 404, ApiErrors.MealPlan.UnitNotFound)]
+    public async Task Update_InvalidInput_ReturnsErrorCode(string invalid, int statusCode, string errorCode)
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 100));
+        var dto = UpdateDto(planId, Grams(_flourId, 100));
+        if (invalid == "users") dto.UsersIds = [];
+        if (invalid == "noIngredients") dto.Ingredients = [];
+        if (invalid == "ingredient") dto.Ingredients[0].Ingredient.Id = Guid.NewGuid();
+        if (invalid == "unit") dto.Ingredients[0].Unit.Id = Guid.NewGuid();
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, dto);
+
+        ShouldFail(result, statusCode, errorCode);
+    }
+
+    [Fact]
+    public async Task GroupOperations_UserAlreadyInGroup_ReturnConflict()
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        ShouldFail(await service.CreateGroupAsync(_userId, new GroupCreateDto { Name = "New" }), 409, ApiErrors.Group.AlreadyInGroup);
+        ShouldFail(await service.JoinGroupAsync(_userId, "ANY"), 409, ApiErrors.Group.AlreadyInGroup);
+    }
+
+    [Fact]
+    public async Task GroupOperations_UserWithoutGroup_ReturnErrorCodes()
+    {
+        await RemoveUserFromGroupAsync();
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        ShouldFail(await service.JoinGroupAsync(_userId, "WRONG-CODE"), 404, ApiErrors.Group.InvalidInviteCode);
+        ShouldFail(await service.LeaveGroupAsync(_userId), 400, ApiErrors.Group.NotInGroup);
+    }
+
+    [Fact]
+    public async Task GroupOperations_UnknownUser_ReturnNotFound()
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+        var unknownId = Guid.NewGuid();
+
+        ShouldFail(await service.CreateGroupAsync(unknownId, new GroupCreateDto { Name = "New" }), 404, ApiErrors.Http.NotFound);
+        ShouldFail(await service.JoinGroupAsync(unknownId, "ANY"), 404, ApiErrors.Http.NotFound);
+        ShouldFail(await service.LeaveGroupAsync(unknownId), 404, ApiErrors.Http.NotFound);
+    }
+
+    [Fact]
+    public async Task CreateAndRenameGroup_EmptyName_ReturnRequiredFields()
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        ShouldFail(await service.CreateGroupAsync(_userId, new GroupCreateDto { Name = " " }), 400, ApiErrors.Validation.RequiredFields);
+        ShouldFail(await service.RenameGroupAsync(_groupId, " "), 400, ApiErrors.Validation.RequiredFields);
+    }
+
+    [Fact]
+    public async Task CreateGroup_Success_ReturnsIdOfUsersNewGroup()
+    {
+        await RemoveUserFromGroupAsync();
+        await using var db = NewContext();
+
+        var result = await CreateService(db).CreateGroupAsync(_userId, new GroupCreateDto { Name = " New " });
+
+        result.Successful.Should().BeTrue();
+        result.StatusCode.Should().Be(201);
+        result.ErrorCode.Should().BeNull();
+        await using var check = NewContext();
+        (await check.Users.SingleAsync(u => u.Id == _userId)).GroupId.Should().Be(result.Id);
+        (await check.Groups.SingleAsync(g => g.Id == result.Id)).Name.Should().Be("New");
+    }
+
+    private async Task RemoveUserFromGroupAsync()
+    {
+        await using var db = NewContext();
+        await db.Users.Where(u => u.Id == _userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.GroupId, (Guid?)null));
+    }
+
+    private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
+    {
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(statusCode);
+        result.ErrorCode.Should().Be(errorCode);
     }
 
     #endregion

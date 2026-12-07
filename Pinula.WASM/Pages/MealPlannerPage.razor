@@ -285,11 +285,16 @@
     private async Task HandleCreateGroup(string name)
     {
         IsLoading = true;
+        statusMsg = string.Empty;
         var result = await MealPlanApiClient.CreateGroupAsync(new GroupCreateDto { Name = name });
-        if (result != null)
+        if (result.Successful)
         {
             showGroupModal = false;
             await LoadData();
+        }
+        else
+        {
+            ShowError(result);
         }
         IsLoading = false;
     }
@@ -297,15 +302,16 @@
     private async Task HandleJoinGroup(string code)
     {
         IsLoading = true;
-        var success = await MealPlanApiClient.JoinGroupAsync(code);
-        if (success)
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.JoinGroupAsync(code);
+        if (result.Successful)
         {
             showGroupModal = false;
             await LoadData();
         }
         else
         {
-            statusMsg = Localizer["WrongInvitationCode"];
+            ShowError(result);
         }
         IsLoading = false;
     }
@@ -313,21 +319,38 @@
     private async Task HandleLeaveGroup()
     {
         IsLoading = true;
-        var success = await MealPlanApiClient.LeaveGroupAsync();
-        if (success)
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.LeaveGroupAsync();
+        if (result.Successful)
         {
             showGroupModal = false;
             await LoadData();
+        }
+        else
+        {
+            ShowError(result);
         }
         IsLoading = false;
     }
 
     private async Task HandleUpdateGroupName(string newName)
     {
-        await MealPlanApiClient.RenameGroupAsync(newName);
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.RenameGroupAsync(newName);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            return;
+        }
+
         await LoadData();
         showGroupModal = false;
         StateHasChanged();
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
     }
 
 
@@ -363,21 +386,31 @@
 
     private async Task SaveUpdatedPlanToDb(MealPlanUpdateDto updatedDto)
     {
-        var suc = await MealPlanApiClient.UpdateMealPlanAsync(updatedDto);
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.UpdateMealPlanAsync(updatedDto);
 
-        if (suc)
+        if (result.Successful)
         {
             await LoadData();
+        }
+        else
+        {
+            ShowError(result);
         }
     }
 
     private async Task DeletePlanFromDb(Guid id)
     {
-        var suc = await MealPlanApiClient.RemoveRecipeFromPlanAsync(id);
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.RemoveRecipeFromPlanAsync(id);
 
-        if (suc)
+        if (result.Successful)
         {
             await LoadData();
+        }
+        else
+        {
+            ShowError(result);
         }
     }
 
@@ -404,8 +437,17 @@
         IsLoading = true;
         showPlanMealModal = false;
 
-        await MealPlanApiClient.AddRecipeToPlanAsync(newPlan);
-        await LoadData();
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.AddRecipeToPlanAsync(newPlan);
+        if (result.Successful)
+        {
+            await LoadData();
+        }
+        else
+        {
+            ShowError(result);
+        }
+        IsLoading = false;
     }
 
     private void MealClicked(MealPlanPreviewDto mp)

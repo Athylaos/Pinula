@@ -51,6 +51,23 @@ public static class ApiErrors
         public const string EmailNotRegistered = "Error.Auth.EmailNotRegistered";
     }
 
+    public static class MealPlan
+    {
+        public const string NotFound = "Error.MealPlan.NotFound";
+        public const string AlreadyCooked = "Error.MealPlan.AlreadyCooked";
+        public const string NoUsersSelected = "Error.MealPlan.NoUsersSelected";
+        public const string NoIngredientsSelected = "Error.MealPlan.NoIngredientsSelected";
+        public const string IngredientNotFound = "Error.MealPlan.IngredientNotFound";
+        public const string UnitNotFound = "Error.MealPlan.UnitNotFound";
+    }
+
+    public static class Group
+    {
+        public const string AlreadyInGroup = "Error.Group.AlreadyInGroup";
+        public const string NotInGroup = "Error.Group.NotInGroup";
+        public const string InvalidInviteCode = "Error.Group.InvalidInviteCode";
+    }
+
     public static string FromHttpStatus(int status) => status switch
     {
         400 => Http.BadRequest,

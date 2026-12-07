@@ -15,7 +15,7 @@ public interface IMealPlanBackendService
     Task<GeneralResponse> DeleteMealPlanAsync(Guid groupId, Guid id);
     Task<GeneralResponse> MarkAsCookedAsync(Guid groupId, Guid id);
 
-    Task<(int StatusCode, string? Message, GroupDetailDto? Group)> CreateGroupAsync(Guid userId, GroupCreateDto dto);
+    Task<GeneralResponse> CreateGroupAsync(Guid userId, GroupCreateDto dto);
     Task<GeneralResponse> JoinGroupAsync(Guid userId, string code);
     Task<GroupDetailDto?> GetMyGroupAsync(Guid userId);
     Task<GeneralResponse> LeaveGroupAsync(Guid userId);

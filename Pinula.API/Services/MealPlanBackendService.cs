@@ -134,16 +134,16 @@ public class MealPlanBackendService : IMealPlanBackendService
     private async Task<GeneralResponse> CreateMealPlanCoreAsync(Guid groupId, MealPlanCreateDto dto)
     {
         var users = await _db.Users.Where(u => dto.UsersId.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
-        if (!users.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user from the group has to be selected." };
+        if (!users.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user from the group has to be selected.", ErrorCode = ApiErrors.MealPlan.NoUsersSelected };
 
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 
         var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToListAsync();
-        if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist." };
+        if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.MealPlan.IngredientNotFound };
 
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
-        if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist." };
+        if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
 
@@ -188,7 +188,7 @@ public class MealPlanBackendService : IMealPlanBackendService
     private async Task<GeneralResponse> DeleteMealPlanCoreAsync(Guid groupId, Guid id)
     {
         var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
-        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
+        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound };
 
         var mpiIds = mealPlan.MealPlanIngredients.Select(mpi => mpi.Id).ToList();
 
@@ -220,20 +220,20 @@ public class MealPlanBackendService : IMealPlanBackendService
             .Include(mp => mp.MealPlanIngredients)
             .FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 
-        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
+        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound };
 
         var newUsers = await _db.Users.Where(u => dto.UsersIds.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
-        if (!newUsers.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user must be selected." };
-        if (!dto.Ingredients.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one ingredient must be selected." };
+        if (!newUsers.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user must be selected.", ErrorCode = ApiErrors.MealPlan.NoUsersSelected };
+        if (!dto.Ingredients.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one ingredient must be selected.", ErrorCode = ApiErrors.MealPlan.NoIngredientsSelected };
 
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 
         var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToListAsync();
-        if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist." };
+        if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.MealPlan.IngredientNotFound };
 
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
-        if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist." };
+        if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
 
@@ -373,8 +373,8 @@ public class MealPlanBackendService : IMealPlanBackendService
     {
         var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 
-        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
-        if (mealPlan.IsCooked) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Meal plan already marked as cooked." };
+        if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound };
+        if (mealPlan.IsCooked) return new GeneralResponse { Successful = false, StatusCode = 409, Message = "Meal plan already marked as cooked.", ErrorCode = ApiErrors.MealPlan.AlreadyCooked };
 
         mealPlan.IsCooked = true;
         var ingredientIds = mealPlan.MealPlanIngredients.Select(i => i.Id).ToList();
@@ -422,11 +422,13 @@ public class MealPlanBackendService : IMealPlanBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan marked as cooked" };
     }
 
-    public async Task<(int StatusCode, string? Message, GroupDetailDto? Group)> CreateGroupAsync(Guid userId, GroupCreateDto dto)
+    public async Task<GeneralResponse> CreateGroupAsync(Guid userId, GroupCreateDto dto)
     {
+        if (string.IsNullOrWhiteSpace(dto.Name)) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid group name", ErrorCode = ApiErrors.Validation.RequiredFields };
+
         var userDb = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (userDb is null) return (404, "User not found", null);
-        if (userDb.GroupId is not null) return (400, "User is already in a group", null);
+        if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found", ErrorCode = ApiErrors.Http.NotFound };
+        if (userDb.GroupId is not null) return new GeneralResponse { Successful = false, StatusCode = 409, Message = "User is already in group", ErrorCode = ApiErrors.Group.AlreadyInGroup };
 
         var rawCode = Guid.NewGuid().ToString().Replace("-", "").Substring(0, 12).ToUpper();
         var inviteCode = $"{rawCode.Substring(0, 4)}-{rawCode.Substring(4, 4)}-{rawCode.Substring(8, 4)}";
@@ -434,7 +436,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var newGroup = new Group
         {
             Id = Guid.NewGuid(),
-            Name = dto.Name,
+            Name = dto.Name.Trim(),
             InviteCode = inviteCode
         };
 
@@ -442,17 +444,17 @@ public class MealPlanBackendService : IMealPlanBackendService
         userDb.GroupId = newGroup.Id;
         await _db.SaveChangesAsync();
 
-        return (201, null, new GroupDetailDto { Id = newGroup.Id, Name = newGroup.Name, InviteCode = newGroup.InviteCode });
+        return new GeneralResponse { Successful = true, StatusCode = 201, Id = newGroup.Id, Message = "Group created" };
     }
 
     public async Task<GeneralResponse> JoinGroupAsync(Guid userId, string code)
     {
         var userDb = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found" };
-        if (userDb.GroupId is not null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "User is already in group" };
+        if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found", ErrorCode = ApiErrors.Http.NotFound };
+        if (userDb.GroupId is not null) return new GeneralResponse { Successful = false, StatusCode = 409, Message = "User is already in group", ErrorCode = ApiErrors.Group.AlreadyInGroup };
 
         var group = await _db.Groups.FirstOrDefaultAsync(g => g.InviteCode.Replace("-", "").ToLower() == code.Replace("-", "").Trim().ToLower());
-        if (group is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Invalid invitation code" };
+        if (group is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Invalid invitation code", ErrorCode = ApiErrors.Group.InvalidInviteCode };
 
         userDb.GroupId = group.Id;
         await _db.SaveChangesAsync();
@@ -475,10 +477,10 @@ public class MealPlanBackendService : IMealPlanBackendService
     public async Task<GeneralResponse> LeaveGroupAsync(Guid userId)
     {
         var userDb = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found" };
+        if (userDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found", ErrorCode = ApiErrors.Http.NotFound };
 
         var groupId = userDb.GroupId;
-        if (groupId is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "User is not in a group" };
+        if (groupId is null) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "User is not in a group", ErrorCode = ApiErrors.Group.NotInGroup };
 
         userDb.GroupId = null;
 
@@ -514,10 +516,10 @@ public class MealPlanBackendService : IMealPlanBackendService
 
     public async Task<GeneralResponse> RenameGroupAsync(Guid groupId, string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid group name" };
+        if (string.IsNullOrWhiteSpace(name)) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid group name", ErrorCode = ApiErrors.Validation.RequiredFields };
 
         var groupDb = await _db.Groups.FirstOrDefaultAsync(g => g.Id == groupId);
-        if (groupDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Group not found" };
+        if (groupDb is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Group not found", ErrorCode = ApiErrors.Http.NotFound };
 
         groupDb.Name = name.Trim();
         await _db.SaveChangesAsync();

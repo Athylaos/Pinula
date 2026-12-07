@@ -1026,9 +1026,6 @@
   <data name="ToGroupSetup" xml:space="preserve">
     <value>Group setup</value>
   </data>
-  <data name="WrongInvitationCode" xml:space="preserve">
-    <value>Wrong invitation code. Enter correct one or create new group.</value>
-  </data>
   <data name="DoNotClose" xml:space="preserve">
     <value>Don't close this windows</value>
   </data>
@@ -1115,5 +1112,32 @@
   </data>
   <data name="Error.Auth.EmailNotRegistered" xml:space="preserve">
     <value>This email is not registered.</value>
+  </data>
+  <data name="Error.MealPlan.NotFound" xml:space="preserve">
+    <value>This meal plan no longer exists.</value>
+  </data>
+  <data name="Error.MealPlan.AlreadyCooked" xml:space="preserve">
+    <value>This meal is already marked as cooked.</value>
+  </data>
+  <data name="Error.MealPlan.NoUsersSelected" xml:space="preserve">
+    <value>Select at least one group member.</value>
+  </data>
+  <data name="Error.MealPlan.NoIngredientsSelected" xml:space="preserve">
+    <value>Add at least one ingredient.</value>
+  </data>
+  <data name="Error.MealPlan.IngredientNotFound" xml:space="preserve">
+    <value>One of the ingredients no longer exists.</value>
+  </data>
+  <data name="Error.MealPlan.UnitNotFound" xml:space="preserve">
+    <value>One of the units no longer exists.</value>
+  </data>
+  <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
+    <value>You are already a member of a group.</value>
+  </data>
+  <data name="Error.Group.NotInGroup" xml:space="preserve">
+    <value>You are not a member of any group.</value>
+  </data>
+  <data name="Error.Group.InvalidInviteCode" xml:space="preserve">
+    <value>Invalid invitation code.</value>
   </data>
 </root>

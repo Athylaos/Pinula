@@ -29,7 +29,7 @@ namespace Pinula.API.Endpoints
 
                 return mealplan is not null
                     ? Results.Ok(mealplan)
-                    : Results.NotFound("MealPlan not found");
+                    : Results.Json(new GeneralResponse { StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound }, statusCode: 404);
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Get meal plans
@@ -93,9 +93,7 @@ namespace Pinula.API.Endpoints
             {
                 var userId = user.GetUserId();
                 var result = await mealPlanService.CreateGroupAsync(userId, dto);
-
-                if (result.StatusCode == 201) return Results.Ok(result.Group);
-                return Results.Json(new { message = result.Message }, statusCode: result.StatusCode);
+                return Results.Json(result, statusCode: result.StatusCode);
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Join group
@@ -114,7 +112,7 @@ namespace Pinula.API.Endpoints
 
                 return groupDetail is not null
                     ? Results.Ok(groupDetail)
-                    : Results.BadRequest("User is not in group or group not found");
+                    : Results.Json(new GeneralResponse { StatusCode = 400, Message = "User is not in group or group not found", ErrorCode = ApiErrors.Group.NotInGroup }, statusCode: 400);
             }).RequireAuthorization();
 
             //---------------------------------------------------------------Leave my group

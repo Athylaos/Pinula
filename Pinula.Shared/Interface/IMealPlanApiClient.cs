@@ -10,16 +10,16 @@ namespace Pinula.Shared.Interface
     {
         Task<List<MealPlanPreviewDto>?> GetMyGroupMealPlansAsync(DateTime fromDate, DateTime toDate);
         Task<MealPlanPreviewDto?> GetMealPlanAsync(Guid id);
-        Task<bool> AddRecipeToPlanAsync(MealPlanCreateDto dto);
-        Task<bool> RemoveRecipeFromPlanAsync(Guid mealPlanId);
-        Task<bool> UpdateMealPlanAsync(MealPlanUpdateDto dto);
-        Task<bool> MarkAsCookedAsync(Guid id);
+        Task<GeneralResponse> AddRecipeToPlanAsync(MealPlanCreateDto dto);
+        Task<GeneralResponse> RemoveRecipeFromPlanAsync(Guid mealPlanId);
+        Task<GeneralResponse> UpdateMealPlanAsync(MealPlanUpdateDto dto);
+        Task<GeneralResponse> MarkAsCookedAsync(Guid id);
 
-        Task<GroupDetailDto?> CreateGroupAsync(GroupCreateDto dto);
-        Task<bool> JoinGroupAsync(string code);
-        Task<bool> RenameGroupAsync(string name);
+        Task<GeneralResponse> CreateGroupAsync(GroupCreateDto dto);
+        Task<GeneralResponse> JoinGroupAsync(string code);
+        Task<GeneralResponse> RenameGroupAsync(string name);
         Task<GroupDetailDto?> GetMyGroupAsync();
-        Task<bool> LeaveGroupAsync();
+        Task<GeneralResponse> LeaveGroupAsync();
         Task<List<UserDisplayDto>> GetMembersAsync();
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Interface;
 
@@ -36,24 +37,8 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async Task<bool> AddRecipeToPlanAsync(MealPlanCreateDto dto)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/add", dto);
-
-                if (response.IsSuccessStatusCode) return true;
-
-                var errorContent = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to add recipe to plan.Code: {response.StatusCode} error: {errorContent}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while adding recipe to plan: {ex.Message}");
-                return false;
-            }
-        }
+        public Task<GeneralResponse> AddRecipeToPlanAsync(MealPlanCreateDto dto) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/add", dto), _logger, "adding recipe to plan");
 
         public async Task<List<MealPlanPreviewDto>?> GetMyGroupMealPlansAsync(DateTime fromDate, DateTime toDate)
         {
@@ -70,99 +55,29 @@ namespace Pinula.Shared.Services
 
         }
 
-        public async Task<bool> RemoveRecipeFromPlanAsync(Guid mealPlanId)
+        public Task<GeneralResponse> RemoveRecipeFromPlanAsync(Guid mealPlanId) =>
+            ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/delete/{mealPlanId}"), _logger, "deleting meal plan");
+
+        public Task<GeneralResponse> MarkAsCookedAsync(Guid id) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/markAsCooked/{id}", null), _logger, "marking meal plan as cooked");
+
+        public Task<GeneralResponse> CreateGroupAsync(GroupCreateDto dto) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/group/create", dto), _logger, "creating group");
+
+        public async Task<GeneralResponse> JoinGroupAsync(string code)
         {
-            try
-            {
-                var response = await _httpClient.DeleteAsync($"{BaseUrl}/delete/{mealPlanId}");
+            if (string.IsNullOrWhiteSpace(code))
+                return new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Validation.RequiredFields };
 
-                if (response.IsSuccessStatusCode) return true;
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to add recipe to plan.Code: {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while deleting meal plan {mealPlanId}: {ex.Message}");
-                return false;
-            }
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/group/join/{Uri.EscapeDataString(code.Trim())}", null), _logger, "joining group");
         }
 
-        public async Task<bool> MarkAsCookedAsync(Guid id)
+        public async Task<GeneralResponse> RenameGroupAsync(string name)
         {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/markAsCooked/{id}", null);
-                if (response.IsSuccessStatusCode) return true;
+            if (string.IsNullOrWhiteSpace(name))
+                return new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Validation.RequiredFields };
 
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to mark meal plan as cooked {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while marking meal plan as cooked {id}: {ex.Message}");
-                return false;
-            }
-        }
-
-        public async Task<GroupDetailDto?> CreateGroupAsync(GroupCreateDto dto)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/group/create", dto);
-                if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<GroupDetailDto>();
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to create group: {response.StatusCode} error: {error}");
-                return null;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while creating group: {ex.Message}");
-                return null;
-            }
-        }
-
-        public async Task<bool> JoinGroupAsync(string code)
-        {
-            try
-            {
-                var trimmedCode = Uri.EscapeDataString(code.Trim());
-                var response = await _httpClient.PostAsync($"{BaseUrl}/group/join/{trimmedCode}", null);
-
-                if (response.IsSuccessStatusCode) return true;
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to join group: {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while joining group: {ex.Message}");
-                return false;
-            }
-        }
-
-        public async Task<bool> RenameGroupAsync(string name)
-        {
-            try
-            {
-                var trimmedName = Uri.EscapeDataString(name.Trim());
-                var response = await _httpClient.PostAsync($"{BaseUrl}/group/rename/{trimmedName}", null);
-
-                if (response.IsSuccessStatusCode) return true;
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to rename group: {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while renaming group: {ex.Message}");
-                return false;
-            }
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/group/rename/{Uri.EscapeDataString(name.Trim())}", null), _logger, "renaming group");
         }
 
         public async Task<GroupDetailDto?> GetMyGroupAsync()
@@ -184,24 +99,8 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async Task<bool> LeaveGroupAsync()
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/group/leave", null);
-
-                if (response.IsSuccessStatusCode) return true;
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to leave group: {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while leaving group: {ex.Message}");
-                return false;
-            }
-        }
+        public Task<GeneralResponse> LeaveGroupAsync() =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/group/leave", null), _logger, "leaving group");
 
         public async Task<List<UserDisplayDto>> GetMembersAsync()
         {
@@ -218,23 +117,7 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async Task<bool> UpdateMealPlanAsync(MealPlanUpdateDto dto)
-        {
-            try
-            {
-                var response = await _httpClient.PutAsJsonAsync($"{BaseUrl}/update/{dto.Id}", dto);
-                if (response.IsSuccessStatusCode) return true;
-
-                var error = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning($"Failed to update meal plan {response.StatusCode} error: {error}");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while updating meal plan {dto.Id}: {ex.Message}");
-                return false;
-            }
-        }
-
+        public Task<GeneralResponse> UpdateMealPlanAsync(MealPlanUpdateDto dto) =>
+            ApiRequest.SendAsync(() => _httpClient.PutAsJsonAsync($"{BaseUrl}/update/{dto.Id}", dto), _logger, "updating meal plan");
     }
 }

@@ -1026,9 +1026,6 @@
   <data name="ToGroupSetup" xml:space="preserve">
     <value>Vytvoření skupiny</value>
   </data>
-  <data name="WrongInvitationCode" xml:space="preserve">
-    <value>Špatný zvací kód. Zadejte platný kód nebo vytvořte novou skupinu.</value>
-  </data>
   <data name="DoNotClose" xml:space="preserve">
     <value>Nezavírejte toto okno</value>
   </data>
@@ -1115,5 +1112,32 @@
   </data>
   <data name="Error.Auth.EmailNotRegistered" xml:space="preserve">
     <value>Tento e-mail není zaregistrován.</value>
+  </data>
+  <data name="Error.MealPlan.NotFound" xml:space="preserve">
+    <value>Tento plán jídla už neexistuje.</value>
+  </data>
+  <data name="Error.MealPlan.AlreadyCooked" xml:space="preserve">
+    <value>Toto jídlo už je označené jako uvařené.</value>
+  </data>
+  <data name="Error.MealPlan.NoUsersSelected" xml:space="preserve">
+    <value>Vyberte alespoň jednoho člena skupiny.</value>
+  </data>
+  <data name="Error.MealPlan.NoIngredientsSelected" xml:space="preserve">
+    <value>Přidejte alespoň jednu ingredienci.</value>
+  </data>
+  <data name="Error.MealPlan.IngredientNotFound" xml:space="preserve">
+    <value>Některá z ingrediencí už neexistuje.</value>
+  </data>
+  <data name="Error.MealPlan.UnitNotFound" xml:space="preserve">
+    <value>Některá z jednotek už neexistuje.</value>
+  </data>
+  <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
+    <value>Už jste členem skupiny.</value>
+  </data>
+  <data name="Error.Group.NotInGroup" xml:space="preserve">
+    <value>Nejste členem žádné skupiny.</value>
+  </data>
+  <data name="Error.Group.InvalidInviteCode" xml:space="preserve">
+    <value>Neplatný kód pozvánky.</value>
   </data>
 </root>
