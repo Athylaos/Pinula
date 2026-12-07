@@ -418,6 +418,29 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Update_CookedPlan_IsRejectedAndChangesNothing()
+    {
+        var flour = AddStock(_flourId, 1000, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        await using (var db = NewContext())
+        {
+            (await CreateService(db).MarkAsCookedAsync(_groupId, planId)).StatusCode.Should().Be(200);
+        }
+
+        await using var updateDb = NewContext();
+        var result = await CreateService(updateDb).UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Grams(_flourId, 500)));
+
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(409);
+        result.ErrorCode.Should().Be(ApiErrors.MealPlan.AlreadyCooked);
+        (await PlanIngredientsAsync()).Should().ContainSingle().Which.Quantity.Should().Be(300);
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync(i => i.Id == flour)).QuantityInGrams.Should().Be(700);
+    }
+
     #endregion
 
     #region MarkAsCookedAsync / DeleteMealPlanAsync

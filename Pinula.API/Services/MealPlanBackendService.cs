@@ -221,6 +221,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             .FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 
         if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound };
+        if (mealPlan.IsCooked) return new GeneralResponse { Successful = false, StatusCode = 409, Message = "Meal plan already marked as cooked.", ErrorCode = ApiErrors.MealPlan.AlreadyCooked };
 
         var newUsers = await _db.Users.Where(u => dto.UsersIds.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
         if (!newUsers.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user must be selected.", ErrorCode = ApiErrors.MealPlan.NoUsersSelected };
