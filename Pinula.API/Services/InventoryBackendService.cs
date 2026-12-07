@@ -73,7 +73,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> UpdateInventoryItemAsync(Guid groupId, InventoryItemUpdateDto dto)
     {
-        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id);
+        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
         if (item is null)
             return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found" };
 
@@ -98,7 +98,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> DeleteInventoryItemAsync(Guid groupId, Guid id)
     {
-        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id);
+        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
             return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found" };
 
@@ -158,7 +158,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> DeleteShoppingListItemAsync(Guid groupId, Guid id)
     {
-        var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id);
+        var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
             return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found" };
 
@@ -170,7 +170,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> ToggleShoppingListItemPurchasedAsync(Guid groupId, Guid id)
     {
-        var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id);
+        var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
             return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found" };
 
