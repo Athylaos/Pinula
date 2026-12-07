@@ -145,7 +145,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
-        var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+        var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
 
         var newMPId = Guid.NewGuid();
         var mealPlan = new MealPlan
@@ -235,7 +235,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
-        var conversionFactors = await GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+        var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
 
         var mpiToAllocate = new List<MealPlanIngredient>();
         var removedAllocationIds = new HashSet<Guid>();
@@ -308,17 +308,6 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         await _db.SaveChangesAsync();
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan updated successfully" };
-    }
-
-    private async Task<Dictionary<(Guid IngredientId, Guid UnitId), decimal>> GetConversionFactorsAsync(IReadOnlyCollection<(Guid IngredientId, Guid UnitId)> pairs)
-    {
-        var ingredientIds = pairs.Select(p => p.IngredientId).Distinct().ToList();
-        var unitIds = pairs.Select(p => p.UnitId).Distinct().ToList();
-
-        return await _db.IngredientUnits
-            .AsNoTracking()
-            .Where(iu => ingredientIds.Contains(iu.IngredientId) && unitIds.Contains(iu.UnitId))
-            .ToDictionaryAsync(iu => (iu.IngredientId, iu.UnitId), iu => iu.AmountInGrams);
     }
 
     private sealed record IngredientDemand(MealPlanIngredient Ingredient, Guid ShoppingCategoryId);

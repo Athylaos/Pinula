@@ -47,28 +47,51 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> CreateInventoryItemAsync(Guid groupId, InventoryItemCreateDto dto)
     {
-        if (!await _db.Ingredients.AnyAsync(i => i.Id == dto.IngredientId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.Inventory.IngredientNotFound };
+        var (newItems, error) = await BuildInventoryItemsAsync(groupId, [dto]);
+        if (error is not null) return error;
 
-        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found", ErrorCode = ApiErrors.Inventory.UnitNotFound };
-
-        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
-
-        var newItem = new InventoryItem
-        {
-            Id = Guid.NewGuid(),
-            GroupId = groupId,
-            IngredientId = dto.IngredientId,
-            UnitId = dto.UnitId,
-            Quantity = dto.Quantity,
-            QuantityInGrams = dto.QuantityInGrams,
-            ExpirationDate = dto.ExpirationDate.HasValue ? DateTime.SpecifyKind(dto.ExpirationDate.Value, DateTimeKind.Utc) : null
-        };
-
+        var newItem = newItems.Single();
         _db.InventoryItems.Add(newItem);
         await _db.SaveChangesAsync();
 
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newItem.Id, Message = "Inventory item created successfully" };
     }
+
+    private async Task<(List<InventoryItem> Items, GeneralResponse? Error)> BuildInventoryItemsAsync(Guid groupId, IReadOnlyCollection<InventoryItemCreateDto> dtos)
+    {
+        var ingredientIds = dtos.Select(d => d.IngredientId).Distinct().ToList();
+        var existingIngredientsCount = await _db.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id));
+        if (existingIngredientsCount != ingredientIds.Count) return ([], new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.Inventory.IngredientNotFound });
+
+        var conversionFactors = await _db.GetConversionFactorsAsync(dtos.Select(d => (d.IngredientId, d.UnitId)).ToList());
+        var items = new List<InventoryItem>();
+
+        foreach (var dto in dtos)
+        {
+            var conversionFactor = conversionFactors.GetValueOrDefault((dto.IngredientId, dto.UnitId));
+            if (conversionFactor <= 0) return ([], new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found for ingredient", ErrorCode = ApiErrors.Inventory.UnitNotFound });
+
+            var quantity = RoundQuantity(dto.Quantity);
+            var quantityInGrams = RoundQuantity(dto.Quantity * conversionFactor);
+            if (quantity <= 0 || quantityInGrams <= 0) return ([], new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity });
+
+            items.Add(new InventoryItem
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                IngredientId = dto.IngredientId,
+                UnitId = dto.UnitId,
+                Quantity = quantity,
+                QuantityInGrams = quantityInGrams,
+                ExpirationDate = dto.ExpirationDate.HasValue ? DateTime.SpecifyKind(dto.ExpirationDate.Value, DateTimeKind.Utc) : null
+            });
+        }
+
+        return (items, null);
+    }
+
+    // Same scale as the database columns, so a tiny quantity can't pass validation and be stored as 0
+    private static decimal RoundQuantity(decimal quantity) => Math.Round(quantity, 3, MidpointRounding.AwayFromZero);
 
     public Task<GeneralResponse> UpdateInventoryItemAsync(Guid groupId, InventoryItemUpdateDto dto) =>
         _db.ExecuteLockedAsync(_groupLock, groupId, () => UpdateInventoryItemCoreAsync(groupId, dto));
@@ -78,13 +101,26 @@ public class InventoryBackendService : IInventoryBackendService
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
         if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
 
-        if (dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
-
         if (dto.Quantity.HasValue)
         {
-            var conversionFactor = item.QuantityInGrams / item.Quantity;
-            item.Quantity = dto.Quantity.Value;
-            item.QuantityInGrams = dto.Quantity.Value * conversionFactor;
+            var quantity = RoundQuantity(dto.Quantity.Value);
+            if (quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
+
+            if (quantity != item.Quantity)
+            {
+                var conversionFactors = await _db.GetConversionFactorsAsync([(item.IngredientId, item.UnitId)]);
+                var conversionFactor = conversionFactors.GetValueOrDefault((item.IngredientId, item.UnitId));
+
+                // The unit may have been removed from the ingredient since the item was stored
+                if (conversionFactor <= 0 && item.Quantity > 0) conversionFactor = item.QuantityInGrams / item.Quantity;
+                if (conversionFactor <= 0) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found for ingredient", ErrorCode = ApiErrors.Inventory.UnitNotFound };
+
+                var quantityInGrams = RoundQuantity(dto.Quantity.Value * conversionFactor);
+                if (quantityInGrams <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
+
+                item.Quantity = quantity;
+                item.QuantityInGrams = quantityInGrams;
+            }
         }
 
         if (dto.ExpirationDate.HasValue)
@@ -131,9 +167,13 @@ public class InventoryBackendService : IInventoryBackendService
         var ingredient = await _db.Ingredients.AsNoTracking().FirstOrDefaultAsync(i => i.Id == dto.IngredientId);
         if (ingredient is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.ShoppingList.IngredientNotFound };
 
-        if (!await _db.Units.AnyAsync(i => i.Id == dto.UnitId)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found", ErrorCode = ApiErrors.ShoppingList.UnitNotFound };
+        var conversionFactors = await _db.GetConversionFactorsAsync([(dto.IngredientId, dto.UnitId)]);
+        var conversionFactor = conversionFactors.GetValueOrDefault((dto.IngredientId, dto.UnitId));
+        if (conversionFactor <= 0) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found for ingredient", ErrorCode = ApiErrors.ShoppingList.UnitNotFound };
 
-        if (dto.QuantityInGrams <= 0 || dto.Quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity can't be 0", ErrorCode = ApiErrors.ShoppingList.InvalidQuantity };
+        var quantity = RoundQuantity(dto.Quantity);
+        var quantityInGrams = RoundQuantity(dto.Quantity * conversionFactor);
+        if (quantity <= 0 || quantityInGrams <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.ShoppingList.InvalidQuantity };
 
         var shoppingCategoryId = dto.ShoppingCategoryId ?? ingredient.ShoppingCategoryId;
 
@@ -143,8 +183,8 @@ public class InventoryBackendService : IInventoryBackendService
             GroupId = groupId,
             IngredientId = dto.IngredientId,
             UnitId = dto.UnitId,
-            Quantity = dto.Quantity,
-            QuantityInGrams = dto.QuantityInGrams,
+            Quantity = quantity,
+            QuantityInGrams = quantityInGrams,
             ShoppingCategoryId = shoppingCategoryId,
             IsPurchased = false
         };
@@ -197,40 +237,31 @@ public class InventoryBackendService : IInventoryBackendService
             .Where(i => i.GroupId == groupId && shoppingItemIds.Contains(i.Id))
             .ToDictionaryAsync(i => i.Id);
 
-        foreach (var item in inventoryItems)
+        var itemsToMove = inventoryItems
+            .Where(i => i.ShoppingListItemId.HasValue && shoppingItemsDb.ContainsKey(i.ShoppingListItemId.Value))
+            .ToList();
+
+        var (newItems, error) = await BuildInventoryItemsAsync(groupId, itemsToMove);
+        if (error is not null) return error;
+
+        foreach (var (dto, newItem) in itemsToMove.Zip(newItems))
         {
-            if (!item.ShoppingListItemId.HasValue || !shoppingItemsDb.TryGetValue(item.ShoppingListItemId.Value, out var itemDb))
-            {
-                continue;
-            }
+            var shoppingItem = shoppingItemsDb[dto.ShoppingListItemId!.Value];
 
-            var itemId = Guid.NewGuid();
+            _db.InventoryItems.Add(newItem);
 
-            var newInventoryItem = new InventoryItem
-            {
-                Id = itemId,
-                GroupId = groupId,
-                IngredientId = item.IngredientId,
-                UnitId = item.UnitId,
-                ExpirationDate = item.ExpirationDate.HasValue ? DateTime.SpecifyKind(item.ExpirationDate.Value, DateTimeKind.Utc) : null,
-                Quantity = item.Quantity,
-                QuantityInGrams = item.QuantityInGrams,
-            };
-
-            _db.InventoryItems.Add(newInventoryItem);
-
-            if (itemDb.MealPlanIngredientId.HasValue)
+            if (shoppingItem.MealPlanIngredientId.HasValue)
             {
                 _db.InventoryMealPlanAllocations.Add(new InventoryMealPlanAllocation
                 {
                     Id = Guid.NewGuid(),
-                    InventoryItemId = itemId,
-                    MealPlanIngredientId = itemDb.MealPlanIngredientId.Value,
-                    AllocatedQuantityInGrams = item.QuantityInGrams
+                    InventoryItemId = newItem.Id,
+                    MealPlanIngredientId = shoppingItem.MealPlanIngredientId.Value,
+                    AllocatedQuantityInGrams = newItem.QuantityInGrams
                 });
             }
 
-            _db.ShoppingListItems.Remove(itemDb);
+            _db.ShoppingListItems.Remove(shoppingItem);
         }
 
         await _db.SaveChangesAsync();

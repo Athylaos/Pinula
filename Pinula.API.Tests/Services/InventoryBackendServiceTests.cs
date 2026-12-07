@@ -22,6 +22,8 @@ public class InventoryBackendServiceTests : IDisposable
     private readonly Guid _groupId = Guid.NewGuid();
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Guid _gramId = Guid.NewGuid();
+    private readonly Guid _pieceId = Guid.NewGuid();
+    private readonly Guid _literId = Guid.NewGuid();
     private readonly Guid _categoryId = Guid.NewGuid();
     private readonly Guid _flourId = Guid.NewGuid();
 
@@ -35,11 +37,19 @@ public class InventoryBackendServiceTests : IDisposable
             Id = _userId, Email = "cook@example.com", Name = "Test", Surname = "Cook",
             Role = "user", PasswordHash = "hash", GroupId = _groupId
         });
-        _db.Units.Add(new Unit { Id = _gramId, Code = "g" });
+        _db.Units.AddRange(
+            new Unit { Id = _gramId, Code = "g" },
+            new Unit { Id = _pieceId, Code = "pcs" },
+            new Unit { Id = _literId, Code = "l" });
         _db.ShoppingCategories.Add(new ShoppingCategory { Id = _categoryId, Code = "other" });
         _db.Ingredients.Add(new Ingredient
         {
-            Id = _flourId, UserId = _userId, DefaultUnitId = _gramId, ShoppingCategoryId = _categoryId
+            Id = _flourId, UserId = _userId, DefaultUnitId = _gramId, ShoppingCategoryId = _categoryId,
+            IngredientUnits =
+            [
+                new IngredientUnit { UnitId = _gramId, AmountInGrams = 1 },
+                new IngredientUnit { UnitId = _pieceId, AmountInGrams = 50 }
+            ]
         });
         _db.SaveChanges();
     }
@@ -152,7 +162,7 @@ public class InventoryBackendServiceTests : IDisposable
                 new()
                 {
                     ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _gramId,
-                    Quantity = 200, QuantityInGrams = 200
+                    Quantity = 200
                 }
             ]),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
@@ -166,20 +176,89 @@ public class InventoryBackendServiceTests : IDisposable
 
     #endregion
 
+    #region Grams from database
+
+    [Fact]
+    public async Task CreateStockAndShoppingItem_ComputeGramsFromIngredientUnit()
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        (await service.CreateInventoryItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _pieceId, Quantity = 3 })).Successful.Should().BeTrue();
+        (await service.CreateShoppingListItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _pieceId, Quantity = 2 })).Successful.Should().BeTrue();
+
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(150);
+        (await check.ShoppingListItems.SingleAsync()).QuantityInGrams.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task Convert_ComputesGramsAndRemovesShoppingItem()
+    {
+        var shoppingItemId = AddShoppingItem(100);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId,
+            [new() { ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _pieceId, Quantity = 2 }]);
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        var item = await check.InventoryItems.SingleAsync();
+        item.Quantity.Should().Be(2);
+        item.QuantityInGrams.Should().Be(100);
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateStock_StoredZeroQuantity_IsRepairedInsteadOfDividingByZero()
+    {
+        var stockId = AddStock(0);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 300 });
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        var item = await check.InventoryItems.SingleAsync();
+        item.Quantity.Should().Be(300);
+        item.QuantityInGrams.Should().Be(300);
+    }
+
+    [Fact]
+    public async Task UpdateStock_UnitRemovedFromIngredient_KeepsStoredRatio()
+    {
+        var stockId = AddStock(500);
+        _db.IngredientUnits.RemoveRange(_db.IngredientUnits);
+        await _db.SaveChangesAsync();
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 200 });
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(200);
+    }
+
+    #endregion
+
     #region Error codes
 
     [Theory]
     [InlineData("ingredient", 404, ApiErrors.Inventory.IngredientNotFound)]
     [InlineData("unit", 404, ApiErrors.Inventory.UnitNotFound)]
     [InlineData("quantity", 400, ApiErrors.Inventory.InvalidQuantity)]
-    [InlineData("grams", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("negative", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("roundsToZero", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("unitOfOtherIngredient", 404, ApiErrors.Inventory.UnitNotFound)]
     public async Task CreateStock_InvalidInput_ReturnsErrorCodeAndSavesNothing(string invalid, int statusCode, string errorCode)
     {
-        var dto = new InventoryItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100, QuantityInGrams = 100 };
+        var dto = new InventoryItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100 };
         if (invalid == "ingredient") dto.IngredientId = Guid.NewGuid();
         if (invalid == "unit") dto.UnitId = Guid.NewGuid();
         if (invalid == "quantity") dto.Quantity = 0;
-        if (invalid == "grams") dto.QuantityInGrams = 0;
+        if (invalid == "negative") dto.Quantity = -1;
+        if (invalid == "roundsToZero") dto.Quantity = 0.0001m;
+        if (invalid == "unitOfOtherIngredient") dto.UnitId = _literId;
         await using var db = NewContext();
 
         var result = await CreateService(db).CreateInventoryItemAsync(_groupId, dto);
@@ -193,14 +272,18 @@ public class InventoryBackendServiceTests : IDisposable
     [InlineData("ingredient", 404, ApiErrors.ShoppingList.IngredientNotFound)]
     [InlineData("unit", 404, ApiErrors.ShoppingList.UnitNotFound)]
     [InlineData("quantity", 400, ApiErrors.ShoppingList.InvalidQuantity)]
-    [InlineData("grams", 400, ApiErrors.ShoppingList.InvalidQuantity)]
+    [InlineData("negative", 400, ApiErrors.ShoppingList.InvalidQuantity)]
+    [InlineData("roundsToZero", 400, ApiErrors.ShoppingList.InvalidQuantity)]
+    [InlineData("unitOfOtherIngredient", 404, ApiErrors.ShoppingList.UnitNotFound)]
     public async Task CreateShoppingItem_InvalidInput_ReturnsErrorCodeAndSavesNothing(string invalid, int statusCode, string errorCode)
     {
-        var dto = new ShoppingItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100, QuantityInGrams = 100 };
+        var dto = new ShoppingItemCreateDto { IngredientId = _flourId, UnitId = _gramId, Quantity = 100 };
         if (invalid == "ingredient") dto.IngredientId = Guid.NewGuid();
         if (invalid == "unit") dto.UnitId = Guid.NewGuid();
         if (invalid == "quantity") dto.Quantity = 0;
-        if (invalid == "grams") dto.QuantityInGrams = 0;
+        if (invalid == "negative") dto.Quantity = -1;
+        if (invalid == "roundsToZero") dto.Quantity = 0.0001m;
+        if (invalid == "unitOfOtherIngredient") dto.UnitId = _literId;
         await using var db = NewContext();
 
         var result = await CreateService(db).CreateShoppingListItemAsync(_groupId, dto);
@@ -221,6 +304,33 @@ public class InventoryBackendServiceTests : IDisposable
         ShouldFail(result, 400, ApiErrors.Inventory.InvalidQuantity);
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync()).Quantity.Should().Be(500);
+    }
+
+    [Theory]
+    [InlineData("ingredient", 404, ApiErrors.Inventory.IngredientNotFound)]
+    [InlineData("unit", 404, ApiErrors.Inventory.UnitNotFound)]
+    [InlineData("unitOfOtherIngredient", 404, ApiErrors.Inventory.UnitNotFound)]
+    [InlineData("quantity", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("negative", 400, ApiErrors.Inventory.InvalidQuantity)]
+    [InlineData("roundsToZero", 400, ApiErrors.Inventory.InvalidQuantity)]
+    public async Task Convert_OneInvalidItem_ReturnsErrorCodeAndMovesNothing(string invalid, int statusCode, string errorCode)
+    {
+        var valid = new InventoryItemCreateDto { ShoppingListItemId = AddShoppingItem(200), IngredientId = _flourId, UnitId = _gramId, Quantity = 200 };
+        var dto = new InventoryItemCreateDto { ShoppingListItemId = AddShoppingItem(100), IngredientId = _flourId, UnitId = _gramId, Quantity = 100 };
+        if (invalid == "ingredient") dto.IngredientId = Guid.NewGuid();
+        if (invalid == "unit") dto.UnitId = Guid.NewGuid();
+        if (invalid == "unitOfOtherIngredient") dto.UnitId = _literId;
+        if (invalid == "quantity") dto.Quantity = 0;
+        if (invalid == "negative") dto.Quantity = -1;
+        if (invalid == "roundsToZero") dto.Quantity = 0.0001m;
+        await using var db = NewContext();
+
+        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId, [valid, dto]);
+
+        ShouldFail(result, statusCode, errorCode);
+        await using var check = NewContext();
+        (await check.InventoryItems.AnyAsync()).Should().BeFalse();
+        (await check.ShoppingListItems.CountAsync()).Should().Be(2);
     }
 
     private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
