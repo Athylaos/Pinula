@@ -187,9 +187,8 @@ public class MealPlanBackendService : IMealPlanBackendService
 
     private async Task<GeneralResponse> DeleteMealPlanCoreAsync(Guid groupId, Guid id)
     {
-        var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id);
+        var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
         if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
-        if (mealPlan.GroupId != groupId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Unauthorized" };
 
         var mpiIds = mealPlan.MealPlanIngredients.Select(mpi => mpi.Id).ToList();
 
@@ -219,10 +218,9 @@ public class MealPlanBackendService : IMealPlanBackendService
         var mealPlan = await _db.MealPlans
             .Include(mp => mp.Users)
             .Include(mp => mp.MealPlanIngredients)
-            .FirstOrDefaultAsync(mp => mp.Id == id);
+            .FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 
         if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
-        if (mealPlan.GroupId != groupId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Unauthorized" };
 
         var newUsers = await _db.Users.Where(u => dto.UsersIds.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
         if (!newUsers.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user must be selected." };

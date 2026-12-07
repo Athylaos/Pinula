@@ -160,6 +160,12 @@ public class MealPlanBackendServiceTests : IDisposable
         return await db.ShoppingListItems.AsNoTracking().ToListAsync();
     }
 
+    private async Task<List<MealPlan>> MealPlansAsync()
+    {
+        await using var db = NewContext();
+        return await db.MealPlans.AsNoTracking().ToListAsync();
+    }
+
     #endregion
 
     #region CreateMealPlanAsync
@@ -591,6 +597,38 @@ public class MealPlanBackendServiceTests : IDisposable
             if (command.CommandText.Contains("FROM \"InventoryItems\"")) Count++;
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
+    }
+
+    #endregion
+
+    #region Group access
+
+    [Fact]
+    public async Task Update_PlanOfAnotherGroup_ReturnsNotFoundAndKeepsPlanUnchanged()
+    {
+        var planId = await CreatePlanAsync(Pieces(_flourId, 10));
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateMealPlanAsync(
+            Guid.NewGuid(), planId, UpdateDto(planId, Pieces(_flourId, 5)));
+
+        result.StatusCode.Should().Be(404);
+        (await PlanIngredientsAsync()).Should().ContainSingle()
+            .Which.Quantity.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task Delete_PlanOfAnotherGroup_ReturnsNotFoundAndKeepsPlan()
+    {
+        var planId = await CreatePlanAsync(Pieces(_flourId, 10));
+        await using var db = NewContext();
+
+        var result = await CreateService(db).DeleteMealPlanAsync(
+            Guid.NewGuid(), planId);
+
+        result.StatusCode.Should().Be(404);
+        (await MealPlansAsync()).Should().ContainSingle()
+            .Which.Id.Should().Be(planId);
     }
 
     #endregion
