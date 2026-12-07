@@ -4,8 +4,11 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Pinula.API.Context;
+using Pinula.API.Interface;
 using Pinula.API.Models;
+using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
@@ -89,8 +92,8 @@ public class MealPlanBackendServiceTests : IDisposable
     private PinulaDbContext NewContext(params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
 
-    private static MealPlanBackendService CreateService(PinulaDbContext db) =>
-        new(db, NullLogger<MealPlanBackendService>.Instance, TimeProvider.System);
+    private static MealPlanBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
+        new(db, NullLogger<MealPlanBackendService>.Instance, TimeProvider.System, groupLock ?? Mock.Of<IGroupLock>());
 
     private RecipeIngredientDisplayDto Grams(Guid ingredientId, decimal quantity) => new()
     {
@@ -108,14 +111,22 @@ public class MealPlanBackendServiceTests : IDisposable
         ConversionFactor = factor
     };
 
+    private MealPlanCreateDto CreateDto(params RecipeIngredientDisplayDto[] ingredients) => new()
+    {
+        Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, RecipeId = _recipeId,
+        UsersId = [_userId], Ingredients = [.. ingredients]
+    };
+
+    private MealPlanUpdateDto UpdateDto(Guid planId, params RecipeIngredientDisplayDto[] ingredients) => new()
+    {
+        Id = planId, Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, Servings = 1,
+        UsersIds = [_userId], Ingredients = [.. ingredients]
+    };
+
     private async Task<Guid> CreatePlanAsync(params RecipeIngredientDisplayDto[] ingredients)
     {
         await using var db = NewContext();
-        var result = await CreateService(db).CreateMealPlanAsync(_groupId, new MealPlanCreateDto
-        {
-            Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, RecipeId = _recipeId,
-            UsersId = [_userId], Ingredients = [.. ingredients]
-        });
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, CreateDto(ingredients));
         result.StatusCode.Should().Be(201);
         return result.Id!.Value;
     }
@@ -123,11 +134,7 @@ public class MealPlanBackendServiceTests : IDisposable
     private async Task UpdatePlanAsync(Guid planId, RecipeIngredientDisplayDto[] ingredients, params IInterceptor[] interceptors)
     {
         await using var db = NewContext(interceptors);
-        var result = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, new MealPlanUpdateDto
-        {
-            Id = planId, Date = new DateOnly(2029, 12, 1), MealType = MealType.Lunch, Servings = 1,
-            UsersIds = [_userId], Ingredients = [.. ingredients]
-        });
+        var result = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, ingredients));
         result.StatusCode.Should().Be(200);
     }
 
@@ -446,6 +453,105 @@ public class MealPlanBackendServiceTests : IDisposable
         (await check.InventoryItems.AsNoTracking().SingleAsync(i => i.Id == stock)).QuantityInGrams.Should().Be(100);
         (await AllocationsAsync()).Should().BeEmpty();
         (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region Group lock
+
+    private static Mock<IGroupLock> LockThatRuns(Func<Task> whileWaiting)
+    {
+        var groupLock = new Mock<IGroupLock>();
+        groupLock.Setup(l => l.AcquireAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).Returns(whileWaiting);
+        return groupLock;
+    }
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("update")]
+    [InlineData("delete")]
+    [InlineData("cook")]
+    public async Task StockChangingOperations_LockTheirGroupOnceInsideTransaction(string operation)
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        await using var db = NewContext();
+        var inTransaction = false;
+        var groupLock = LockThatRuns(() =>
+        {
+            inTransaction = db.Database.CurrentTransaction is not null;
+            return Task.CompletedTask;
+        });
+        var service = CreateService(db, groupLock.Object);
+
+        var result = operation switch
+        {
+            "create" => await service.CreateMealPlanAsync(_groupId, CreateDto(Grams(_flourId, 100))),
+            "update" => await service.UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Grams(_flourId, 100))),
+            "delete" => await service.DeleteMealPlanAsync(_groupId, planId),
+            _ => await service.MarkAsCookedAsync(_groupId, planId)
+        };
+
+        result.Successful.Should().BeTrue();
+        inTransaction.Should().BeTrue();
+        groupLock.Verify(l => l.AcquireAsync(_groupId, It.IsAny<CancellationToken>()), Times.Once);
+        groupLock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Create_AllocatesByStockReadAfterLock()
+    {
+        AddStock(_flourId, 500, Soon);
+        await using var db = NewContext();
+        var groupLock = LockThatRuns(() => db.InventoryItems.ExecuteUpdateAsync(s => s.SetProperty(i => i.QuantityInGrams, 100)));
+
+        await CreateService(db, groupLock.Object).CreateMealPlanAsync(_groupId, CreateDto(Grams(_flourId, 300)));
+
+        (await AllocationsAsync()).Should().ContainSingle().Which.AllocatedQuantityInGrams.Should().Be(100);
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task MarkAsCooked_PlanCookedWhileWaiting_IsRejectedAndKeepsStock()
+    {
+        var stock = AddStock(_flourId, 500, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        await using var db = NewContext();
+        var groupLock = LockThatRuns(() => db.MealPlans.ExecuteUpdateAsync(s => s.SetProperty(mp => mp.IsCooked, true)));
+
+        var result = await CreateService(db, groupLock.Object).MarkAsCookedAsync(_groupId, planId);
+
+        result.Successful.Should().BeFalse();
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync(i => i.Id == stock)).QuantityInGrams.Should().Be(500);
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("delete")]
+    public async Task UpdateAndDelete_PlanDeletedWhileWaiting_ReturnNotFound(string operation)
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        await using var db = NewContext();
+        var groupLock = LockThatRuns(async () =>
+        {
+            await db.ShoppingListItems.ExecuteDeleteAsync();
+            await db.MealPlans.ExecuteDeleteAsync();
+        });
+        var service = CreateService(db, groupLock.Object);
+
+        var result = operation == "update"
+            ? await service.UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Grams(_flourId, 100)))
+            : await service.DeleteMealPlanAsync(_groupId, planId);
+
+        result.StatusCode.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task PostgresGroupLock_OutsideTransaction_Throws()
+    {
+        var acquire = () => new PostgresGroupLock(_db).AcquireAsync(_groupId);
+
+        await acquire.Should().ThrowAsync<InvalidOperationException>();
     }
 
     #endregion

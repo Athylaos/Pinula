@@ -15,12 +15,14 @@ public class MealPlanBackendService : IMealPlanBackendService
     private readonly PinulaDbContext _db;
     private readonly ILogger<MealPlanBackendService> _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly IGroupLock _groupLock;
 
-    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, TimeProvider timeProvider)
+    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, TimeProvider timeProvider, IGroupLock groupLock)
     {
         _db = db;
         _logger = logger;
         _timeProvider = timeProvider;
+        _groupLock = groupLock;
     }
 
     public async Task<(IResult AuthResult, Guid GroupId)> ValidateAuthUserInGroup(ClaimsPrincipal user)
@@ -126,7 +128,10 @@ public class MealPlanBackendService : IMealPlanBackendService
             }).ToListAsync();
     }
 
-    public async Task<GeneralResponse> CreateMealPlanAsync(Guid groupId, MealPlanCreateDto dto)
+    public Task<GeneralResponse> CreateMealPlanAsync(Guid groupId, MealPlanCreateDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => CreateMealPlanCoreAsync(groupId, dto));
+
+    private async Task<GeneralResponse> CreateMealPlanCoreAsync(Guid groupId, MealPlanCreateDto dto)
     {
         var users = await _db.Users.Where(u => dto.UsersId.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
         if (!users.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user from the group has to be selected." };
@@ -177,7 +182,10 @@ public class MealPlanBackendService : IMealPlanBackendService
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newMPId, Message = "Meal plan created" };
     }
 
-    public async Task<GeneralResponse> DeleteMealPlanAsync(Guid groupId, Guid id)
+    public Task<GeneralResponse> DeleteMealPlanAsync(Guid groupId, Guid id) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => DeleteMealPlanCoreAsync(groupId, id));
+
+    private async Task<GeneralResponse> DeleteMealPlanCoreAsync(Guid groupId, Guid id)
     {
         var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id);
         if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found" };
@@ -203,7 +211,10 @@ public class MealPlanBackendService : IMealPlanBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan deleted" };
     }
 
-    public async Task<GeneralResponse> UpdateMealPlanAsync(Guid groupId, Guid id, MealPlanUpdateDto dto)
+    public Task<GeneralResponse> UpdateMealPlanAsync(Guid groupId, Guid id, MealPlanUpdateDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => UpdateMealPlanCoreAsync(groupId, id, dto));
+
+    private async Task<GeneralResponse> UpdateMealPlanCoreAsync(Guid groupId, Guid id, MealPlanUpdateDto dto)
     {
         var mealPlan = await _db.MealPlans
             .Include(mp => mp.Users)
@@ -357,7 +368,10 @@ public class MealPlanBackendService : IMealPlanBackendService
         }
     }
 
-    public async Task<GeneralResponse> MarkAsCookedAsync(Guid groupId, Guid id)
+    public Task<GeneralResponse> MarkAsCookedAsync(Guid groupId, Guid id) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => MarkAsCookedCoreAsync(groupId, id));
+
+    private async Task<GeneralResponse> MarkAsCookedCoreAsync(Guid groupId, Guid id)
     {
         var mealPlan = await _db.MealPlans.Include(mp => mp.MealPlanIngredients).FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 

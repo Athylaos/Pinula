@@ -144,6 +144,7 @@ public static class ServiceCollectionExtensions
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resend.ApiKey);
         });
 
+        services.AddScoped<IGroupLock, PostgresGroupLock>();
         services.AddScoped<ICategoryBackendService, CategoryBackendService>();
         services.AddScoped<IIngredientBackendService, IngredientBackendService>();
         services.AddScoped<IInventoryBackendService, InventoryBackendService>();
