@@ -14,11 +14,13 @@ public class InventoryBackendService : IInventoryBackendService
 {
     private readonly PinulaDbContext _db;
     private readonly ILogger<InventoryBackendService> _logger;
+    private readonly IGroupLock _groupLock;
 
-    public InventoryBackendService(PinulaDbContext db, ILogger<InventoryBackendService> logger)
+    public InventoryBackendService(PinulaDbContext db, ILogger<InventoryBackendService> logger, IGroupLock groupLock)
     {
         _db = db;
         _logger = logger;
+        _groupLock = groupLock;
     }
 
     public async Task<(IResult AuthResult, Guid GroupId)> ValidateAuthUserInGroup(ClaimsPrincipal user)
@@ -71,7 +73,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newItem.Id, Message = "Inventory item created successfully" };
     }
 
-    public async Task<GeneralResponse> UpdateInventoryItemAsync(Guid groupId, InventoryItemUpdateDto dto)
+    public Task<GeneralResponse> UpdateInventoryItemAsync(Guid groupId, InventoryItemUpdateDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => UpdateInventoryItemCoreAsync(groupId, dto));
+
+    private async Task<GeneralResponse> UpdateInventoryItemCoreAsync(Guid groupId, InventoryItemUpdateDto dto)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
         if (item is null)
@@ -96,7 +101,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Inventory item updated successfully" };
     }
 
-    public async Task<GeneralResponse> DeleteInventoryItemAsync(Guid groupId, Guid id)
+    public Task<GeneralResponse> DeleteInventoryItemAsync(Guid groupId, Guid id) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => DeleteInventoryItemCoreAsync(groupId, id));
+
+    private async Task<GeneralResponse> DeleteInventoryItemCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
@@ -156,7 +164,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newItem.Id, Message = "Shopping item created successfully" };
     }
 
-    public async Task<GeneralResponse> DeleteShoppingListItemAsync(Guid groupId, Guid id)
+    public Task<GeneralResponse> DeleteShoppingListItemAsync(Guid groupId, Guid id) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => DeleteShoppingListItemCoreAsync(groupId, id));
+
+    private async Task<GeneralResponse> DeleteShoppingListItemCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
@@ -168,7 +179,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping item deleted successfully" };
     }
 
-    public async Task<GeneralResponse> ToggleShoppingListItemPurchasedAsync(Guid groupId, Guid id)
+    public Task<GeneralResponse> ToggleShoppingListItemPurchasedAsync(Guid groupId, Guid id) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => ToggleShoppingListItemPurchasedCoreAsync(groupId, id));
+
+    private async Task<GeneralResponse> ToggleShoppingListItemPurchasedCoreAsync(Guid groupId, Guid id)
     {
         var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null)
@@ -180,7 +194,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping item status toggled successfully" };
     }
 
-    public async Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems)
+    public Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId,
+        List<InventoryItemCreateDto> inventoryItems) => _db.ExecuteLockedAsync(_groupLock, groupId, () => ConvertShoppingItemsToPantryCoreAsync(groupId, inventoryItems));
+
+    private async Task<GeneralResponse> ConvertShoppingItemsToPantryCoreAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems)
     {
         var shoppingItemIds = inventoryItems
             .Where(i => i.ShoppingListItemId.HasValue)

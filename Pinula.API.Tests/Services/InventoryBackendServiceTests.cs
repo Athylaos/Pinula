@@ -2,7 +2,11 @@ using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+
+using Moq;
+
 using Pinula.API.Context;
+using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
@@ -74,8 +78,8 @@ public class InventoryBackendServiceTests : IDisposable
     private PinulaDbContext NewContext() =>
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).Options);
 
-    private static InventoryBackendService CreateService(PinulaDbContext db) =>
-        new(db, NullLogger<InventoryBackendService>.Instance);
+    private static InventoryBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
+        new(db, NullLogger<InventoryBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>());
 
     #endregion
 
@@ -108,6 +112,54 @@ public class InventoryBackendServiceTests : IDisposable
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(500);
         (await check.ShoppingListItems.SingleAsync()).IsPurchased.Should().BeFalse();
+    }
+
+    #endregion
+
+    #region Group lock
+
+    [Theory]
+    [InlineData("updateStock")]
+    [InlineData("deleteStock")]
+    [InlineData("deleteShopping")]
+    [InlineData("toggleShopping")]
+    [InlineData("convert")]
+    public async Task StockChangingOperations_LockTheirGroupOnceInsideTransaction(string operation)
+    {
+        var stockId = AddStock(500);
+        var shoppingItemId = AddShoppingItem(200);
+        await using var db = NewContext();
+        var inTransaction = false;
+        var groupLock = new Mock<IGroupLock>();
+        groupLock.Setup(l => l.AcquireAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                inTransaction = db.Database.CurrentTransaction is not null;
+                return Task.CompletedTask;
+            });
+        var service = CreateService(db, groupLock.Object);
+
+        var result = operation switch
+        {
+            "updateStock" => await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 100 }),
+            "deleteStock" => await service.DeleteInventoryItemAsync(_groupId, stockId),
+            "deleteShopping" => await service.DeleteShoppingListItemAsync(_groupId, shoppingItemId),
+            "toggleShopping" => await service.ToggleShoppingListItemPurchasedAsync(_groupId, shoppingItemId),
+            "convert" => await service.ConvertShoppingItemsToPantryAsync(_groupId,
+            [
+                new()
+                {
+                    ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _gramId,
+                    Quantity = 200, QuantityInGrams = 200
+                }
+            ]),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        result.Successful.Should().BeTrue();
+        inTransaction.Should().BeTrue();
+        groupLock.Verify(l => l.AcquireAsync(_groupId, It.IsAny<CancellationToken>()), Times.Once);
+        groupLock.VerifyNoOtherCalls();
     }
 
     #endregion
