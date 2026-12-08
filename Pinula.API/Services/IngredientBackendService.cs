@@ -86,6 +86,10 @@ public class IngredientBackendService : IIngredientBackendService
         if (string.IsNullOrWhiteSpace(mainName))
             return new CreateIngredientResponse { StatusCode = 400, Message = "Missing ingredient data" };
 
+        var (gramsByUnit, unitsError) = await BuildUnitConversionsAsync(createDto.DefaultUnitId, createDto.AdditionalUnits);
+        if (unitsError is not null)
+            return new CreateIngredientResponse { StatusCode = 400, Message = "Invalid unit conversions", ErrorCode = unitsError };
+
         var csName = createDto.Names.GetValueOrDefault("cs");
         var enName = createDto.Names.GetValueOrDefault("en");
 
@@ -180,55 +184,7 @@ public class IngredientBackendService : IIngredientBackendService
                 IsLactoseFree = createDto.IsLactoseFree
             };
 
-            foreach (var iu in createDto.AdditionalUnits)
-            {
-                ingredient.IngredientUnits.Add(new IngredientUnit
-                {
-                    IngredientId = ingredient.Id,
-                    UnitId = iu.UnitId,
-                    AmountInGrams = iu.ToDefaultUnit
-                });
-            }
-
-            var systemUnits = await _db.Units
-                .AsNoTracking()
-                .Where(u => u.Code == "g" || u.Code == "kg" || u.Code == "ml" || u.Code == "l")
-                .ToDictionaryAsync(u => u.Code, u => u.Id);
-
-            if (systemUnits.TryGetValue("g", out var gId) && !ingredient.IngredientUnits.Any(u => u.UnitId == gId))
-            {
-                ingredient.IngredientUnits.Add(new IngredientUnit { IngredientId = ingredient.Id, UnitId = gId, AmountInGrams = 1 });
-            }
-
-            if (systemUnits.TryGetValue("kg", out var kgId) && !ingredient.IngredientUnits.Any(u => u.UnitId == kgId))
-            {
-                ingredient.IngredientUnits.Add(new IngredientUnit { IngredientId = ingredient.Id, UnitId = kgId, AmountInGrams = 1000 });
-            }
-
-            if (systemUnits.TryGetValue("ml", out var mlId) && systemUnits.TryGetValue("l", out var lId))
-            {
-                var existingMl = ingredient.IngredientUnits.FirstOrDefault(u => u.UnitId == mlId);
-                var existingL = ingredient.IngredientUnits.FirstOrDefault(u => u.UnitId == lId);
-
-                if (existingMl != null && existingL == null)
-                {
-                    ingredient.IngredientUnits.Add(new IngredientUnit
-                    {
-                        IngredientId = ingredient.Id,
-                        UnitId = lId,
-                        AmountInGrams = existingMl.AmountInGrams * 1000
-                    });
-                }
-                else if (existingL != null && existingMl == null)
-                {
-                    ingredient.IngredientUnits.Add(new IngredientUnit
-                    {
-                        IngredientId = ingredient.Id,
-                        UnitId = mlId,
-                        AmountInGrams = existingL.AmountInGrams / 1000
-                    });
-                }
-            }
+            ApplyUnitConversions(ingredient, gramsByUnit);
 
             _db.Ingredients.Add(ingredient);
             await _db.SaveChangesAsync();
@@ -244,6 +200,51 @@ public class IngredientBackendService : IIngredientBackendService
         {
             _logger.LogError(ex, "An error occurred while saving ingredient with ID {IngredientId}", newId);
             return new CreateIngredientResponse { StatusCode = 500, Message = "An error occurred while saving the ingredient." };
+        }
+    }
+
+    private async Task<(Dictionary<Guid, decimal> GramsByUnit, string? ErrorCode)> BuildUnitConversionsAsync(Guid defaultUnitId, List<CreateIngredientUnitDto>? additionalUnits)
+    {
+        additionalUnits ??= [];
+        if (additionalUnits.Any(u => RoundConversion(u.ToDefaultUnit) <= 0) || additionalUnits.DistinctBy(u => u.UnitId).Count() != additionalUnits.Count)
+            return ([], ApiErrors.Ingredient.InvalidUnitConversion);
+
+        var gramsByUnit = additionalUnits.ToDictionary(u => u.UnitId, u => RoundConversion(u.ToDefaultUnit));
+
+        var systemUnits = await _db.Units
+            .AsNoTracking()
+            .Where(u => u.Code == "g" || u.Code == "kg" || u.Code == "ml" || u.Code == "l")
+            .ToDictionaryAsync(u => u.Code, u => u.Id);
+
+        if (systemUnits.TryGetValue("g", out var gId)) gramsByUnit[gId] = 1;
+        if (systemUnits.TryGetValue("kg", out var kgId)) gramsByUnit[kgId] = 1000;
+
+        if (systemUnits.TryGetValue("ml", out var mlId) && systemUnits.TryGetValue("l", out var lId))
+        {
+            if (gramsByUnit.TryGetValue(mlId, out var mlGrams)) gramsByUnit.TryAdd(lId, mlGrams * 1000);
+            else if (gramsByUnit.TryGetValue(lId, out var lGrams)) gramsByUnit[mlId] = RoundConversion(lGrams / 1000);
+        }
+
+        if (gramsByUnit.Values.Any(grams => grams <= 0)) return ([], ApiErrors.Ingredient.InvalidUnitConversion);
+        if (!gramsByUnit.ContainsKey(defaultUnitId)) return ([], ApiErrors.Ingredient.DefaultUnitConversionMissing);
+
+        return (gramsByUnit, null);
+    }
+
+    private static decimal RoundConversion(decimal grams) => Math.Round(grams, 6, MidpointRounding.AwayFromZero);
+
+    private static void ApplyUnitConversions(Ingredient ingredient, Dictionary<Guid, decimal> gramsByUnit)
+    {
+        foreach (var removedUnit in ingredient.IngredientUnits.Where(iu => !gramsByUnit.ContainsKey(iu.UnitId)).ToList())
+        {
+            ingredient.IngredientUnits.Remove(removedUnit);
+        }
+
+        foreach (var (unitId, grams) in gramsByUnit)
+        {
+            var existingUnit = ingredient.IngredientUnits.FirstOrDefault(iu => iu.UnitId == unitId);
+            if (existingUnit is not null) existingUnit.AmountInGrams = grams;
+            else ingredient.IngredientUnits.Add(new IngredientUnit { IngredientId = ingredient.Id, UnitId = unitId, AmountInGrams = grams });
         }
     }
 
@@ -311,6 +312,18 @@ public class IngredientBackendService : IIngredientBackendService
                 Successful = false,
                 StatusCode = 404,
                 Message = $"Ingredient with id:{dto.Id} does not exist."
+            };
+        }
+
+        var (gramsByUnit, unitsError) = await BuildUnitConversionsAsync(dto.DefaultUnitId, dto.AdditionalUnits);
+        if (unitsError is not null)
+        {
+            return new GeneralResponse
+            {
+                Successful = false,
+                StatusCode = 400,
+                Message = "Invalid unit conversions",
+                ErrorCode = unitsError
             };
         }
 
@@ -392,20 +405,7 @@ public class IngredientBackendService : IIngredientBackendService
             ingredient.IsGlutenFree = dto.IsGlutenFree;
             ingredient.IsLactoseFree = dto.IsLactoseFree;
 
-            _db.IngredientUnits.RemoveRange(ingredient.IngredientUnits);
-
-            if (dto.AdditionalUnits != null && dto.AdditionalUnits.Count > 0)
-            {
-                foreach (var iu in dto.AdditionalUnits)
-                {
-                    ingredient.IngredientUnits.Add(new IngredientUnit
-                    {
-                        IngredientId = ingredient.Id,
-                        UnitId = iu.UnitId,
-                        AmountInGrams = iu.ToDefaultUnit
-                    });
-                }
-            }
+            ApplyUnitConversions(ingredient, gramsByUnit);
 
             await _db.SaveChangesAsync();
 

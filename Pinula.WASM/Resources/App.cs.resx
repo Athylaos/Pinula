@@ -1164,4 +1164,10 @@
   <data name="Error.ShoppingList.InvalidQuantity" xml:space="preserve">
     <value>Množství musí být větší než 0.</value>
   </data>
+  <data name="Error.Ingredient.DefaultUnitConversionMissing" xml:space="preserve">
+    <value>Doplňte prosím, kolik gramů váží výchozí jednotka.</value>
+  </data>
+  <data name="Error.Ingredient.InvalidUnitConversion" xml:space="preserve">
+    <value>Každá jednotka smí být uvedena jen jednou a její váha musí být větší než 0.</value>
+  </data>
 </root>

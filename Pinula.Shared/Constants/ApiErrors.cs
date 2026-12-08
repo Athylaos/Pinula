@@ -68,6 +68,12 @@ public static class ApiErrors
         public const string InvalidInviteCode = "Error.Group.InvalidInviteCode";
     }
 
+    public static class Ingredient
+    {
+        public const string DefaultUnitConversionMissing = "Error.Ingredient.DefaultUnitConversionMissing";
+        public const string InvalidUnitConversion = "Error.Ingredient.InvalidUnitConversion";
+    }
+
     public static class Inventory
     {
         public const string NotFound = "Error.Inventory.NotFound";

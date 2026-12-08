@@ -1164,4 +1164,10 @@
   <data name="Error.ShoppingList.InvalidQuantity" xml:space="preserve">
     <value>Quantity must be greater than 0.</value>
   </data>
+  <data name="Error.Ingredient.DefaultUnitConversionMissing" xml:space="preserve">
+    <value>Please enter how many grams the default unit weighs.</value>
+  </data>
+  <data name="Error.Ingredient.InvalidUnitConversion" xml:space="preserve">
+    <value>Each unit can be listed only once and its weight must be greater than 0.</value>
+  </data>
 </root>

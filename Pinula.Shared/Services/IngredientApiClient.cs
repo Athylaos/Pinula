@@ -90,7 +90,8 @@ namespace Pinula.Shared.Services
                     {
                         Successful = false,
                         Message = apiResponse?.Message ?? "Ingredient creation failed.",
-                        StatusCode = apiResponse?.StatusCode ?? (int)response.StatusCode
+                        StatusCode = apiResponse?.StatusCode ?? (int)response.StatusCode,
+                        ErrorCode = apiResponse?.ErrorCode
                     };
                 }
                 catch
@@ -216,37 +217,17 @@ namespace Pinula.Shared.Services
 
         public async Task<GeneralResponse> AdminUpdateIngredientAsync(IngredientCreateDto ingredient, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
+            using var content = new MultipartFormDataContent();
+            content.Add(new StringContent(JsonSerializer.Serialize(ingredient), Encoding.UTF8, "application/json"), "ingredientData");
+
+            if (photoStream is not null && photoName is not null && contentType is not null)
             {
-                using var content = new MultipartFormDataContent();
-                var recipeJson = JsonSerializer.Serialize(ingredient);
-                content.Add(new StringContent(recipeJson, Encoding.UTF8, "application/json"), "ingredientData");
-
-                if (photoStream is not null && photoName is not null && contentType is not null)
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
-
-                var response = await _httpClient.PutAsync($"{BaseUrl}/updateAdmin", content);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var msg = await response.Content.ReadAsStringAsync();
-                    return new GeneralResponse { Successful = true, Message = msg };
-                }
-                else
-                {
-                    return new GeneralResponse { Successful = false, StatusCode = (int)response.StatusCode };
-                }
-
+                var fileContent = new StreamContent(photoStream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "image", photoName);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while creating ingredient: {ex.Message}");
-                return new GeneralResponse { Successful = false, Message = "Connection to server failed." };
-            }
+
+            return await ApiRequest.SendAsync(() => _httpClient.PutAsync($"{BaseUrl}/updateAdmin", content), _logger, "updating ingredient");
         }
 
         public async Task<GeneralResponse> DeleteIngredientAsync(Guid id)

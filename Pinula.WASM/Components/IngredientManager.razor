@@ -1,9 +1,11 @@
 ﻿@using System.Diagnostics
+@using Microsoft.Extensions.Localization
 @using Pinula.Shared.DTOs
 @using Pinula.Shared.Interface
 @inject IIngredientApiClient IngredientApiClient
 @inject IUnitApiClient UnitApiClient
 @inject IJSRuntime JS
+@inject IStringLocalizer<App> Localizer
 
 <div class="container-fluid py-3">
     <h3>Manage Ingredients</h3>
@@ -172,9 +174,12 @@
                                 </select>
                                 <input type="number" step="0.1" class="form-control" @bind="au.ToDefaultUnit" placeholder="Grams" />
                                 <span class="input-group-text">g</span>
-                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RemoveAdditionalUnit(au)">
-                                    <i class="bi bi-trash"></i>
-                                </button>
+                                @if (CanRemoveAdditionalUnit(au))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RemoveAdditionalUnit(au)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                }
                             </div>
                         }
                     </div>
@@ -469,7 +474,7 @@
         }
         else
         {
-            ShowMessage(response.Message ?? "An error occurred while saving.", true);
+            ShowMessage(response.ErrorCode is null ? response.Message : Localizer.Error(ApiError.FromResponse(response)), true);
         }
     }
 
@@ -531,7 +536,7 @@
 
             var selectedUnit = allUnits?.FirstOrDefault(u => u.Id == newUnitId);
 
-            if (selectedUnit != null && selectedUnit.Code?.ToLower() != "g")
+            if (selectedUnit != null && selectedUnit.Code?.ToLower() is not ("g" or "kg"))
             {
                 if (!additionalUnitsList.Any(x => x.UnitId == newUnitId))
                 {
@@ -549,6 +554,11 @@
     {
         additionalUnitsList.Add(new CreateIngredientUnitDto { UnitId = Guid.Empty, ToDefaultUnit = 0 });
     }
+
+    private bool CanRemoveAdditionalUnit(CreateIngredientUnitDto unit) =>
+        unit.UnitId == Guid.Empty
+        || unit.UnitId != currentIngredient?.DefaultUnitId
+        || additionalUnitsList.Count(u => u.UnitId == unit.UnitId) > 1;
 
     private void RemoveAdditionalUnit(CreateIngredientUnitDto unitToRemove)
     {
