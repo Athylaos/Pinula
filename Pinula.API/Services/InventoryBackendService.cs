@@ -15,12 +15,14 @@ public class InventoryBackendService : IInventoryBackendService
 {
     private readonly PinulaDbContext _db;
     private readonly ILogger<InventoryBackendService> _logger;
+    private readonly TimeProvider _timeProvider;
     private readonly IGroupLock _groupLock;
 
-    public InventoryBackendService(PinulaDbContext db, ILogger<InventoryBackendService> logger, IGroupLock groupLock)
+    public InventoryBackendService(PinulaDbContext db, ILogger<InventoryBackendService> logger, TimeProvider timeProvider, IGroupLock groupLock)
     {
         _db = db;
         _logger = logger;
+        _timeProvider = timeProvider;
         _groupLock = groupLock;
     }
 
@@ -45,7 +47,10 @@ public class InventoryBackendService : IInventoryBackendService
         return items.AdaptWithLangAndBaseUrl<List<InventoryItemDisplayDto>>(baseUrl, lang);
     }
 
-    public async Task<GeneralResponse> CreateInventoryItemAsync(Guid groupId, InventoryItemCreateDto dto)
+    public Task<GeneralResponse> CreateInventoryItemAsync(Guid groupId, InventoryItemCreateDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => CreateInventoryItemCoreAsync(groupId, dto));
+
+    private async Task<GeneralResponse> CreateInventoryItemCoreAsync(Guid groupId, InventoryItemCreateDto dto)
     {
         var (newItems, error) = await BuildInventoryItemsAsync(groupId, [dto]);
         if (error is not null) return error;
@@ -53,6 +58,7 @@ public class InventoryBackendService : IInventoryBackendService
         var newItem = newItems.Single();
         _db.InventoryItems.Add(newItem);
         await _db.SaveChangesAsync();
+        await CoverShortfallsAsync(groupId, newItems);
 
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newItem.Id, Message = "Inventory item created successfully" };
     }
@@ -90,7 +96,59 @@ public class InventoryBackendService : IInventoryBackendService
         return (items, null);
     }
 
-    // Same scale as the database columns, so a tiny quantity can't pass validation and be stored as 0
+    private async Task CoverShortfallsAsync(Guid groupId, IReadOnlyCollection<InventoryItem> items)
+    {
+        if (items.Count == 0) return;
+
+        var stockIngredientIds = items.Select(i => i.IngredientId).Distinct().ToList();
+        var baseIngredientIds = await _db.Ingredients
+            .Where(i => stockIngredientIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, i => i.BaseIngredientId);
+
+        var coveredIngredientIds = stockIngredientIds
+            .Concat(baseIngredientIds.Values.OfType<Guid>())
+            .Distinct()
+            .ToList();
+        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+
+        var shoppingItems = await _db.ShoppingListItems
+            .Where(s => s.GroupId == groupId && !s.IsPurchased && s.MealPlanIngredientId.HasValue &&
+                        coveredIngredientIds.Contains(s.IngredientId) &&
+                        !s.MealPlanIngredient.MealPlan.IsCooked && s.MealPlanIngredient.MealPlan.Date >= today)
+            .OrderBy(s => s.MealPlanIngredient.MealPlan.Date)
+            .ThenBy(s => s.MealPlanIngredient.MealPlan.MealType)
+            .ThenBy(s => s.Id)
+            .ToListAsync();
+
+        var allocator = new FefoAllocator(items, timeProvider: _timeProvider);
+
+        foreach (var shoppingItem in shoppingItems)
+        {
+            var candidates = items
+                .Where(i => i.IngredientId == shoppingItem.IngredientId || baseIngredientIds[i.IngredientId] == shoppingItem.IngredientId)
+                .ToList();
+
+            var outcome = allocator.Allocate(shoppingItem.MealPlanIngredientId!.Value, candidates, shoppingItem.QuantityInGrams);
+            if (outcome.Allocations.Count == 0) continue;
+
+            _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
+
+            var remainingQuantity = RoundQuantity(shoppingItem.Quantity * outcome.ShortfallGrams / shoppingItem.QuantityInGrams);
+            var remainingGrams = RoundQuantity(outcome.ShortfallGrams);
+
+            if (remainingQuantity <= 0 || remainingGrams <= 0)
+            {
+                _db.ShoppingListItems.Remove(shoppingItem);
+                continue;
+            }
+
+            shoppingItem.Quantity = remainingQuantity;
+            shoppingItem.QuantityInGrams = remainingGrams;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
     private static decimal RoundQuantity(decimal quantity) => Math.Round(quantity, 3, MidpointRounding.AwayFromZero);
 
     public Task<GeneralResponse> UpdateInventoryItemAsync(Guid groupId, InventoryItemUpdateDto dto) =>
@@ -98,8 +156,10 @@ public class InventoryBackendService : IInventoryBackendService
 
     private async Task<GeneralResponse> UpdateInventoryItemCoreAsync(Guid groupId, InventoryItemUpdateDto dto)
     {
-        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
+        var item = await _db.InventoryItems.Include(i => i.Allocations).FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
         if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
+
+        var originalGrams = item.QuantityInGrams;
 
         if (dto.Quantity.HasValue)
         {
@@ -111,7 +171,6 @@ public class InventoryBackendService : IInventoryBackendService
                 var conversionFactors = await _db.GetConversionFactorsAsync([(item.IngredientId, item.UnitId)]);
                 var conversionFactor = conversionFactors.GetValueOrDefault((item.IngredientId, item.UnitId));
 
-                // The unit may have been removed from the ingredient since the item was stored
                 if (conversionFactor <= 0 && item.Quantity > 0) conversionFactor = item.QuantityInGrams / item.Quantity;
                 if (conversionFactor <= 0) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found for ingredient", ErrorCode = ApiErrors.Inventory.UnitNotFound };
 
@@ -129,6 +188,8 @@ public class InventoryBackendService : IInventoryBackendService
         }
 
         await _db.SaveChangesAsync();
+        if (item.QuantityInGrams > originalGrams) await CoverShortfallsAsync(groupId, [item]);
+
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Inventory item updated successfully" };
     }
 
@@ -265,6 +326,8 @@ public class InventoryBackendService : IInventoryBackendService
         }
 
         await _db.SaveChangesAsync();
+        await CoverShortfallsAsync(groupId, newItems);
+
         return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Items successfully moved to pantry" };
     }
 }

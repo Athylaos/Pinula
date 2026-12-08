@@ -12,11 +12,14 @@ using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
 
 namespace Pinula.API.Tests.Services;
 
 public class InventoryBackendServiceTests : IDisposable
 {
+    private static readonly DateTime Today = new(2030, 1, 10, 0, 0, 0, DateTimeKind.Utc);
+
     private readonly PinulaDbContext _db;
     private readonly SqliteConnection _connection;
     private readonly Guid _groupId = Guid.NewGuid();
@@ -26,6 +29,7 @@ public class InventoryBackendServiceTests : IDisposable
     private readonly Guid _literId = Guid.NewGuid();
     private readonly Guid _categoryId = Guid.NewGuid();
     private readonly Guid _flourId = Guid.NewGuid();
+    private readonly Guid _recipeId = Guid.NewGuid();
 
     public InventoryBackendServiceTests()
     {
@@ -51,6 +55,7 @@ public class InventoryBackendServiceTests : IDisposable
                 new IngredientUnit { UnitId = _pieceId, AmountInGrams = 50 }
             ]
         });
+        _db.Recipes.Add(new Recipe { Id = _recipeId, UserId = _userId, PhotoUrl = "r.png", ServingUnitId = _pieceId });
         _db.SaveChanges();
     }
 
@@ -86,12 +91,69 @@ public class InventoryBackendServiceTests : IDisposable
         return id;
     }
 
+    private Guid AddBrandedFlour()
+    {
+        var id = Guid.NewGuid();
+        _db.Ingredients.Add(new Ingredient
+        {
+            Id = id, UserId = _userId, DefaultUnitId = _gramId, ShoppingCategoryId = _categoryId, BaseIngredientId = _flourId,
+            IngredientUnits = [new IngredientUnit { UnitId = _gramId, AmountInGrams = 1 }]
+        });
+        _db.SaveChanges();
+        return id;
+    }
+
+    // A planned meal whose whole demand waits on the shopping list. One piece weighs 50 g.
+    private (Guid MealPlanIngredientId, Guid ShoppingItemId) AddMealShortfall(decimal grams, DateTime? date = null,
+        Guid? ingredientId = null, bool inPieces = false, bool isPurchased = false, bool isCooked = false,
+        Guid? groupId = null, MealType mealType = MealType.Lunch)
+    {
+        var factor = inPieces ? 50 : 1;
+        var unitId = inPieces ? _pieceId : _gramId;
+        var mealPlanIngredientId = Guid.NewGuid();
+        var shoppingItemId = Guid.NewGuid();
+        _db.MealPlans.Add(new MealPlan
+        {
+            GroupId = groupId ?? _groupId, RecipeId = _recipeId, Date = date ?? Today.AddDays(1),
+            MealType = mealType, IsCooked = isCooked,
+            MealPlanIngredients =
+            [
+                new MealPlanIngredient
+                {
+                    Id = mealPlanIngredientId, IngredientId = ingredientId ?? _flourId, UnitId = unitId,
+                    Quantity = grams / factor, ConversionFactor = factor
+                }
+            ]
+        });
+        _db.ShoppingListItems.Add(new ShoppingListItem
+        {
+            Id = shoppingItemId, GroupId = groupId ?? _groupId, IngredientId = ingredientId ?? _flourId, UnitId = unitId,
+            ShoppingCategoryId = _categoryId, Quantity = grams / factor, QuantityInGrams = grams,
+            IsPurchased = isPurchased, MealPlanIngredientId = mealPlanIngredientId
+        });
+        _db.SaveChanges();
+        return (mealPlanIngredientId, shoppingItemId);
+    }
+
+    private async Task CreateStockAsync(decimal grams, Guid? ingredientId = null)
+    {
+        await using var db = NewContext();
+        var result = await CreateService(db).CreateInventoryItemAsync(_groupId,
+            new() { IngredientId = ingredientId ?? _flourId, UnitId = _gramId, Quantity = grams });
+        result.Successful.Should().BeTrue();
+    }
+
     // Every operation gets its own context, like a request does in production.
     private PinulaDbContext NewContext() =>
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).Options);
 
     private static InventoryBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
-        new(db, NullLogger<InventoryBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>());
+        new(db, NullLogger<InventoryBackendService>.Instance, new FixedTimeProvider(Today.AddHours(15)), groupLock ?? Mock.Of<IGroupLock>());
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     #endregion
 
@@ -131,6 +193,7 @@ public class InventoryBackendServiceTests : IDisposable
     #region Group lock
 
     [Theory]
+    [InlineData("createStock")]
     [InlineData("updateStock")]
     [InlineData("deleteStock")]
     [InlineData("deleteShopping")]
@@ -153,6 +216,7 @@ public class InventoryBackendServiceTests : IDisposable
 
         var result = operation switch
         {
+            "createStock" => await service.CreateInventoryItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 100 }),
             "updateStock" => await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 100 }),
             "deleteStock" => await service.DeleteInventoryItemAsync(_groupId, stockId),
             "deleteShopping" => await service.DeleteShoppingListItemAsync(_groupId, shoppingItemId),
@@ -237,6 +301,202 @@ public class InventoryBackendServiceTests : IDisposable
         result.Successful.Should().BeTrue();
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(200);
+    }
+
+    #endregion
+
+    #region Covering meal shortfalls
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("convert")]
+    [InlineData("increase")]
+    public async Task AddedStock_CoversMealShortfallAndRemovesItsShoppingItem(string operation)
+    {
+        var meal = AddMealShortfall(200);
+        var manualItemId = operation == "convert" ? AddShoppingItem(1000) : Guid.Empty;
+        var stockId = operation == "increase" ? AddStock(100) : Guid.Empty;
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        var result = operation switch
+        {
+            "create" => await service.CreateInventoryItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }),
+            "convert" => await service.ConvertShoppingItemsToPantryAsync(_groupId,
+                [new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }]),
+            "increase" => await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 1000 }),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        var stock = await check.InventoryItems.Include(i => i.Allocations).SingleAsync();
+        stock.QuantityInGrams.Should().Be(1000);
+        var allocation = stock.Allocations.Should().ContainSingle().Subject;
+        allocation.MealPlanIngredientId.Should().Be(meal.MealPlanIngredientId);
+        allocation.AllocatedQuantityInGrams.Should().Be(200);
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task IncreasedStock_DoesNotReuseGramsReservedForAnotherMeal()
+    {
+        var reserved = AddMealShortfall(100);
+        await CreateStockAsync(100);
+        var waiting = AddMealShortfall(200);
+        var stockId = (await _db.InventoryItems.AsNoTracking().SingleAsync()).Id;
+        await using var db = NewContext();
+
+        (await CreateService(db).UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 150 })).Successful.Should().BeTrue();
+
+        await using var check = NewContext();
+        var allocations = await check.InventoryMealPlanAllocations.ToDictionaryAsync(a => a.MealPlanIngredientId, a => a.AllocatedQuantityInGrams);
+        allocations.Should().HaveCount(2);
+        allocations[reserved.MealPlanIngredientId].Should().Be(100);
+        allocations[waiting.MealPlanIngredientId].Should().Be(50);
+        (await check.ShoppingListItems.SingleAsync()).QuantityInGrams.Should().Be(150);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateStock_WithoutIncrease_AllocatesNothing(bool decrease)
+    {
+        AddMealShortfall(200);
+        var stockId = AddStock(500);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateInventoryItemAsync(_groupId, new()
+        {
+            Id = stockId, Quantity = decrease ? 400 : null, ExpirationDate = decrease ? null : Today.AddDays(30)
+        });
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        (await check.InventoryMealPlanAllocations.AnyAsync()).Should().BeFalse();
+        (await check.ShoppingListItems.SingleAsync()).QuantityInGrams.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task PartialCover_ShrinksShoppingItemInItsOwnUnit()
+    {
+        AddMealShortfall(200, inPieces: true);
+
+        await CreateStockAsync(50);
+
+        await using var check = NewContext();
+        (await check.InventoryMealPlanAllocations.SingleAsync()).AllocatedQuantityInGrams.Should().Be(50);
+        var item = await check.ShoppingListItems.SingleAsync();
+        item.UnitId.Should().Be(_pieceId);
+        item.Quantity.Should().Be(3);
+        item.QuantityInGrams.Should().Be(150);
+    }
+
+    [Fact]
+    public async Task ScarceStock_GoesToEarlierMealsFirst()
+    {
+        var later = AddMealShortfall(200, Today.AddDays(5));
+        var dinner = AddMealShortfall(200, Today.AddDays(1), mealType: MealType.Dinner);
+        var breakfast = AddMealShortfall(200, Today.AddDays(1), mealType: MealType.Breakfast);
+
+        await CreateStockAsync(300);
+
+        await using var check = NewContext();
+        var allocations = await check.InventoryMealPlanAllocations.ToDictionaryAsync(a => a.MealPlanIngredientId, a => a.AllocatedQuantityInGrams);
+        allocations.Should().HaveCount(2);
+        allocations[breakfast.MealPlanIngredientId].Should().Be(200);
+        allocations[dinner.MealPlanIngredientId].Should().Be(100);
+        var items = await check.ShoppingListItems.ToDictionaryAsync(i => i.Id, i => i.QuantityInGrams);
+        items.Should().HaveCount(2);
+        items[dinner.ShoppingItemId].Should().Be(100);
+        items[later.ShoppingItemId].Should().Be(200);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BrandedStock_CoversBaseIngredientButNotTheOtherWayAround(bool brandedStock)
+    {
+        var brandedId = AddBrandedFlour();
+        AddMealShortfall(200, ingredientId: brandedStock ? _flourId : brandedId);
+
+        await CreateStockAsync(1000, brandedStock ? brandedId : _flourId);
+
+        await using var check = NewContext();
+        (await check.InventoryMealPlanAllocations.AnyAsync()).Should().Be(brandedStock);
+        (await check.ShoppingListItems.AnyAsync()).Should().Be(!brandedStock);
+    }
+
+    [Theory]
+    [InlineData("purchased")]
+    [InlineData("manual")]
+    [InlineData("past")]
+    [InlineData("cooked")]
+    [InlineData("otherGroup")]
+    public async Task AddedStock_LeavesUnrelatedShoppingItemUntouched(string kind)
+    {
+        var otherGroupId = Guid.NewGuid();
+        _db.Groups.Add(new Group { Id = otherGroupId, Name = "Other", InviteCode = "DDDD-EEEE-FFFF" });
+        await _db.SaveChangesAsync();
+        if (kind == "manual") AddShoppingItem(200);
+        else
+            AddMealShortfall(200, kind == "past" ? Today.AddDays(-1) : null, isPurchased: kind == "purchased",
+                isCooked: kind == "cooked", groupId: kind == "otherGroup" ? otherGroupId : null);
+
+        await CreateStockAsync(1000);
+
+        await using var check = NewContext();
+        (await check.InventoryMealPlanAllocations.AnyAsync()).Should().BeFalse();
+        (await check.ShoppingListItems.SingleAsync()).QuantityInGrams.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task AddedStock_CoversMealPlannedForToday()
+    {
+        AddMealShortfall(200, Today);
+
+        await CreateStockAsync(1000);
+
+        await using var check = NewContext();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Convert_LinkedAndManualItemTogether_AllocatesLinkedItemOnlyOnce(bool isPurchased)
+    {
+        var moved = AddMealShortfall(200, isPurchased: isPurchased);
+        var waiting = AddMealShortfall(300, Today.AddDays(2));
+        var manualItemId = AddShoppingItem(1000);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId,
+        [
+            new() { ShoppingListItemId = moved.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 },
+            new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }
+        ]);
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        var allocations = await check.InventoryMealPlanAllocations.Include(a => a.InventoryItem).ToDictionaryAsync(a => a.MealPlanIngredientId);
+        allocations.Should().HaveCount(2);
+        allocations[moved.MealPlanIngredientId].AllocatedQuantityInGrams.Should().Be(200);
+        allocations[moved.MealPlanIngredientId].InventoryItem.QuantityInGrams.Should().Be(200);
+        allocations[waiting.MealPlanIngredientId].AllocatedQuantityInGrams.Should().Be(300);
+        allocations[waiting.MealPlanIngredientId].InventoryItem.QuantityInGrams.Should().Be(1000);
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RemainderThatRoundsToZero_RemovesShoppingItem()
+    {
+        AddMealShortfall(200.0004m);
+
+        await CreateStockAsync(200);
+
+        await using var check = NewContext();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
     }
 
     #endregion

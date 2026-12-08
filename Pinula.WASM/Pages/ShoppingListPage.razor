@@ -215,8 +215,8 @@
             return;
         }
 
-        ShoppingItems.RemoveAll(si => si.IsPurchased);
         _popupRef?.Close();
+        await LoadShoppingList();
     }
 
     private void ShowError(GeneralResponse response)
