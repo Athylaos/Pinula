@@ -200,10 +200,10 @@ public class MealPlanBackendService : IMealPlanBackendService
             freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
             var shoppingListItems = await _db.ShoppingListItems
-                .Where(si => si.MealPlanIngredientId.HasValue && mpiIds.Contains(si.MealPlanIngredientId.Value) && !si.IsPurchased)
+                .Where(si => si.MealPlanIngredientId.HasValue && mpiIds.Contains(si.MealPlanIngredientId.Value))
                 .ToListAsync();
 
-            if (shoppingListItems.Any()) _db.ShoppingListItems.RemoveRange(shoppingListItems);
+            RemoveOrUnlinkShoppingItems(shoppingListItems);
         }
 
         _db.MealPlans.Remove(mealPlan);
@@ -211,6 +211,15 @@ public class MealPlanBackendService : IMealPlanBackendService
         await _stockAllocation.CoverShortfallsAsync(groupId, freedInventoryItemIds);
 
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan deleted" };
+    }
+
+    private void RemoveOrUnlinkShoppingItems(IEnumerable<ShoppingListItem> shoppingItems)
+    {
+        foreach (var item in shoppingItems)
+        {
+            if (item.IsPurchased) item.MealPlanIngredientId = null;
+            else _db.ShoppingListItems.Remove(item);
+        }
     }
 
     public Task<GeneralResponse> UpdateMealPlanAsync(Guid groupId, Guid id, MealPlanUpdateDto dto) =>
@@ -256,8 +265,8 @@ public class MealPlanBackendService : IMealPlanBackendService
                 removedAllocationIds.UnionWith(allocations.Select(a => a.Id));
                 freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
-                var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id && !s.IsPurchased).ToListAsync();
-                _db.ShoppingListItems.RemoveRange(shoppingItems);
+                var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id).ToListAsync();
+                RemoveOrUnlinkShoppingItems(shoppingItems);
 
                 _db.MealPlanIngredients.Remove(mpi);
             }

@@ -593,6 +593,49 @@ public class MealPlanBackendServiceTests : IDisposable
 
     #endregion
 
+    #region Purchased shopping items
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("removeIngredient")]
+    public async Task PurchasedShoppingItem_OutlivesItsMealAndCanBeMovedToPantry(string operation)
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 200), Grams(_eggId, 100));
+        await _db.ShoppingListItems.Where(i => i.IngredientId == _flourId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsPurchased, true));
+        var purchasedId = (await ShoppingListAsync()).Single(i => i.IsPurchased).Id;
+
+        if (operation == "delete")
+        {
+            await using var db = NewContext();
+            (await CreateService(db).DeleteMealPlanAsync(_groupId, planId)).StatusCode.Should().Be(200);
+        }
+        else await UpdatePlanAsync(planId, [Grams(_eggId, 100)]);
+
+        var item = (await ShoppingListAsync()).Single(i => i.IngredientId == _flourId);
+        item.Id.Should().Be(purchasedId);
+        item.IsPurchased.Should().BeTrue();
+        item.MealPlanIngredientId.Should().BeNull();
+        item.QuantityInGrams.Should().Be(200);
+        (await ShoppingListAsync()).Count(i => i.IngredientId == _eggId).Should().Be(operation == "delete" ? 0 : 1);
+
+        await using (var db = NewContext())
+        {
+            var inventory = new InventoryBackendService(db, NullLogger<InventoryBackendService>.Instance, Mock.Of<IGroupLock>(),
+                new StockAllocationService(db, TimeProvider.System));
+            var result = await inventory.ConvertShoppingItemsToPantryAsync(_groupId,
+                [new() { ShoppingListItemId = purchasedId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 }]);
+            result.Successful.Should().BeTrue();
+        }
+
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync()).QuantityInGrams.Should().Be(200);
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().NotContain(i => i.Id == purchasedId);
+    }
+
+    #endregion
+
     #region Group lock
 
     private static Mock<IGroupLock> LockThatRuns(Func<Task> whileWaiting)
