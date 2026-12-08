@@ -148,7 +148,8 @@ public class InventoryBackendServiceTests : IDisposable
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).Options);
 
     private static InventoryBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
-        new(db, NullLogger<InventoryBackendService>.Instance, new FixedTimeProvider(Today.AddHours(15)), groupLock ?? Mock.Of<IGroupLock>());
+        new(db, NullLogger<InventoryBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>(),
+            new StockAllocationService(db, new FixedTimeProvider(Today.AddHours(15))));
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
@@ -486,6 +487,82 @@ public class InventoryBackendServiceTests : IDisposable
         allocations[waiting.MealPlanIngredientId].AllocatedQuantityInGrams.Should().Be(300);
         allocations[waiting.MealPlanIngredientId].InventoryItem.QuantityInGrams.Should().Be(1000);
         (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Convert_MoreThanMealNeeds_ReservesOnlyTheNeedAndOffersRestToOtherMeals()
+    {
+        var moved = AddMealShortfall(200, isPurchased: true);
+        var waiting = AddMealShortfall(300, Today.AddDays(2));
+
+        await MoveToPantryAsync((moved.ShoppingItemId, 1000));
+
+        (await AllocatedGramsByMealAsync()).Should().BeEquivalentTo(
+            new Dictionary<Guid, decimal> { [moved.MealPlanIngredientId] = 200, [waiting.MealPlanIngredientId] = 300 });
+        await using var check = NewContext();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(50, 150)]
+    [InlineData(200, 0)]
+    public async Task Convert_MealPartlyCoveredSincePurchase_ReservesOnlyWhatIsStillNeeded(int alreadyAllocated, int expected)
+    {
+        var moved = AddMealShortfall(200, isPurchased: true);
+        var stockId = AddStock(500);
+        _db.InventoryMealPlanAllocations.Add(new InventoryMealPlanAllocation
+        {
+            Id = Guid.NewGuid(), InventoryItemId = stockId, MealPlanIngredientId = moved.MealPlanIngredientId,
+            AllocatedQuantityInGrams = alreadyAllocated
+        });
+        await _db.SaveChangesAsync();
+
+        await MoveToPantryAsync((moved.ShoppingItemId, 200));
+
+        await using var check = NewContext();
+        var newAllocations = await check.InventoryMealPlanAllocations.Where(a => a.InventoryItemId != stockId).ToListAsync();
+        newAllocations.Sum(a => a.AllocatedQuantityInGrams).Should().Be(expected);
+        newAllocations.Should().HaveCount(expected > 0 ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task Convert_MealReducedSincePurchase_ReservesOnlyTheNewNeed()
+    {
+        var moved = AddMealShortfall(200, isPurchased: true);
+        (await _db.MealPlanIngredients.SingleAsync()).Quantity = 80;
+        await _db.SaveChangesAsync();
+
+        await MoveToPantryAsync((moved.ShoppingItemId, 200));
+
+        (await AllocatedGramsByMealAsync()).Should().Equal(new Dictionary<Guid, decimal> { [moved.MealPlanIngredientId] = 80 });
+    }
+
+    [Fact]
+    public async Task Convert_ShoppingItemSplitIntoMoreStockItems_DoesNotExceedTheNeed()
+    {
+        var moved = AddMealShortfall(200, isPurchased: true);
+
+        await MoveToPantryAsync((moved.ShoppingItemId, 150), (moved.ShoppingItemId, 150));
+
+        (await AllocatedGramsByMealAsync()).Should().Equal(new Dictionary<Guid, decimal> { [moved.MealPlanIngredientId] = 200 });
+    }
+
+    private async Task MoveToPantryAsync(params (Guid ShoppingItemId, decimal Grams)[] items)
+    {
+        await using var db = NewContext();
+        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId, items.Select(i => new InventoryItemCreateDto
+        {
+            ShoppingListItemId = i.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = i.Grams
+        }).ToList());
+        result.Successful.Should().BeTrue();
+    }
+
+    private async Task<Dictionary<Guid, decimal>> AllocatedGramsByMealAsync()
+    {
+        await using var db = NewContext();
+        return (await db.InventoryMealPlanAllocations.AsNoTracking().ToListAsync())
+            .GroupBy(a => a.MealPlanIngredientId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedQuantityInGrams));
     }
 
     [Fact]

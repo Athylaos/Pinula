@@ -94,7 +94,13 @@ public class MealPlanBackendServiceTests : IDisposable
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
 
     private static MealPlanBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
-        new(db, NullLogger<MealPlanBackendService>.Instance, TimeProvider.System, groupLock ?? Mock.Of<IGroupLock>());
+        new(db, NullLogger<MealPlanBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>(),
+            new StockAllocationService(db, new FixedTimeProvider(new DateTimeOffset(2029, 11, 1, 12, 0, 0, TimeSpan.Zero))));
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     private RecipeIngredientDisplayDto Grams(Guid ingredientId, decimal quantity) => new()
     {
@@ -483,6 +489,106 @@ public class MealPlanBackendServiceTests : IDisposable
         (await check.InventoryItems.AsNoTracking().SingleAsync(i => i.Id == stock)).QuantityInGrams.Should().Be(100);
         (await AllocationsAsync()).Should().BeEmpty();
         (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region Freed stock
+
+    private async Task<Dictionary<Guid, decimal>> AllocatedGramsByPlanAsync() =>
+        (await AllocationsAsync()).GroupBy(a => a.MealPlanIngredient.MealPlanId)
+        .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedQuantityInGrams));
+
+    [Theory]
+    [InlineData("reduce", 100, 200)]
+    [InlineData("reduceLittle", 250, 50)]
+    [InlineData("removeIngredient", 0, 200)]
+    [InlineData("delete", 0, 200)]
+    public async Task FreedStock_GoesToMealWaitingForIt(string operation, int keptGrams, int coveredGrams)
+    {
+        AddStock(_flourId, 300, Soon);
+        var changedId = await CreatePlanAsync(Grams(_flourId, 300));
+        var waitingId = await CreatePlanAsync(Grams(_flourId, 200));
+
+        if (operation == "delete")
+        {
+            await using var db = NewContext();
+            (await CreateService(db).DeleteMealPlanAsync(_groupId, changedId)).StatusCode.Should().Be(200);
+        }
+        else if (operation == "removeIngredient")
+        {
+            AddStock(_eggId, 100, Soon);
+            await UpdatePlanAsync(changedId, [Grams(_eggId, 100)]);
+        }
+        else await UpdatePlanAsync(changedId, [Grams(_flourId, keptGrams)]);
+
+        var flour = (await AllocationsAsync()).Where(a => a.MealPlanIngredient.IngredientId == _flourId).ToList();
+        flour.Where(a => a.MealPlanIngredient.MealPlanId == changedId).Sum(a => a.AllocatedQuantityInGrams).Should().Be(keptGrams);
+        flour.Where(a => a.MealPlanIngredient.MealPlanId == waitingId).Sum(a => a.AllocatedQuantityInGrams).Should().Be(coveredGrams);
+        (await ShoppingListAsync()).Sum(i => i.QuantityInGrams).Should().Be(200 - coveredGrams);
+    }
+
+    [Fact]
+    public async Task Update_IncreasedQuantity_KeepsStockForTheEditedMeal()
+    {
+        AddStock(_flourId, 300, Soon);
+        var editedId = await CreatePlanAsync(Grams(_flourId, 300));
+        await CreatePlanAsync(Grams(_flourId, 200));
+
+        await UpdatePlanAsync(editedId, [Grams(_flourId, 400)]);
+
+        (await AllocatedGramsByPlanAsync()).Should().Equal(new Dictionary<Guid, decimal> { [editedId] = 300 });
+        (await ShoppingListAsync()).Select(i => i.QuantityInGrams).Should().BeEquivalentTo([100m, 200m]);
+    }
+
+    [Fact]
+    public async Task Update_FreedBrandedStock_CoversMealWithBaseIngredient()
+    {
+        var brandedId = AddIngredient(_flourId);
+        AddStock(brandedId, 300, Soon);
+        var editedId = await CreatePlanAsync(Grams(brandedId, 300));
+        var waitingId = await CreatePlanAsync(Grams(_flourId, 200));
+
+        await UpdatePlanAsync(editedId, [Grams(brandedId, 100)]);
+
+        (await AllocatedGramsByPlanAsync()).Should().BeEquivalentTo(new Dictionary<Guid, decimal> { [editedId] = 100, [waitingId] = 200 });
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Update_OnlyDateAndServings_ReallocatesNothing()
+    {
+        AddStock(_flourId, 300, Soon);
+        var editedId = await CreatePlanAsync(Grams(_flourId, 300));
+        await CreatePlanAsync(Grams(_flourId, 200));
+        var before = (await AllocationsAsync()).Single().Id;
+        var dto = UpdateDto(editedId, Grams(_flourId, 300));
+        dto.Date = dto.Date.AddDays(10);
+        dto.Servings = 4;
+
+        await using (var db = NewContext())
+            (await CreateService(db).UpdateMealPlanAsync(_groupId, editedId, dto)).StatusCode.Should().Be(200);
+
+        (await AllocationsAsync()).Should().ContainSingle().Which.Id.Should().Be(before);
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(200);
+    }
+
+    [Theory]
+    [InlineData(150, 200, true)]
+    [InlineData(300, 300, false)]
+    public async Task Update_PurchasedShoppingItem_IsKeptWhenEnoughOtherwisePutBackOnList(int newNeed, int expectedGrams, bool staysPurchased)
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 200));
+        var itemId = (await ShoppingListAsync()).Single().Id;
+        await _db.ShoppingListItems.ExecuteUpdateAsync(s => s.SetProperty(i => i.IsPurchased, true));
+
+        await UpdatePlanAsync(planId, [Grams(_flourId, newNeed)]);
+
+        var item = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        item.Id.Should().Be(itemId);
+        item.Quantity.Should().Be(expectedGrams);
+        item.QuantityInGrams.Should().Be(expectedGrams);
+        item.IsPurchased.Should().Be(staysPurchased);
     }
 
     #endregion

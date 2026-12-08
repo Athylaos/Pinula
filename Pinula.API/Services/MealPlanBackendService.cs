@@ -14,15 +14,15 @@ public class MealPlanBackendService : IMealPlanBackendService
 {
     private readonly PinulaDbContext _db;
     private readonly ILogger<MealPlanBackendService> _logger;
-    private readonly TimeProvider _timeProvider;
     private readonly IGroupLock _groupLock;
+    private readonly IStockAllocationService _stockAllocation;
 
-    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, TimeProvider timeProvider, IGroupLock groupLock)
+    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, IGroupLock groupLock, IStockAllocationService stockAllocation)
     {
         _db = db;
         _logger = logger;
-        _timeProvider = timeProvider;
         _groupLock = groupLock;
+        _stockAllocation = stockAllocation;
     }
 
     public async Task<(IResult AuthResult, Guid GroupId)> ValidateAuthUserInGroup(ClaimsPrincipal user)
@@ -176,7 +176,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId);
         }).ToList();
 
-        await AllocateInventoryAsync(groupId, demands);
+        await _stockAllocation.AllocateForMealAsync(groupId, demands);
 
         await _db.SaveChangesAsync();
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newMPId, Message = "Meal plan created" };
@@ -191,11 +191,13 @@ public class MealPlanBackendService : IMealPlanBackendService
         if (mealPlan is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound };
 
         var mpiIds = mealPlan.MealPlanIngredients.Select(mpi => mpi.Id).ToList();
+        var freedInventoryItemIds = new HashSet<Guid>();
 
         if (mpiIds.Any())
         {
             var allocations = await _db.InventoryMealPlanAllocations.Where(a => mpiIds.Contains(a.MealPlanIngredientId)).ToListAsync();
             if (allocations.Any()) _db.InventoryMealPlanAllocations.RemoveRange(allocations);
+            freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
             var shoppingListItems = await _db.ShoppingListItems
                 .Where(si => si.MealPlanIngredientId.HasValue && mpiIds.Contains(si.MealPlanIngredientId.Value) && !si.IsPurchased)
@@ -206,6 +208,7 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         _db.MealPlans.Remove(mealPlan);
         await _db.SaveChangesAsync();
+        await _stockAllocation.CoverShortfallsAsync(groupId, freedInventoryItemIds);
 
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan deleted" };
     }
@@ -240,6 +243,7 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         var mpiToAllocate = new List<MealPlanIngredient>();
         var removedAllocationIds = new HashSet<Guid>();
+        var freedInventoryItemIds = new HashSet<Guid>();
 
         foreach (var mpi in mealPlan.MealPlanIngredients.ToList())
         {
@@ -250,6 +254,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                 var allocations = await _db.InventoryMealPlanAllocations.Where(a => a.MealPlanIngredientId == mpi.Id).ToListAsync();
                 _db.InventoryMealPlanAllocations.RemoveRange(allocations);
                 removedAllocationIds.UnionWith(allocations.Select(a => a.Id));
+                freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
                 var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id && !s.IsPurchased).ToListAsync();
                 _db.ShoppingListItems.RemoveRange(shoppingItems);
@@ -263,6 +268,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                     var allocations = await _db.InventoryMealPlanAllocations.Where(a => a.MealPlanIngredientId == mpi.Id).ToListAsync();
                     _db.InventoryMealPlanAllocations.RemoveRange(allocations);
                     removedAllocationIds.UnionWith(allocations.Select(a => a.Id));
+                    freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
                     var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id && !s.IsPurchased).ToListAsync();
                     _db.ShoppingListItems.RemoveRange(shoppingItems);
@@ -305,55 +311,12 @@ public class MealPlanBackendService : IMealPlanBackendService
             return new IngredientDemand(mpi, dbIngredient.ShoppingCategoryId);
         }).ToList();
 
-        await AllocateInventoryAsync(groupId, demands, removedAllocationIds);
+        await _stockAllocation.AllocateForMealAsync(groupId, demands, removedAllocationIds);
 
         await _db.SaveChangesAsync();
+        await _stockAllocation.CoverShortfallsAsync(groupId, freedInventoryItemIds);
+
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan updated successfully" };
-    }
-
-    private sealed record IngredientDemand(MealPlanIngredient Ingredient, Guid ShoppingCategoryId);
-
-    private async Task AllocateInventoryAsync(Guid groupId, IReadOnlyCollection<IngredientDemand> demands, ISet<Guid>? removedAllocationIds = null)
-    {
-        if (demands.Count == 0) return;
-
-        var ingredientIds = demands.Select(d => d.Ingredient.IngredientId).Distinct().ToList();
-
-        var inventoryItems = await _db.InventoryItems
-            .Include(ii => ii.Ingredient)
-            .Include(ii => ii.Allocations)
-            .Where(ii => ii.GroupId == groupId &&
-                         (ingredientIds.Contains(ii.IngredientId) ||
-                          (ii.Ingredient.BaseIngredientId.HasValue && ingredientIds.Contains(ii.Ingredient.BaseIngredientId.Value))))
-            .ToListAsync();
-
-        var allocator = new FefoAllocator(inventoryItems, removedAllocationIds, _timeProvider);
-
-        foreach (var (ingredient, shoppingCategoryId) in demands)
-        {
-            var candidates = inventoryItems
-                .Where(ii => ii.IngredientId == ingredient.IngredientId || ii.Ingredient.BaseIngredientId == ingredient.IngredientId)
-                .ToList();
-
-            var outcome = allocator.Allocate(ingredient.Id, candidates, ingredient.Quantity * ingredient.ConversionFactor);
-            _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
-
-            if (outcome.ShortfallGrams > 0)
-            {
-                _db.ShoppingListItems.Add(new ShoppingListItem
-                {
-                    Id = Guid.NewGuid(),
-                    GroupId = groupId,
-                    IngredientId = ingredient.IngredientId,
-                    UnitId = ingredient.UnitId,
-                    Quantity = outcome.ShortfallGrams / ingredient.ConversionFactor,
-                    QuantityInGrams = outcome.ShortfallGrams,
-                    ShoppingCategoryId = shoppingCategoryId,
-                    IsPurchased = false,
-                    MealPlanIngredientId = ingredient.Id
-                });
-            }
-        }
     }
 
     public Task<GeneralResponse> MarkAsCookedAsync(Guid groupId, Guid id) =>

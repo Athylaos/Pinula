@@ -145,6 +145,7 @@ public static class ServiceCollectionExtensions
         });
 
         services.AddScoped<IGroupLock, PostgresGroupLock>();
+        services.AddScoped<IStockAllocationService, StockAllocationService>();
         services.AddScoped<ICategoryBackendService, CategoryBackendService>();
         services.AddScoped<IIngredientBackendService, IngredientBackendService>();
         services.AddScoped<IInventoryBackendService, InventoryBackendService>();
