@@ -146,6 +146,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+        if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var newMPId = Guid.NewGuid();
         var mealPlan = new MealPlan
@@ -249,6 +250,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         if (!unitIds.All(unitId => existingUnits.Any(eu => eu.Id == unitId))) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units do not exist.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+        if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
         var mpiToAllocate = new List<MealPlanIngredient>();
         var removedAllocationIds = new HashSet<Guid>();

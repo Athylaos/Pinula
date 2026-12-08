@@ -274,17 +274,24 @@ public class MealPlanBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_UnitNotDefinedForIngredient_SavesPlanWithoutAllocationOrShoppingItem()
+    public async Task Create_UnitNotDefinedForIngredient_IsRejectedAndSavesNothing()
     {
         AddStock(_flourId, 500, Soon);
-        _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
-        await _db.SaveChangesAsync();
+        await RemoveFlourPieceConversionAsync();
+        await using var db = NewContext();
 
-        await CreatePlanAsync(Pieces(_flourId, 2));
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, CreateDto(Grams(_eggId, 100), Pieces(_flourId, 2)));
 
+        ShouldFail(result, 404, ApiErrors.MealPlan.UnitNotFound);
+        (await MealPlansAsync()).Should().BeEmpty();
         (await AllocationsAsync()).Should().BeEmpty();
         (await ShoppingListAsync()).Should().BeEmpty();
-        (await PlanIngredientsAsync()).Should().ContainSingle().Which.ConversionFactor.Should().Be(0);
+    }
+
+    private async Task RemoveFlourPieceConversionAsync()
+    {
+        _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
+        await _db.SaveChangesAsync();
     }
 
     [Fact]
@@ -410,18 +417,22 @@ public class MealPlanBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Update_UnitNotDefinedForIngredient_SavesQuantityWithoutAllocationOrShoppingItem()
+    public async Task Update_UnitNotDefinedForIngredient_IsRejectedAndChangesNothing()
     {
-        AddStock(_flourId, 500, Soon);
-        _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
-        await _db.SaveChangesAsync();
-        var planId = await CreatePlanAsync(Pieces(_flourId, 2));
+        var stock = AddStock(_flourId, 100, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 300));
+        await RemoveFlourPieceConversionAsync();
+        await using var db = NewContext();
 
-        await UpdatePlanAsync(planId, [Pieces(_flourId, 5)]);
+        var result = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Pieces(_flourId, 5)));
 
-        (await PlanIngredientsAsync()).Should().ContainSingle().Which.Quantity.Should().Be(5);
-        (await AllocationsAsync()).Should().BeEmpty();
-        (await ShoppingListAsync()).Should().BeEmpty();
+        ShouldFail(result, 404, ApiErrors.MealPlan.UnitNotFound);
+        var ingredient = (await PlanIngredientsAsync()).Should().ContainSingle().Subject;
+        ingredient.Quantity.Should().Be(300);
+        ingredient.UnitId.Should().Be(_gramId);
+        ingredient.ConversionFactor.Should().Be(1);
+        (await AllocatedGramsByItemAsync()).Should().Equal(new Dictionary<Guid, decimal> { [stock] = 100 });
+        (await ShoppingListAsync()).Should().ContainSingle().Which.QuantityInGrams.Should().Be(200);
     }
 
     [Fact]
