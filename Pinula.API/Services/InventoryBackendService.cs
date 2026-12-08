@@ -132,6 +132,8 @@ public class InventoryBackendService : IInventoryBackendService
             item.ExpirationDate = DateTime.SpecifyKind(dto.ExpirationDate.Value, DateTimeKind.Utc);
         }
 
+        if (item.QuantityInGrams != originalGrams) await _stockAllocation.ReleaseExcessAsync(groupId, item, item.QuantityInGrams);
+
         await _db.SaveChangesAsync();
         if (item.QuantityInGrams > originalGrams) await _stockAllocation.CoverShortfallsAsync(groupId, [item.Id]);
 
@@ -146,8 +148,8 @@ public class InventoryBackendService : IInventoryBackendService
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
         if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
 
+        await _stockAllocation.ReleaseExcessAsync(groupId, item, 0);
         _db.InventoryItems.Remove(item);
-        _db.InventoryMealPlanAllocations.RemoveRange(await _db.InventoryMealPlanAllocations.Where(a => a.InventoryItemId == item.Id).ToListAsync());
 
         await _db.SaveChangesAsync();
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Inventory item deleted successfully" };

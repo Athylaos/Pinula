@@ -67,12 +67,12 @@ public class InventoryBackendServiceTests : IDisposable
 
     #region Helpers
 
-    private Guid AddStock(decimal grams)
+    private Guid AddStock(decimal grams, Guid? ingredientId = null, Guid? groupId = null)
     {
         var id = Guid.NewGuid();
         _db.InventoryItems.Add(new InventoryItem
         {
-            Id = id, GroupId = _groupId, IngredientId = _flourId, UnitId = _gramId,
+            Id = id, GroupId = groupId ?? _groupId, IngredientId = ingredientId ?? _flourId, UnitId = _gramId,
             Quantity = grams, QuantityInGrams = grams
         });
         _db.SaveChanges();
@@ -574,6 +574,204 @@ public class InventoryBackendServiceTests : IDisposable
 
         await using var check = NewContext();
         (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    #endregion
+
+    #region Releasing reservations
+
+    private Guid AddReservedMeal(Guid stockId, decimal reserved, decimal onList = 0, DateTime? date = null,
+        bool inPieces = false, bool isPurchased = false)
+    {
+        var meal = AddMealShortfall(reserved + onList, date, inPieces: inPieces, isPurchased: isPurchased);
+        var shoppingItem = _db.ShoppingListItems.Single(i => i.Id == meal.ShoppingItemId);
+        if (onList == 0) _db.ShoppingListItems.Remove(shoppingItem);
+        else
+        {
+            shoppingItem.Quantity = onList / (inPieces ? 50 : 1);
+            shoppingItem.QuantityInGrams = onList;
+        }
+        _db.InventoryMealPlanAllocations.Add(new InventoryMealPlanAllocation
+        {
+            Id = Guid.NewGuid(), InventoryItemId = stockId, MealPlanIngredientId = meal.MealPlanIngredientId,
+            AllocatedQuantityInGrams = reserved
+        });
+        _db.SaveChanges();
+        return meal.MealPlanIngredientId;
+    }
+
+    private async Task SetStockAsync(Guid stockId, decimal grams)
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+        var result = grams == 0
+            ? await service.DeleteInventoryItemAsync(_groupId, stockId)
+            : await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = grams });
+        result.Successful.Should().BeTrue();
+    }
+
+    private async Task<Dictionary<Guid, decimal>> AllocatedGramsByStockAsync()
+    {
+        await using var db = NewContext();
+        return (await db.InventoryMealPlanAllocations.AsNoTracking().ToListAsync())
+            .GroupBy(a => a.InventoryItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.AllocatedQuantityInGrams));
+    }
+
+    private async Task<List<ShoppingListItem>> ShoppingListAsync()
+    {
+        await using var db = NewContext();
+        return await db.ShoppingListItems.AsNoTracking().ToListAsync();
+    }
+
+    [Theory]
+    [InlineData(100, 300)]
+    [InlineData(0, 400)]
+    public async Task ReducedOrDeletedStock_PutsMissingAmountOnShoppingList(int newGrams, int missing)
+    {
+        var stockId = AddStock(500);
+        var mealId = AddReservedMeal(stockId, 400, inPieces: true);
+
+        await SetStockAsync(stockId, newGrams);
+
+        (await AllocatedGramsByStockAsync()).GetValueOrDefault(stockId).Should().Be(newGrams);
+        var item = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        item.MealPlanIngredientId.Should().Be(mealId);
+        item.GroupId.Should().Be(_groupId);
+        item.IngredientId.Should().Be(_flourId);
+        item.ShoppingCategoryId.Should().Be(_categoryId);
+        item.UnitId.Should().Be(_pieceId);
+        item.Quantity.Should().Be(missing / 50m);
+        item.QuantityInGrams.Should().Be(missing);
+        item.IsPurchased.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReducedStock_StillCoveringReservations_ChangesNothing()
+    {
+        var stockId = AddStock(500);
+        AddReservedMeal(stockId, 300);
+
+        await SetStockAsync(stockId, 300);
+
+        (await AllocatedGramsByStockAsync())[stockId].Should().Be(300);
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(100, 500, false)]
+    [InlineData(100, 120, false)]
+    [InlineData(0, 500, false)]
+    [InlineData(0, 120, true)]
+    public async Task ReleasedMeal_IsCoveredFromOtherStockFirst(int newGrams, int otherGrams, bool brandedStock)
+    {
+        var stockId = AddStock(400);
+        AddReservedMeal(stockId, 400);
+        var otherId = AddStock(otherGrams, brandedStock ? AddBrandedFlour() : null);
+        var fromOther = Math.Min(400 - newGrams, otherGrams);
+
+        await SetStockAsync(stockId, newGrams);
+
+        var allocated = await AllocatedGramsByStockAsync();
+        allocated.GetValueOrDefault(stockId).Should().Be(newGrams);
+        allocated[otherId].Should().Be(fromOther);
+        (await ShoppingListAsync()).Sum(i => i.QuantityInGrams).Should().Be(400 - newGrams - fromOther);
+    }
+
+    [Fact]
+    public async Task ReleasedMeal_DoesNotUseStockOfAnotherGroup()
+    {
+        var otherGroupId = Guid.NewGuid();
+        _db.Groups.Add(new Group { Id = otherGroupId, Name = "Other", InviteCode = "DDDD-EEEE-FFFF" });
+        await _db.SaveChangesAsync();
+        AddStock(500, groupId: otherGroupId);
+        var stockId = AddStock(400);
+        AddReservedMeal(stockId, 400);
+
+        await SetStockAsync(stockId, 0);
+
+        (await AllocatedGramsByStockAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Single().QuantityInGrams.Should().Be(400);
+    }
+
+    [Theory]
+    [InlineData(450, 50, 200, 200, 0)]
+    [InlineData(350, 0, 200, 150, 50)]
+    [InlineData(150, 0, 150, 0, 250)]
+    public async Task ReducedStock_ReleasesPastMealsThenTheFarthest(int newGrams, int past, int near, int far, int onList)
+    {
+        var stockId = AddStock(600);
+        var nearId = AddReservedMeal(stockId, 200, date: Today);
+        var pastId = AddReservedMeal(stockId, 200, date: Today.AddDays(-3));
+        var farId = AddReservedMeal(stockId, 200, date: Today.AddDays(5));
+
+        await SetStockAsync(stockId, newGrams);
+
+        var allocated = await AllocatedGramsByMealAsync();
+        allocated.GetValueOrDefault(pastId).Should().Be(past);
+        allocated.GetValueOrDefault(nearId).Should().Be(near);
+        allocated.GetValueOrDefault(farId).Should().Be(far);
+        var items = await ShoppingListAsync();
+        items.Should().NotContain(i => i.MealPlanIngredientId == pastId);
+        items.Sum(i => i.QuantityInGrams).Should().Be(onList);
+    }
+
+    [Fact]
+    public async Task ReleasedPastMeal_GetsNeitherOtherStockNorShoppingItem()
+    {
+        var stockId = AddStock(200);
+        AddReservedMeal(stockId, 200, date: Today.AddDays(-1));
+        AddStock(500);
+
+        await SetStockAsync(stockId, 0);
+
+        (await AllocatedGramsByStockAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReleasedMeal_KeepsSingleShoppingItemWithWholeShortfall(bool isPurchased)
+    {
+        var stockId = AddStock(200);
+        AddReservedMeal(stockId, 200, 100, isPurchased: isPurchased);
+        var itemId = (await ShoppingListAsync()).Single().Id;
+
+        await SetStockAsync(stockId, 150);
+
+        var item = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        item.Id.Should().Be(itemId);
+        item.Quantity.Should().Be(150);
+        item.QuantityInGrams.Should().Be(150);
+        item.IsPurchased.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReleasedMeal_CoveredFromOtherStock_KeepsPurchasedItem()
+    {
+        var stockId = AddStock(200);
+        AddReservedMeal(stockId, 200, 100, isPurchased: true);
+        var otherId = AddStock(220);
+
+        await SetStockAsync(stockId, 0);
+
+        (await AllocatedGramsByStockAsync()).Should().Equal(new Dictionary<Guid, decimal> { [otherId] = 220 });
+        var item = (await ShoppingListAsync()).Should().ContainSingle().Subject;
+        item.QuantityInGrams.Should().Be(100);
+        item.IsPurchased.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task IncreasedStock_ThatWasOverbooked_IsCutToItsNewSize()
+    {
+        var stockId = AddStock(100);
+        AddReservedMeal(stockId, 300);
+
+        await SetStockAsync(stockId, 250);
+
+        (await AllocatedGramsByStockAsync())[stockId].Should().Be(250);
+        (await ShoppingListAsync()).Single().QuantityInGrams.Should().Be(50);
     }
 
     #endregion

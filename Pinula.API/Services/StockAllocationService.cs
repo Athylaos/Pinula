@@ -18,60 +18,134 @@ public class StockAllocationService : IStockAllocationService
         _timeProvider = timeProvider;
     }
 
-    public async Task AllocateForMealAsync(Guid groupId, IReadOnlyCollection<IngredientDemand> demands, ISet<Guid>? removedAllocationIds = null)
-    {
-        if (demands.Count == 0) return;
+    public Task AllocateForMealAsync(Guid groupId, IReadOnlyCollection<IngredientDemand> demands, ISet<Guid>? removedAllocationIds = null) =>
+        AllocateNeedsAsync(
+            groupId,
+            demands.Select(d => new IngredientNeed(d.Ingredient, d.ShoppingCategoryId, d.Ingredient.Quantity * d.Ingredient.ConversionFactor)).ToList(),
+            removedAllocationIds);
 
-        var ingredientIds = demands.Select(d => d.Ingredient.IngredientId).Distinct().ToList();
+    public async Task ReleaseExcessAsync(Guid groupId, InventoryItem item, decimal availableGrams)
+    {
+        var allocations = await _db.InventoryMealPlanAllocations
+            .Include(a => a.MealPlanIngredient).ThenInclude(i => i.MealPlan)
+            .Include(a => a.MealPlanIngredient).ThenInclude(i => i.Ingredient)
+            .Include(a => a.MealPlanIngredient).ThenInclude(i => i.Allocations)
+            .Where(a => a.InventoryItemId == item.Id)
+            .ToListAsync();
+
+        var excessGrams = allocations.Sum(a => a.AllocatedQuantityInGrams) - availableGrams;
+        if (excessGrams <= 0) return;
+
+        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var releaseOrder = allocations
+            .OrderByDescending(a => a.MealPlanIngredient.MealPlan.Date < today)
+            .ThenByDescending(a => a.MealPlanIngredient.MealPlan.Date)
+            .ThenByDescending(a => a.MealPlanIngredient.MealPlan.MealType)
+            .ThenByDescending(a => a.Id);
+
+        var removedAllocationIds = new HashSet<Guid>();
+        var affectedIngredients = new HashSet<MealPlanIngredient>();
+
+        foreach (var allocation in releaseOrder)
+        {
+            if (excessGrams <= 0) break;
+
+            var releasedGrams = Math.Min(allocation.AllocatedQuantityInGrams, excessGrams);
+            excessGrams -= releasedGrams;
+            affectedIngredients.Add(allocation.MealPlanIngredient);
+
+            if (releasedGrams < allocation.AllocatedQuantityInGrams)
+            {
+                allocation.AllocatedQuantityInGrams -= releasedGrams;
+                continue;
+            }
+
+            removedAllocationIds.Add(allocation.Id);
+            _db.InventoryMealPlanAllocations.Remove(allocation);
+        }
+
+        var needs = affectedIngredients
+            .Where(i => i.MealPlan.Date >= today)
+            .OrderBy(i => i.MealPlan.Date)
+            .ThenBy(i => i.MealPlan.MealType)
+            .ThenBy(i => i.Id)
+            .Select(i => new IngredientNeed(i, i.Ingredient.ShoppingCategoryId, RemainingNeed(i, removedAllocationIds)))
+            .ToList();
+
+        await AllocateNeedsAsync(groupId, needs, removedAllocationIds, item.Id);
+    }
+
+    private sealed record IngredientNeed(MealPlanIngredient Ingredient, Guid ShoppingCategoryId, decimal Grams);
+
+    private async Task AllocateNeedsAsync(Guid groupId, IReadOnlyCollection<IngredientNeed> needs, ISet<Guid>? removedAllocationIds, Guid? excludedInventoryItemId = null)
+    {
+        if (needs.Count == 0) return;
+
+        var ingredientIds = needs.Select(n => n.Ingredient.IngredientId).Distinct().ToList();
 
         var inventoryItems = await _db.InventoryItems
             .Include(ii => ii.Ingredient)
             .Include(ii => ii.Allocations)
-            .Where(ii => ii.GroupId == groupId &&
+            .Where(ii => ii.GroupId == groupId && ii.Id != excludedInventoryItemId &&
                          (ingredientIds.Contains(ii.IngredientId) ||
                           (ii.Ingredient.BaseIngredientId.HasValue && ingredientIds.Contains(ii.Ingredient.BaseIngredientId.Value))))
             .ToListAsync();
 
-        var mealPlanIngredientIds = demands.Select(d => d.Ingredient.Id).ToList();
-        var purchasedItems = await _db.ShoppingListItems
-            .Where(s => s.IsPurchased && s.MealPlanIngredientId.HasValue && mealPlanIngredientIds.Contains(s.MealPlanIngredientId.Value))
+        var mealPlanIngredientIds = needs.Select(n => n.Ingredient.Id).ToList();
+        var shoppingItems = await _db.ShoppingListItems
+            .Where(s => s.MealPlanIngredientId.HasValue && mealPlanIngredientIds.Contains(s.MealPlanIngredientId.Value))
             .ToDictionaryAsync(s => s.MealPlanIngredientId!.Value);
 
         var allocator = new FefoAllocator(inventoryItems, removedAllocationIds, _timeProvider);
 
-        foreach (var (ingredient, shoppingCategoryId) in demands)
+        foreach (var need in needs)
         {
-            var outcome = allocator.Allocate(ingredient.Id, MatchingStock(inventoryItems, ingredient.IngredientId), ingredient.Quantity * ingredient.ConversionFactor);
+            var outcome = allocator.Allocate(need.Ingredient.Id, MatchingStock(inventoryItems, need.Ingredient.IngredientId), need.Grams);
             _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
 
-            if (outcome.ShortfallGrams <= 0) continue;
+            SyncShoppingItem(groupId, need, shoppingItems.GetValueOrDefault(need.Ingredient.Id), outcome.ShortfallGrams);
+        }
+    }
 
-            var shortfallQuantity = outcome.ShortfallGrams / ingredient.ConversionFactor;
+    private void SyncShoppingItem(Guid groupId, IngredientNeed need, ShoppingListItem? shoppingItem, decimal shortfallGrams)
+    {
+        var ingredient = need.Ingredient;
+        var quantity = shortfallGrams > 0 ? shortfallGrams / ingredient.ConversionFactor : 0;
 
-            if (purchasedItems.TryGetValue(ingredient.Id, out var purchasedItem))
-            {
-                if (purchasedItem.QuantityInGrams.RoundQuantity() >= outcome.ShortfallGrams.RoundQuantity()) continue;
+        if (shortfallGrams.RoundQuantity() <= 0 || quantity.RoundQuantity() <= 0)
+        {
+            if (shoppingItem is { IsPurchased: false }) _db.ShoppingListItems.Remove(shoppingItem);
+            return;
+        }
 
-                purchasedItem.UnitId = ingredient.UnitId;
-                purchasedItem.Quantity = shortfallQuantity;
-                purchasedItem.QuantityInGrams = outcome.ShortfallGrams;
-                purchasedItem.IsPurchased = false;
-                continue;
-            }
+        if (shoppingItem is { IsPurchased: true } && shoppingItem.QuantityInGrams.RoundQuantity() >= shortfallGrams.RoundQuantity()) return;
 
-            _db.ShoppingListItems.Add(new ShoppingListItem
+        if (shoppingItem is null)
+        {
+            shoppingItem = new ShoppingListItem
             {
                 Id = Guid.NewGuid(),
                 GroupId = groupId,
                 IngredientId = ingredient.IngredientId,
-                UnitId = ingredient.UnitId,
-                Quantity = shortfallQuantity,
-                QuantityInGrams = outcome.ShortfallGrams,
-                ShoppingCategoryId = shoppingCategoryId,
-                IsPurchased = false,
+                ShoppingCategoryId = need.ShoppingCategoryId,
                 MealPlanIngredientId = ingredient.Id
-            });
+            };
+            _db.ShoppingListItems.Add(shoppingItem);
         }
+
+        shoppingItem.UnitId = ingredient.UnitId;
+        shoppingItem.Quantity = quantity;
+        shoppingItem.QuantityInGrams = shortfallGrams;
+        shoppingItem.IsPurchased = false;
+    }
+
+    private static decimal RemainingNeed(MealPlanIngredient ingredient, ISet<Guid>? removedAllocationIds = null)
+    {
+        var allocatedGrams = ingredient.Allocations
+            .Where(a => removedAllocationIds is null || !removedAllocationIds.Contains(a.Id))
+            .Sum(a => a.AllocatedQuantityInGrams);
+
+        return (ingredient.Quantity * ingredient.ConversionFactor - allocatedGrams).RoundQuantity();
     }
 
     public async Task AllocateMovedStockAsync(IReadOnlyCollection<MovedStock> movedStock)
@@ -84,9 +158,7 @@ public class StockAllocationService : IStockAllocationService
             .Where(i => mealPlanIngredientIds.Contains(i.Id))
             .ToListAsync();
 
-        var neededGrams = mealPlanIngredients.ToDictionary(
-            i => i.Id,
-            i => (i.Quantity * i.ConversionFactor - i.Allocations.Sum(a => a.AllocatedQuantityInGrams)).RoundQuantity());
+        var neededGrams = mealPlanIngredients.ToDictionary(i => i.Id, i => RemainingNeed(i));
 
         foreach (var (item, mealPlanIngredientId) in movedStock)
         {

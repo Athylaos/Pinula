@@ -12,5 +12,7 @@ public interface IStockAllocationService
 
     Task AllocateMovedStockAsync(IReadOnlyCollection<MovedStock> movedStock);
 
+    Task ReleaseExcessAsync(Guid groupId, InventoryItem item, decimal availableGrams);
+
     Task CoverShortfallsAsync(Guid groupId, IReadOnlyCollection<Guid> inventoryItemIds);
 }

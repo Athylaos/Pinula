@@ -279,9 +279,6 @@ public class MealPlanBackendService : IMealPlanBackendService
                     removedAllocationIds.UnionWith(allocations.Select(a => a.Id));
                     freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
-                    var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id && !s.IsPurchased).ToListAsync();
-                    _db.ShoppingListItems.RemoveRange(shoppingItems);
-
                     mpi.ConversionFactor = conversionFactors.GetValueOrDefault((mpi.IngredientId, dtoIngredient.Unit.Id));
                     mpi.Quantity = dtoIngredient.Quantity;
                     mpi.UnitId = dtoIngredient.Unit.Id;

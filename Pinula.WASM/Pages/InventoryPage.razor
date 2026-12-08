@@ -173,10 +173,7 @@
         var result = await InventoryApiClient.DeleteInventoryItemAsync(id);
         if (!result.Successful) ShowError(result);
 
-        if (result.Successful || result.ErrorCode == ApiErrors.Inventory.NotFound)
-        {
-            inventoryItems.RemoveAll(i => i.Id == id);
-        }
+        await LoadInventoryAsync();
     }
 
     private void ShowError(GeneralResponse response)
