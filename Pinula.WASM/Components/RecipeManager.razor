@@ -1,7 +1,9 @@
 ﻿@using Pinula.Shared.DTOs
 @using Pinula.Shared.Interface
+@using Microsoft.Extensions.Localization
 @inject IRecipeApiClient RecipeApiClient
 @inject NavigationManager Navigation
+@inject IStringLocalizer<App> Localizer
 
 <h3>Manage Recipes</h3>
 
@@ -77,8 +79,11 @@ else
     </table>
 }
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
+
 @code {
     private List<RecipePreviewDto>? recipes;
+    private string statusMsg = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -96,14 +101,32 @@ else
 
     private async Task SwitchApproval(RecipePreviewDto dto)
     {
-        dto.IsApproved = !dto.IsApproved;
+        statusMsg = string.Empty;
+        var response = await RecipeApiClient.AdminToggleRecipeApprovalAsync(dto.Id);
+        if (!response.Successful)
+        {
+            ShowError(response);
+            return;
+        }
 
-        await RecipeApiClient.AdminToggleRecipeApprovalAsync(dto.Id);
+        dto.IsApproved = response.State;
     }
+
     private async Task SwitchChecked(RecipePreviewDto dto)
     {
-        dto.Checked = !dto.Checked;
+        statusMsg = string.Empty;
+        var response = await RecipeApiClient.AdminToggleRecipeCheckedAsync(dto.Id);
+        if (!response.Successful)
+        {
+            ShowError(response);
+            return;
+        }
 
-        await RecipeApiClient.AdminToggleRecipeCheckedAsync(dto.Id);
+        dto.Checked = response.State;
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
     }
 }

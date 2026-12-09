@@ -1,7 +1,9 @@
 ﻿@using Pinula.Shared.DTOs
 @using Pinula.Shared.Interface
+@using Microsoft.Extensions.Localization
 @inject IRecipeApiClient RecipeApiClient
 @inject NavigationManager Navigation
+@inject IStringLocalizer<App> Localizer
 
 <h3>Manage Comments</h3>
 
@@ -62,8 +64,11 @@ else
     </table>
 }
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
+
 @code {
     private List<AdminCommentDto>? comments;
+    private string statusMsg = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -72,11 +77,19 @@ else
 
     private async Task HandleToggleComment(AdminCommentDto comment)
     {
+        statusMsg = string.Empty;
         var response = await RecipeApiClient.AdminToggleCommentApprovalAsync(comment.Id);
-        if (response.Successful)
+        if (!response.Successful)
         {
-            comment.IsApproved = !comment.IsApproved;
-            StateHasChanged();
+            ShowError(response);
+            return;
         }
+
+        comment.IsApproved = !comment.IsApproved;
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
     }
 }

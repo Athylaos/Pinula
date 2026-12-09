@@ -296,6 +296,8 @@
     </div>
 </LoadingView>
 
+<ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
+
 
 @code {
     [Parameter]
@@ -320,6 +322,7 @@
     private bool _isExiting = false;
     private string _toastMessage = "";
     private CancellationTokenSource? _cts;
+    private string statusMsg = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -348,12 +351,26 @@
 
     private async Task ToggleFavorite()
     {
-        recipe.IsFavorite = !recipe.IsFavorite;
-        if(!isUserLogged)
+        if (!isUserLogged)
         {
             NavManager.NavigateTo("/login");
+            return;
         }
-        await RecipeApiClient.ChangeFavoriteAsync(recipe.Id);
+
+        statusMsg = string.Empty;
+        var response = await RecipeApiClient.ChangeFavoriteAsync(recipe.Id);
+        if (!response.Successful)
+        {
+            ShowError(response);
+            return;
+        }
+
+        recipe.IsFavorite = response.IsFavorite;
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMsg = Localizer.Error(ApiError.FromResponse(response));
     }
 
 
@@ -381,17 +398,20 @@
         newComment.RecipeId = recipe.Id;
         newComment.ParentCommentId = null;
 
+        statusMsg = string.Empty;
         var response = await RecipeApiClient.PostCommentAsync(newComment);
-
-        if (response != null)
+        if (!response.Successful)
         {
-            recipe.Rating = response.NewAverageRating;
-            recipe.UsersRated = response.NewUsersRatedCount;
-            recipe.Comments.Add(response.NewComment);
-            recipe.UserAlreadyRated = response.NewComment.Rating.HasValue;
-            ResetForm();
-            StateHasChanged();
+            ShowError(response);
+            return;
         }
+
+        recipe.Rating = response.NewAverageRating;
+        recipe.UsersRated = response.NewUsersRatedCount;
+        recipe.Comments.Add(response.NewComment);
+        recipe.UserAlreadyRated = response.NewComment.Rating.HasValue;
+        ResetForm();
+        StateHasChanged();
     }
 
     private void OpenReplyForm(Guid commentId)
@@ -433,18 +453,22 @@
             Rating = null,
         };
 
+        statusMsg = string.Empty;
         var response = await RecipeApiClient.PostCommentAsync(replyComment);
-        if (response != null)
+        if (!response.Successful)
         {
-            var parentComment = FindCommentRecursive(recipe.Comments, parentId);
-
-            if (parentComment != null)
-            {
-                parentComment.Replies.Add(response.NewComment);
-            }
-            CancelReply();
-            StateHasChanged();
+            ShowError(response);
+            return;
         }
+
+        var parentComment = FindCommentRecursive(recipe.Comments, parentId);
+
+        if (parentComment != null)
+        {
+            parentComment.Replies.Add(response.NewComment);
+        }
+        CancelReply();
+        StateHasChanged();
     }
 
     private void LoginBtn() => NavManager.NavigateTo("/login");
@@ -489,46 +513,54 @@
 
     private async Task HandleUpdateReview(Guid commentId)
     {
+        statusMsg = string.Empty;
         var response = await RecipeApiClient.UpdateCommentAsync(editCommentModel);
-        if (response != null)
+        if (!response.Successful)
         {
-            var targetComment = FindCommentRecursive(recipe!.Comments, commentId);
-            if (targetComment != null)
-            {
-                targetComment.Text = editCommentModel.Text;
-                targetComment.Rating = editCommentModel.Rating;
-                targetComment.IsEdited = true;
-                targetComment.EditedAt = DateTime.UtcNow;
-            }
-
-            recipe.Rating = response.NewAverageRating;
-            recipe.UsersRated = response.NewUsersRatedCount;
-            recipe.UserAlreadyRated = response.UserAlreadyRated;
-
-            CancelEdit();
-            StateHasChanged();
-
+            ShowError(response);
+            return;
         }
+
+        var targetComment = FindCommentRecursive(recipe!.Comments, commentId);
+        if (targetComment != null)
+        {
+            targetComment.Text = editCommentModel.Text;
+            targetComment.Rating = editCommentModel.Rating;
+            targetComment.IsEdited = true;
+            targetComment.EditedAt = DateTime.UtcNow;
+        }
+
+        recipe.Rating = response.NewAverageRating;
+        recipe.UsersRated = response.NewUsersRatedCount;
+        recipe.UserAlreadyRated = response.UserAlreadyRated;
+
+        CancelEdit();
+        StateHasChanged();
+
     }
 
     private async Task HandleDeleteComment(Guid commentId)
     {
+        statusMsg = string.Empty;
         var response = await RecipeApiClient.DeleteCommentAsync(commentId);
-        if (response != null)
+        if (!response.Successful)
         {
-            var target = FindCommentRecursive(recipe!.Comments, commentId);
-            if (target != null)
-            {
-                target.IsDeleted = true;
-                target.Rating = null;
-            }
-
-            recipe.Rating = response.NewAverageRating;
-            recipe.UsersRated = response.NewUsersRatedCount;
-            recipe.UserAlreadyRated = response.UserAlreadyRated;
-
-            StateHasChanged();
+            ShowError(response);
+            return;
         }
+
+        var target = FindCommentRecursive(recipe!.Comments, commentId);
+        if (target != null)
+        {
+            target.IsDeleted = true;
+            target.Rating = null;
+        }
+
+        recipe.Rating = response.NewAverageRating;
+        recipe.UsersRated = response.NewUsersRatedCount;
+        recipe.UserAlreadyRated = response.UserAlreadyRated;
+
+        StateHasChanged();
     }
 
     private async Task ShareRecipe()

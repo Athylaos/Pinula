@@ -420,13 +420,14 @@
 
         try
         {
-            if (IsEditMode)
+            var result = IsEditMode
+                ? await RecipeApiClient.UpdateRecipeAsync(dto, RecipeId.Value, photoStream, _selectedPhoto?.Name, _selectedPhoto?.ContentType)
+                : await RecipeApiClient.SaveRecipeAsync(dto, photoStream, _selectedPhoto?.Name, _selectedPhoto?.ContentType);
+
+            if (!result.Successful)
             {
-                await RecipeApiClient.UpdateRecipeAsync(dto, RecipeId.Value, photoStream, _selectedPhoto?.Name, _selectedPhoto?.ContentType);
-            }
-            else
-            {
-                await RecipeApiClient.SaveRecipeAsync(dto, photoStream, _selectedPhoto?.Name, _selectedPhoto?.ContentType);
+                ShowWarning(Localizer.Error(ApiError.FromResponse(result)));
+                return;
             }
 
             await JSRuntime.InvokeVoidAsync("history.back");
@@ -524,7 +525,7 @@
         }
         else
         {
-            deleteError = Localizer["DeleteRecipeErrorMsg"];
+            deleteError = Localizer.Error(ApiError.FromResponse(response));
         }
 
     }
