@@ -9,7 +9,7 @@ namespace Pinula.Shared.Interface
         Task<UserDisplayDto?> GetUserByIdAsync(Guid userId);
         Task<bool> IsUserLoggedInAsync();
         Task<LoginResponse> LoginAsync(UserLoginDto loginDto);
-        void Logout();
+        Task Logout();
         Task<GeneralResponse> RegisterAsync(UserRegistrationDto userDto);
         Task<GeneralResponse> UpdateUserAsync(UserUpdateDto? userUpdateDto, Stream? photoStream, string? photoName, string? contentType);
         Task<List<AdminUserDisplayDto>> AdminGetAllUsersAsync();

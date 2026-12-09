@@ -33,7 +33,7 @@
             </div>
         </div>
         <div class="recipe-body">
-            
+
             <div class="recipe-info-grid">
                 <div class="info-card">
                     <div class="details-info-icon rating"><img src="images/icons/favorite_full.png" class="info-icon opacity-100 px-1 py-1" /></div>
@@ -42,7 +42,7 @@
                         <span class="info-label">@(recipe.UsersRated ?? 0) @Localizer["Reviews"]</span>
                     </div>
                 </div>
-    
+
                 <div class="info-card">
                     <div class="details-info-icon difficulty"><img src="images/icons/difficulty.png" class="info-icon opacity-100 px-1 py-1" /></div>
                     <div class="details-info-text">
@@ -77,7 +77,7 @@
                         <span style="margin-bottom:-2px;"> kcal</span>
                     </div>
                 </div>
-    
+
                 <div class="primary-macros">
                     <div class="macro-block">
                         <span class="macro-label">@Localizer["Protein"]</span>
@@ -100,7 +100,7 @@
                     <div class="sub-macro">@Localizer["Salt"] <span>@recipe.Carbohydrates.ToString("0.#") g</span></div>
                 </div>
             </div>
-            
+
             <div class="dietary-card">
                 <div class="dietary-grid">
                     <div class="dietary-item @(recipe.IsVegan ? "active" : "inactive")">
@@ -174,7 +174,7 @@
             </div>
 
             <div class="content-grid">
-                
+
                 <div class="ingredients-section">
                     <h2 class="section-title">@Localizer["Ingredients"]:</h2>
                     <ul class="recipe-ingredient-list">
@@ -191,13 +191,13 @@
 
                                 <div class="ing-right">
                                     <span class="ing-amount">@(ing.Quantity.ToString("0.##")) @ing.UnitName</span>
-                    
+
                                     @if (isUserLogged)
                                     {
                                     <span class="ing-stock-badge @(isEnough ? "stock-ok" : isPartial ? "stock-warn" : "stock-empty")"
                                     title="@Localizer["AvailableInPantry"]">
                                         @(ing.QuantityInInventory.HasValue ? ing.QuantityInInventory.Value.ToString("0.##") : "") @ing.UnitName
-                                    </span>                                       
+                                    </span>
                                     }
                                 </div>
                             </li>
@@ -315,7 +315,7 @@
     private CommentCreateDto editCommentModel = new();
 
     private UserDisplayDto? userDto;
-    
+
     private bool _showToast = false;
     private bool _isExiting = false;
     private string _toastMessage = "";
@@ -332,13 +332,13 @@
         }
         else
         {
-            isUserLogged = true;           
+            isUserLogged = true;
         }
-        recipe = await RecipeApiClient.GetRecipeDetailsAsync(Id); 
+        recipe = await RecipeApiClient.GetRecipeDetailsAsync(Id);
         if(recipe is not null)
         {
             isLoading = false;
-        }   
+        }
     }
 
     private void GoBack()
@@ -346,7 +346,7 @@
         JSRuntime.InvokeVoidAsync("history.back");
     }
 
-    private async void ToggleFavorite()
+    private async Task ToggleFavorite()
     {
         recipe.IsFavorite = !recipe.IsFavorite;
         if(!isUserLogged)
@@ -536,7 +536,7 @@
         var recipeUrl = $"{NavManager.BaseUri}recipe/{recipe.Id}";
         var title = recipe.Title;
         var text = $"{Localizer["CheckOutThisRecipe"]}: {recipe.Title}";
-        
+
         var result = await JSRuntime.InvokeAsync<ShareResult>("shareHelper.shareRecipe", title, text, recipeUrl);
 
         if (result.Success)
@@ -566,12 +566,12 @@
         try
         {
             await Task.Delay(3000, token);
-            
+
             _isExiting = true;
             await InvokeAsync(StateHasChanged);
 
             await Task.Delay(400, token);
-            
+
             _showToast = false;
             _isExiting = false;
             await InvokeAsync(StateHasChanged);

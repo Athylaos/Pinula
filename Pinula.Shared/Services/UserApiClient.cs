@@ -103,9 +103,10 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async void Logout()
+        public async Task Logout()
         {
             await _tokenStorage.RemoveTokenAsync();
+            return;
         }
 
         public async Task<GeneralResponse> RegisterAsync(UserRegistrationDto userDto)
