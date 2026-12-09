@@ -257,6 +257,40 @@ public class InventoryBackendServiceTests : IDisposable
         (await check.ShoppingListItems.SingleAsync()).QuantityInGrams.Should().Be(100);
     }
 
+    private void DeleteFlour()
+    {
+        _db.Ingredients.Single(i => i.Id == _flourId).IsDeleted = true;
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task CreateStockAndShoppingItem_DeletedIngredient_IsRejected()
+    {
+        DeleteFlour();
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        ShouldFail(await service.CreateInventoryItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 3 }), 404, ApiErrors.Inventory.IngredientNotFound);
+        ShouldFail(await service.CreateShoppingListItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 2 }), 404, ApiErrors.ShoppingList.IngredientNotFound);
+
+        await using var check = NewContext();
+        (await check.InventoryItems.AnyAsync()).Should().BeFalse();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Convert_DeletedIngredient_StillMovesPurchasedItemToPantry()
+    {
+        var shoppingItemId = AddShoppingItem(100);
+        DeleteFlour();
+
+        await MoveToPantryAsync((shoppingItemId, 100));
+
+        await using var check = NewContext();
+        (await check.InventoryItems.SingleAsync()).IngredientId.Should().Be(_flourId);
+    }
+
     [Fact]
     public async Task Convert_ComputesGramsAndRemovesShoppingItem()
     {

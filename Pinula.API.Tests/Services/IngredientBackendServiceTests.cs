@@ -196,4 +196,243 @@ public class IngredientBackendServiceTests : IDisposable
 
         await ShouldBeRejectedAsync(update, result, ApiErrors.Ingredient.InvalidUnitConversion);
     }
+
+    public enum Usage { Recipe, CookedMealPlan, MealPlan, Inventory, ShoppingList, PurchasedShoppingList, BaseOfOtherIngredient }
+
+    private IngredientBackendService CreateService(PinulaDbContext db) =>
+        new(db, Mock.Of<ITranslationService>(), _images.Object, NullLogger<IngredientBackendService>.Instance);
+
+    private void AddUsage(Usage usage, Guid ingredientId, Guid unitId)
+    {
+        var groupId = Guid.NewGuid();
+        _db.Groups.Add(new Group { Id = groupId, Name = "Home", InviteCode = Guid.NewGuid().ToString("N")[..14] });
+
+        switch (usage)
+        {
+            case Usage.Recipe:
+                _db.Recipes.Add(new Recipe
+                {
+                    Id = Guid.NewGuid(), UserId = _userId, PhotoUrl = "r.png", ServingUnitId = _units["pcs"],
+                    RecipeIngredients = [new RecipeIngredient { IngredientId = ingredientId, UnitId = unitId, Quantity = 1, ConversionFactor = 1 }]
+                });
+                break;
+            case Usage.MealPlan or Usage.CookedMealPlan:
+                var recipeId = Guid.NewGuid();
+                _db.Recipes.Add(new Recipe { Id = recipeId, UserId = _userId, PhotoUrl = "r.png", ServingUnitId = _units["pcs"] });
+                _db.MealPlans.Add(new MealPlan
+                {
+                    Id = Guid.NewGuid(), RecipeId = recipeId, GroupId = groupId, Date = DateTime.UtcNow, Servings = 1, IsCooked = usage == Usage.CookedMealPlan,
+                    MealPlanIngredients = [new MealPlanIngredient { Id = Guid.NewGuid(), IngredientId = ingredientId, UnitId = unitId, Quantity = 1, ConversionFactor = 1 }]
+                });
+                break;
+            case Usage.Inventory:
+                _db.InventoryItems.Add(new InventoryItem { Id = Guid.NewGuid(), GroupId = groupId, IngredientId = ingredientId, UnitId = unitId, Quantity = 1, QuantityInGrams = 1 });
+                break;
+            case Usage.ShoppingList or Usage.PurchasedShoppingList:
+                _db.ShoppingListItems.Add(new ShoppingListItem { Id = Guid.NewGuid(), GroupId = groupId, IngredientId = ingredientId, UnitId = unitId, Quantity = 1, QuantityInGrams = 1, IsPurchased = usage == Usage.PurchasedShoppingList });
+                break;
+            case Usage.BaseOfOtherIngredient:
+                _db.Ingredients.Add(new Ingredient
+                {
+                    Id = Guid.NewGuid(), UserId = _userId, DefaultUnitId = _units["g"], ShoppingCategoryId = _categoryId,
+                    BaseIngredientId = ingredientId, Names = new() { ["en"] = "Branded egg" }
+                });
+                break;
+        }
+
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+    }
+
+    private async Task<GeneralResponse> UpdateExistingAsync(params (string Unit, decimal Grams)[] conversions)
+    {
+        var dto = new IngredientCreateDto
+        {
+            Id = _existingId, Names = new() { ["en"] = "Egg", ["cs"] = "Vejce" },
+            DefaultUnitId = _units["pcs"], ShoppingCategoryId = _categoryId,
+            AdditionalUnits = conversions.Select(c => new CreateIngredientUnitDto { UnitId = _units[c.Unit], ToDefaultUnit = c.Grams }).ToList()
+        };
+
+        await using var db = NewContext();
+        return await CreateService(db).AdminUpdate(dto, null, Mock.Of<IWebHostEnvironment>(e => e.WebRootPath == "wwwroot"), "en", _userId);
+    }
+
+    private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
+    {
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(statusCode);
+        result.ErrorCode.Should().Be(errorCode);
+    }
+
+    [Theory]
+    [InlineData(Usage.Recipe)]
+    [InlineData(Usage.MealPlan)]
+    [InlineData(Usage.Inventory)]
+    [InlineData(Usage.ShoppingList)]
+    [InlineData(Usage.BaseOfOtherIngredient)]
+    public async Task Delete_UsedIngredient_IsSoftDeletedAndUsageStays(Usage usage)
+    {
+        AddExistingIngredient();
+        AddUsage(usage, _existingId, _units["pcs"]);
+
+        await using var db = NewContext();
+        var result = await CreateService(db).AdminDelete(_existingId);
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        (await check.Ingredients.SingleAsync(i => i.Id == _existingId)).IsDeleted.Should().BeTrue();
+        (await check.InventoryItems.CountAsync()).Should().Be(usage == Usage.Inventory ? 1 : 0);
+        (await check.ShoppingListItems.CountAsync()).Should().Be(usage == Usage.ShoppingList ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task Delete_UnusedIngredient_IsRemovedWithConversions()
+    {
+        AddExistingIngredient();
+
+        await using var db = NewContext();
+        var result = await CreateService(db).AdminDelete(_existingId);
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        (await check.Ingredients.AnyAsync()).Should().BeFalse();
+        (await check.IngredientUnits.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MissingIngredient_ReturnsNotFound()
+    {
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        ShouldFail(await service.AdminDelete(Guid.NewGuid()), 404, ApiErrors.Ingredient.NotFound);
+        ShouldFail(await service.AdminToggleApproval(Guid.NewGuid()), 404, ApiErrors.Ingredient.NotFound);
+        ShouldFail(await service.AdminToggleChecked(Guid.NewGuid()), 404, ApiErrors.Ingredient.NotFound);
+        ShouldFail(await UpdateExistingAsync(("pcs", 55)), 404, ApiErrors.Ingredient.NotFound);
+    }
+
+    [Fact]
+    public async Task Toggles_ReturnNewState()
+    {
+        AddExistingIngredient();
+        var before = await _db.Ingredients.AsNoTracking().SingleAsync(i => i.Id == _existingId);
+        await using var db = NewContext();
+        var service = CreateService(db);
+
+        var approval = await service.AdminToggleApproval(_existingId);
+        var isChecked = await service.AdminToggleChecked(_existingId);
+
+        approval.State.Should().Be(!before.IsApproved);
+        isChecked.State.Should().Be(!before.Checked);
+        await using var check = NewContext();
+        (await check.Ingredients.SingleAsync(i => i.Id == _existingId)).IsApproved.Should().Be(approval.State);
+    }
+
+    [Theory]
+    [InlineData(Usage.Recipe)]
+    [InlineData(Usage.MealPlan)]
+    [InlineData(Usage.Inventory)]
+    [InlineData(Usage.ShoppingList)]
+    public async Task Update_RemovingUnitInUse_IsRejected(Usage usage)
+    {
+        AddExistingIngredient();
+        AddUsage(usage, _existingId, _units["cup"]);
+
+        var result = await UpdateExistingAsync(("pcs", 60));
+
+        ShouldFail(result, 409, ApiErrors.Ingredient.InUse);
+        (await ConversionsAsync()).Should().BeEquivalentTo(new Dictionary<string, decimal> { ["pcs"] = 55, ["cup"] = 240 });
+    }
+
+    [Theory]
+    [InlineData(Usage.CookedMealPlan)]
+    [InlineData(Usage.PurchasedShoppingList)]
+    public async Task Update_RemovingUnitUsedOnlyInFinishedItems_IsAllowed(Usage usage)
+    {
+        AddExistingIngredient();
+        AddUsage(usage, _existingId, _units["cup"]);
+
+        var result = await UpdateExistingAsync(("pcs", 60));
+
+        result.Successful.Should().BeTrue();
+        (await ConversionsAsync()).Should().NotContainKey("cup");
+    }
+
+    [Fact]
+    public async Task Search_HidesDeletedAndOtherUsersUnapprovedIngredients()
+    {
+        var otherUserId = Guid.NewGuid();
+        _db.Users.Add(new User { Id = otherUserId, Email = "other@example.com", Name = "Other", Surname = "Cook", Role = "user", PasswordHash = "hash" });
+        Ingredient NewEgg(string name, Guid userId, bool isApproved, bool isDeleted) => new()
+        {
+            Id = Guid.NewGuid(), UserId = userId, DefaultUnitId = _units["g"], ShoppingCategoryId = _categoryId,
+            Names = new() { ["en"] = name }, IsApproved = isApproved, IsDeleted = isDeleted
+        };
+        _db.Ingredients.AddRange(
+            NewEgg("egg approved", otherUserId, true, false),
+            NewEgg("egg deleted", otherUserId, true, true),
+            NewEgg("egg unapproved other", otherUserId, false, false),
+            NewEgg("egg unapproved mine", _userId, false, false));
+        _db.SaveChanges();
+        foreach (var ingredient in _db.Ingredients.Local.Where(i => i.Names["en"].Contains("unapproved"))) ingredient.IsApproved = false;
+        _db.SaveChanges();
+
+        await using var db = NewContext();
+        var filter = new IngredientFilterParameters { SearchTerm = "egg", Amount = 20 };
+        var mine = await CreateService(db).GetFilteredPreviews(filter, _userId, "", "en");
+        var anonymous = await CreateService(db).GetFilteredPreviews(filter, null, "", "en");
+
+        mine.Select(i => i.Name).Should().BeEquivalentTo("egg approved", "egg unapproved mine");
+        anonymous.Select(i => i.Name).Should().BeEquivalentTo("egg approved");
+    }
+
+    [Fact]
+    public async Task Create_MissingName_IsRejected()
+    {
+        var dto = new IngredientCreateDto { Names = new() { ["cs"] = "Vejce" }, DefaultUnitId = _units["g"] };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        ShouldFail(result, 400, ApiErrors.Ingredient.InvalidData);
+    }
+
+    [Fact]
+    public async Task Create_DeletedBaseIngredient_IsRejected()
+    {
+        AddExistingIngredient();
+        _db.Ingredients.Single(i => i.Id == _existingId).IsDeleted = true;
+        _db.SaveChanges();
+        var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"], BaseIngredientId = _existingId };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        ShouldFail(result, 400, ApiErrors.Ingredient.InvalidData);
+    }
+
+    [Fact]
+    public async Task Create_ImageTooLarge_ReturnsImageErrorCode()
+    {
+        _images.SetReturnsDefault(Task.FromResult(new ImageProcessResult(false, 413, ErrorMessage: "too large")));
+        var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"] };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, Mock.Of<IFormFile>(f => f.Length == 10), Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        ShouldFail(result, 413, ApiErrors.Image.TooLarge);
+    }
+
+    [Fact]
+    public async Task Create_ReturnsIdOfApprovedIngredient()
+    {
+        var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"], ShoppingCategoryId = _categoryId };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        result.StatusCode.Should().Be(201);
+        await using var check = NewContext();
+        (await check.Ingredients.SingleAsync(i => i.Id == result.Id)).IsApproved.Should().BeTrue();
+    }
 }

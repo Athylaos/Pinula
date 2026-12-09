@@ -314,6 +314,47 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
+    private void DeleteIngredient(Guid ingredientId)
+    {
+        _db.Ingredients.Single(i => i.Id == ingredientId).IsDeleted = true;
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task Create_DeletedIngredient_IsRejectedAndSavesNothing()
+    {
+        DeleteIngredient(_eggId);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, CreateDto(Grams(_flourId, 100), Grams(_eggId, 50)));
+
+        ShouldFail(result, 404, ApiErrors.MealPlan.IngredientNotFound);
+        (await MealPlansAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Update_KeepsDeletedIngredientAlreadyInPlanButRejectsNewOne()
+    {
+        var planId = await CreatePlanAsync(Grams(_flourId, 100));
+        DeleteIngredient(_flourId);
+        DeleteIngredient(_eggId);
+
+        await using (var db = NewContext())
+        {
+            var kept = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Grams(_flourId, 200)));
+            kept.Successful.Should().BeTrue();
+        }
+
+        await using (var db = NewContext())
+        {
+            var added = await CreateService(db).UpdateMealPlanAsync(_groupId, planId, UpdateDto(planId, Grams(_flourId, 200), Grams(_eggId, 50)));
+            ShouldFail(added, 404, ApiErrors.MealPlan.IngredientNotFound);
+        }
+
+        (await PlanIngredientsAsync()).Should().ContainSingle(i => i.IngredientId == _flourId && i.Quantity == 200);
+    }
+
     private async Task RemoveFlourPieceConversionAsync()
     {
         _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));

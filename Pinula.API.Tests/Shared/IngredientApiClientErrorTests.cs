@@ -40,16 +40,79 @@ public class IngredientApiClientErrorTests
         result.ErrorCode.Should().BeNull();
     }
 
-    private static IngredientApiClient CreateClient(HttpStatusCode status, string body)
+    [Fact]
+    public async Task Create_Success_ReturnsId()
     {
-        var httpClient = new HttpClient(new StubHandler(status, body)) { BaseAddress = new Uri("https://api.test/") };
+        var id = Guid.NewGuid();
+        var client = CreateClient(HttpStatusCode.Created, $$"""{"successful":true,"statusCode":201,"id":"{{id}}"}""");
+
+        var result = await client.CreateIngredientAsync(new IngredientCreateDto(), null, null, null, null);
+
+        result.Successful.Should().BeTrue();
+        result.Id.Should().Be(id);
+    }
+
+    [Fact]
+    public async Task Create_WithoutData_ReturnsInvalidDataWithoutRequest()
+    {
+        var requests = 0;
+        var client = CreateClient(() =>
+        {
+            requests++;
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var result = await client.CreateIngredientAsync(null, null, null, null, null);
+
+        result.ErrorCode.Should().Be(ApiErrors.Ingredient.InvalidData);
+        requests.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Delete_HtmlBody_ReturnsGenericServerError()
+    {
+        var client = CreateClient(() => new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("<html></html>", Encoding.UTF8, "text/html") });
+
+        var result = await client.DeleteIngredientAsync(Guid.NewGuid());
+
+        result.ErrorCode.Should().Be(ApiErrors.Http.Server);
+    }
+
+    [Fact]
+    public async Task Toggle_Exception_ReturnsNetworkError()
+    {
+        var client = CreateClient(() => throw new HttpRequestException("connection refused"));
+
+        var result = await client.AdminToggleIngredientApprovalAsync(Guid.NewGuid());
+
+        result.Successful.Should().BeFalse();
+        result.ErrorCode.Should().Be(ApiErrors.Network);
+    }
+
+    [Fact]
+    public async Task Toggle_Success_ReturnsState()
+    {
+        var client = CreateClient(HttpStatusCode.OK, """{"successful":true,"statusCode":200,"state":true}""");
+
+        var result = await client.AdminToggleIngredientCheckedAsync(Guid.NewGuid());
+
+        result.Successful.Should().BeTrue();
+        result.State.Should().BeTrue();
+    }
+
+    private static IngredientApiClient CreateClient(HttpStatusCode status, string body) =>
+        CreateClient(() => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+
+    private static IngredientApiClient CreateClient(Func<HttpResponseMessage> respond)
+    {
+        var httpClient = new HttpClient(new StubHandler(respond)) { BaseAddress = new Uri("https://api.test/") };
         return new IngredientApiClient(httpClient, NullLogger<IngredientApiClient>.Instance,
             new OFFService(httpClient, NullLogger<OFFService>.Instance), Mock.Of<IUnitApiClient>(), Mock.Of<ILocalStorage>());
     }
 
-    private sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    private sealed class StubHandler(Func<HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+            Task.FromResult(respond());
     }
 }
