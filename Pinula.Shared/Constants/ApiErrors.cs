@@ -62,6 +62,23 @@ public static class ApiErrors
         public const string RecipeNotFound = "Error.MealPlan.RecipeNotFound";
     }
 
+    public static class Recipe
+    {
+        public const string NotFound = "Error.Recipe.NotFound";
+        public const string InvalidData = "Error.Recipe.InvalidData";
+        public const string NotOwner = "Error.Recipe.NotOwner";
+        public const string CreationNotAllowed = "Error.Recipe.CreationNotAllowed";
+    }
+
+    public static class Comment
+    {
+        public const string NotFound = "Error.Comment.NotFound";
+        public const string ParentNotFound = "Error.Comment.ParentNotFound";
+        public const string AlreadyRated = "Error.Comment.AlreadyRated";
+        public const string NotAllowed = "Error.Comment.NotAllowed";
+        public const string NotOwner = "Error.Comment.NotOwner";
+    }
+
     public static class Group
     {
         public const string AlreadyInGroup = "Error.Group.AlreadyInGroup";

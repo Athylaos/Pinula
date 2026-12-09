@@ -70,130 +70,30 @@ namespace Pinula.Shared.Services
 
         public async Task<GeneralResponse> SaveRecipeAsync(RecipeCreateDto createDto, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
-            {
-                using var content = new MultipartFormDataContent();
-                var recipeJson = JsonSerializer.Serialize(createDto);
-                content.Add(new StringContent(recipeJson, Encoding.UTF8, "application/json"), "recipeData");
-
-                if (photoStream is not null && photoName is not null && contentType is not null)
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
-
-                var response = await _httpClient.PostAsync($"{BaseUrl}/create", content);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while creating recipe.");
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
+            using var content = CreateRecipeContent(createDto, photoStream, photoName, contentType);
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/create", content), _logger, "creating recipe");
         }
 
         public async Task<GeneralResponse> UpdateRecipeAsync(RecipeCreateDto createDto, Guid recipeId, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
-            {
-                using var content = new MultipartFormDataContent();
-                var recipeJson = JsonSerializer.Serialize(createDto);
-                content.Add(new StringContent(recipeJson, Encoding.UTF8, "application/json"), "recipeData");
-
-                if (photoStream is not null && photoName is not null && contentType is not null)
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
-
-                var response = await _httpClient.PutAsync($"{BaseUrl}/update/{recipeId}", content);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while updating recipe {RecipeId}", recipeId);
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
+            using var content = CreateRecipeContent(createDto, photoStream, photoName, contentType);
+            return await ApiRequest.SendAsync(() => _httpClient.PutAsync($"{BaseUrl}/update/{recipeId}", content), _logger, "updating recipe");
         }
 
-        public async Task<GeneralResponse> DeleteRecipeAsync(Guid id)
-        {
-            try
-            {
-                var response = await _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}");
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error deleting recipe {RecipeId}", id);
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<GeneralResponse> DeleteRecipeAsync(Guid id) =>
+            ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}"), _logger, "deleting recipe");
 
-        public async Task<ToggleFavoriteResponse> ChangeFavoriteAsync(Guid recipeId)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/toggleFavorite/{recipeId}", null);
-                var result = await response.Content.ReadFromJsonAsync<ToggleFavoriteResponse>();
-                return result ?? new ToggleFavoriteResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling favorite for recipe {RecipeId}", recipeId);
-                return new ToggleFavoriteResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<ToggleFavoriteResponse> ChangeFavoriteAsync(Guid recipeId) =>
+            ApiRequest.SendAsync<ToggleFavoriteResponse>(() => _httpClient.PostAsync($"{BaseUrl}/toggleFavorite/{recipeId}", null), _logger, "toggling favorite recipe");
 
-        public async Task<CommentPostResponse> PostCommentAsync(CommentCreateDto comment)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/postComment", comment);
-                var result = await response.Content.ReadFromJsonAsync<CommentPostResponse>();
-                return result ?? new CommentPostResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while posting comment for recipe {RecipeId}", comment.RecipeId);
-                return new CommentPostResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<CommentPostResponse> PostCommentAsync(CommentCreateDto comment) =>
+            ApiRequest.SendAsync<CommentPostResponse>(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/postComment", comment), _logger, "posting comment");
 
-        public async Task<CommentDeleteResponse> UpdateCommentAsync(CommentCreateDto comment)
-        {
-            try
-            {
-                var response = await _httpClient.PutAsJsonAsync($"{BaseUrl}/updateComment/{comment.Id}", comment);
-                var result = await response.Content.ReadFromJsonAsync<CommentDeleteResponse>();
-                return result ?? new CommentDeleteResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while updating comment {CommentId}", comment.Id);
-                return new CommentDeleteResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<CommentDeleteResponse> UpdateCommentAsync(CommentCreateDto comment) =>
+            ApiRequest.SendAsync<CommentDeleteResponse>(() => _httpClient.PutAsJsonAsync($"{BaseUrl}/updateComment/{comment.Id}", comment), _logger, "updating comment");
 
-        public async Task<CommentDeleteResponse> DeleteCommentAsync(Guid commentId)
-        {
-            try
-            {
-                var response = await _httpClient.DeleteAsync($"{BaseUrl}/deleteComment/{commentId}");
-                var result = await response.Content.ReadFromJsonAsync<CommentDeleteResponse>();
-                return result ?? new CommentDeleteResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while removing comment {CommentId}", commentId);
-                return new CommentDeleteResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<CommentDeleteResponse> DeleteCommentAsync(Guid commentId) =>
+            ApiRequest.SendAsync<CommentDeleteResponse>(() => _httpClient.DeleteAsync($"{BaseUrl}/deleteComment/{commentId}"), _logger, "deleting comment");
 
         public async Task<List<AdminCommentDto>> GetAdminCommentsAsync()
         {
@@ -209,49 +109,28 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async Task<ToggleBoolResponse> AdminToggleRecipeApprovalAsync(Guid recipeId)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{recipeId}", null);
-                var result = await response.Content.ReadFromJsonAsync<ToggleBoolResponse>();
-                return result ?? new ToggleBoolResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling approval for recipe {RecipeId}", recipeId);
-                return new ToggleBoolResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<ToggleBoolResponse> AdminToggleRecipeApprovalAsync(Guid recipeId) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{recipeId}", null), _logger, "toggling recipe approval");
 
-        public async Task<ToggleBoolResponse> AdminToggleRecipeCheckedAsync(Guid recipeId)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleChecked/{recipeId}", null);
-                var result = await response.Content.ReadFromJsonAsync<ToggleBoolResponse>();
-                return result ?? new ToggleBoolResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling checked status for recipe {RecipeId}", recipeId);
-                return new ToggleBoolResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<ToggleBoolResponse> AdminToggleRecipeCheckedAsync(Guid recipeId) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleChecked/{recipeId}", null), _logger, "toggling recipe checked state");
 
-        public async Task<GeneralResponse> AdminToggleCommentApprovalAsync(Guid commentId)
+        public Task<GeneralResponse> AdminToggleCommentApprovalAsync(Guid commentId) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentApproval/{commentId}", null), _logger, "toggling comment approval");
+
+        private static MultipartFormDataContent CreateRecipeContent(RecipeCreateDto createDto, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
+            var content = new MultipartFormDataContent();
+            content.Add(new StringContent(JsonSerializer.Serialize(createDto), Encoding.UTF8, "application/json"), "recipeData");
+
+            if (photoStream is not null && photoName is not null && contentType is not null)
             {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentApproval/{commentId}", null);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
+                var fileContent = new StreamContent(photoStream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "image", photoName);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling approval for comment {CommentId}", commentId);
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
+
+            return content;
         }
     }
 }

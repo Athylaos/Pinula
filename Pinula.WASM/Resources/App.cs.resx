@@ -264,9 +264,6 @@
   <data name="CWarningSteps" xml:space="preserve">
     <value>Krok postupu vaření nemůže být prázdný</value>
   </data>
-  <data name="DeleteRecipeErrorMsg" xml:space="preserve">
-    <value>Odstranění receptu neproběhlo úspěšně, zkuste to znovu, nebo kontaktujte podporu.</value>
-  </data>
   <data name="ResultsIn" xml:space="preserve">
     <value>Výsledky v</value>
   </data>
@@ -1133,6 +1130,33 @@
   </data>
   <data name="Error.MealPlan.RecipeNotFound" xml:space="preserve">
     <value>Recept už neexistuje nebo není dostupný.</value>
+  </data>
+  <data name="Error.Recipe.NotFound" xml:space="preserve">
+    <value>Recept neexistuje nebo není dostupný.</value>
+  </data>
+  <data name="Error.Recipe.InvalidData" xml:space="preserve">
+    <value>Recept není správně vyplněný.</value>
+  </data>
+  <data name="Error.Recipe.NotOwner" xml:space="preserve">
+    <value>Tento recept může upravit jen jeho autor.</value>
+  </data>
+  <data name="Error.Recipe.CreationNotAllowed" xml:space="preserve">
+    <value>Nemáte oprávnění vytvářet recepty.</value>
+  </data>
+  <data name="Error.Comment.NotFound" xml:space="preserve">
+    <value>Komentář už neexistuje.</value>
+  </data>
+  <data name="Error.Comment.ParentNotFound" xml:space="preserve">
+    <value>Komentář, na který odpovídáte, už neexistuje.</value>
+  </data>
+  <data name="Error.Comment.AlreadyRated" xml:space="preserve">
+    <value>Tento recept jste už hodnotili.</value>
+  </data>
+  <data name="Error.Comment.NotAllowed" xml:space="preserve">
+    <value>Nemáte oprávnění komentovat.</value>
+  </data>
+  <data name="Error.Comment.NotOwner" xml:space="preserve">
+    <value>Tento komentář může upravit jen jeho autor.</value>
   </data>
   <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
     <value>Už jste členem skupiny.</value>

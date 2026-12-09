@@ -63,6 +63,13 @@ public static class HelperFunctions
                ?? string.Empty;
     }
 
+    public static string ImageErrorCode(int statusCode) => statusCode switch
+    {
+        413 => ApiErrors.Image.TooLarge,
+        415 => ApiErrors.Image.UnsupportedFormat,
+        _ => ApiErrors.Image.Invalid
+    };
+
     public static async Task<(IResult, User?, Group?)> AuthUserInGroup(ClaimsPrincipal user, PinulaDbContext db)
     {
         var userId = user.GetUserId();

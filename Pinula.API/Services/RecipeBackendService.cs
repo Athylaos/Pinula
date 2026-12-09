@@ -5,6 +5,7 @@ using Pinula.API.Context;
 using Pinula.API.Extensions;
 using Pinula.API.Interface;
 using Pinula.API.Models;
+using Pinula.API.Services;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
@@ -211,8 +212,9 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<GeneralResponse> CreateRecipeAsync(Guid userId, RecipeCreateDto dto, IFormFile? imageFile, string lang)
     {
         var dbUser = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (dbUser is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found." };
-        if (!dbUser.CanCreateRecipes) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        if (dbUser is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found.", ErrorCode = ApiErrors.Http.NotFound };
+        if (!dbUser.CanCreateRecipes) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "User is not allowed to create recipes.", ErrorCode = ApiErrors.Recipe.CreationNotAllowed };
+        if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
 
         string finalPhotoUrl = ImageConstants.DefaultRecipe;
         Guid newRecipeGuid = Guid.NewGuid();
@@ -220,14 +222,8 @@ public class RecipeBackendService : IRecipeBackendService
         if (imageFile is { Length: > 0 })
         {
             var processedImage = await ProcessAndSaveImageAsync(imageFile, newRecipeGuid);
-            if (processedImage.IsSuccess)
-            {
-                finalPhotoUrl = processedImage.FileName;
-            }
-            else
-            {
-                return new GeneralResponse { Successful = false, StatusCode = 400, Message = processedImage.Error };
-            }
+            if (!processedImage.IsSuccess) return ImageErrorResponse(processedImage.StatusCode, processedImage.Error);
+            finalPhotoUrl = processedImage.FileName;
         }
 
         var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
@@ -327,26 +323,22 @@ public class RecipeBackendService : IRecipeBackendService
 
     public async Task<GeneralResponse> UpdateRecipeAsync(Guid id, Guid userId, RecipeCreateDto dto, IFormFile? imageFile, string lang)
     {
-        var existingRecipe = await _db.Recipes.Include(r => r.Categories).FirstOrDefaultAsync(r => r.Id == id);
-        if (existingRecipe is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Recipe not found." };
-        if (existingRecipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        var existingRecipe = await _db.Recipes.Include(r => r.Categories).FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
+        if (existingRecipe is null) return RecipeNotFoundResponse<GeneralResponse>();
+        if (existingRecipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can edit the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
+        if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
 
         if (imageFile is { Length: > 0 })
         {
             var processedImage = await ProcessAndSaveImageAsync(imageFile, existingRecipe.Id);
-            if (processedImage.IsSuccess)
+            if (!processedImage.IsSuccess) return ImageErrorResponse(processedImage.StatusCode, processedImage.Error);
+
+            if (!string.IsNullOrEmpty(existingRecipe.PhotoUrl) && existingRecipe.PhotoUrl != ImageConstants.DefaultRecipe)
             {
-                if (!string.IsNullOrEmpty(existingRecipe.PhotoUrl) && existingRecipe.PhotoUrl != ImageConstants.DefaultRecipe)
-                {
-                    var oldFilePath = Path.Combine(_env.WebRootPath, "images", "recipes", existingRecipe.PhotoUrl);
-                    if (File.Exists(oldFilePath)) File.Delete(oldFilePath);
-                }
-                existingRecipe.PhotoUrl = processedImage.FileName;
+                var oldFilePath = Path.Combine(_env.WebRootPath, "images", "recipes", existingRecipe.PhotoUrl);
+                if (File.Exists(oldFilePath)) File.Delete(oldFilePath);
             }
-            else
-            {
-                return new GeneralResponse { Successful = false, StatusCode = 400, Message = processedImage.Error };
-            }
+            existingRecipe.PhotoUrl = processedImage.FileName;
         }
 
         try
@@ -441,15 +433,15 @@ public class RecipeBackendService : IRecipeBackendService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error occurred while updating recipe {RecipeId}", id);
-            return new GeneralResponse { Successful = false, StatusCode = 500, Message = "An error occurred while updating the recipe." };
+            return new GeneralResponse { Successful = false, StatusCode = 500, Message = "An error occurred while updating the recipe.", ErrorCode = ApiErrors.Http.Server };
         }
     }
 
     public async Task<GeneralResponse> DeleteRecipeAsync(Guid id, Guid userId)
     {
-        var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == id);
-        if (recipe is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Recipe not found" };
-        if (recipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
+        if (recipe is null) return RecipeNotFoundResponse<GeneralResponse>();
+        if (recipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can delete the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
 
         recipe.IsDeleted = true;
         await _db.SaveChangesAsync();
@@ -460,7 +452,7 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<ToggleFavoriteResponse> ToggleFavoriteAsync(Guid recipeId, Guid userId)
     {
         var recipeExists = await _db.Recipes.AnyAsync(r => r.Id == recipeId);
-        if (!recipeExists) return new ToggleFavoriteResponse { Successful = false, StatusCode = 404, Message = "Recipe not found" };
+        if (!recipeExists) return RecipeNotFoundResponse<ToggleFavoriteResponse>();
 
         var favorite = await _db.RecipeUsers.FirstOrDefaultAsync(ru => ru.RecipeId == recipeId && ru.UserId == userId);
 
@@ -479,23 +471,22 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<CommentPostResponse> PostCommentAsync(Guid userId, CommentCreateDto dto, string lang)
     {
         var dbUser = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (dbUser is null) return new CommentPostResponse { Successful = false, StatusCode = 404, Message = "User not found." };
-        if (!dbUser.CanComment) return new CommentPostResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        if (dbUser is null) return new CommentPostResponse { Successful = false, StatusCode = 404, Message = "User not found.", ErrorCode = ApiErrors.Http.NotFound };
+        if (!dbUser.CanComment) return CommentNotAllowedResponse<CommentPostResponse>();
 
-        var exists = await _db.Recipes.AnyAsync(r => r.Id == dto.RecipeId);
-        if (!exists) return new CommentPostResponse { Successful = false, StatusCode = 404, Message = "Recipe not found" };
+        if (!await CanViewRecipeAsync(dto.RecipeId, dbUser)) return RecipeNotFoundResponse<CommentPostResponse>();
 
         if (dto.ParentCommentId.HasValue)
         {
-            if (!await _db.Comments.AnyAsync(c => c.Id == dto.ParentCommentId))
-                return new CommentPostResponse { Successful = false, StatusCode = 400, Message = "Parent comment not found." };
+            if (!await _db.Comments.AnyAsync(c => c.Id == dto.ParentCommentId && c.RecipeId == dto.RecipeId))
+                return new CommentPostResponse { Successful = false, StatusCode = 404, Message = "Parent comment not found.", ErrorCode = ApiErrors.Comment.ParentNotFound };
             dto.Rating = null;
         }
 
         if (dto.Rating.HasValue)
         {
             var alreadyRated = await _db.Comments.AnyAsync(c => c.RecipeId == dto.RecipeId && c.UserId == userId && c.Rating != null && c.IsApproved);
-            if (alreadyRated) return new CommentPostResponse { Successful = false, StatusCode = 400, Message = "You have already rated this recipe." };
+            if (alreadyRated) return new CommentPostResponse { Successful = false, StatusCode = 409, Message = "You have already rated this recipe.", ErrorCode = ApiErrors.Comment.AlreadyRated };
         }
 
         var commentDb = new Comment
@@ -559,9 +550,9 @@ public class RecipeBackendService : IRecipeBackendService
 
     public async Task<CommentDeleteResponse> DeleteCommentAsync(Guid commentId, Guid userId)
     {
-        var comment = await _db.Comments.FirstOrDefaultAsync(c => c.Id == commentId);
-        if (comment == null) return new CommentDeleteResponse { Successful = false, StatusCode = 404, Message = "Not found" };
-        if (comment.UserId != userId) return new CommentDeleteResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        var comment = await _db.Comments.FirstOrDefaultAsync(c => c.Id == commentId && !c.IsDeleted);
+        if (comment == null) return CommentNotFoundResponse<CommentDeleteResponse>();
+        if (comment.UserId != userId) return CommentNotOwnerResponse<CommentDeleteResponse>();
 
         comment.IsDeleted = true;
         comment.Rating = null;
@@ -573,11 +564,12 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<CommentDeleteResponse> UpdateCommentAsync(Guid commentId, Guid userId, CommentCreateDto dto)
     {
         var dbUser = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (dbUser is null || !dbUser.CanComment) return new CommentDeleteResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        if (dbUser is null || !dbUser.CanComment) return CommentNotAllowedResponse<CommentDeleteResponse>();
 
-        var commentDb = await _db.Comments.FirstOrDefaultAsync(c => c.Id == commentId);
-        if (commentDb is null) return new CommentDeleteResponse { Successful = false, StatusCode = 404, Message = "Not found" };
-        if (commentDb.UserId != userId || !commentDb.IsApproved) return new CommentDeleteResponse { Successful = false, StatusCode = 403, Message = "Forbidden" };
+        var commentDb = await _db.Comments.FirstOrDefaultAsync(c => c.Id == commentId && !c.IsDeleted);
+        if (commentDb is null) return CommentNotFoundResponse<CommentDeleteResponse>();
+        if (commentDb.UserId != userId) return CommentNotOwnerResponse<CommentDeleteResponse>();
+        if (!commentDb.IsApproved) return CommentNotAllowedResponse<CommentDeleteResponse>();
 
         bool isRatingChanged = commentDb.Rating != dto.Rating;
 
@@ -606,7 +598,7 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<ToggleBoolResponse> AdminToggleApprovalAsync(Guid recipeId)
     {
         var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == recipeId);
-        if (recipe is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+        if (recipe is null) return RecipeNotFoundResponse<ToggleBoolResponse>();
 
         recipe.IsApproved = !recipe.IsApproved;
         await _db.SaveChangesAsync();
@@ -616,7 +608,7 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<ToggleBoolResponse> AdminToggleCheckedAsync(Guid recipeId)
     {
         var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == recipeId);
-        if (recipe is null) return new ToggleBoolResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+        if (recipe is null) return RecipeNotFoundResponse<ToggleBoolResponse>();
 
         recipe.Checked = !recipe.Checked;
         await _db.SaveChangesAsync();
@@ -645,7 +637,7 @@ public class RecipeBackendService : IRecipeBackendService
     public async Task<GeneralResponse> AdminToggleCommentApprovalAsync(Guid commentId)
     {
         var comment = await _db.Comments.FirstOrDefaultAsync(c => c.Id == commentId);
-        if (comment is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Not found" };
+        if (comment is null) return CommentNotFoundResponse<GeneralResponse>();
 
         comment.IsApproved = !comment.IsApproved;
 
@@ -662,6 +654,32 @@ public class RecipeBackendService : IRecipeBackendService
     }
 
     //Private
+
+    private static bool IsValidRecipe(RecipeCreateDto dto) =>
+        !string.IsNullOrWhiteSpace(dto.Title)
+        && dto.CookingTime > 0
+        && dto.ServingsAmount > 0
+        && dto.RecipeIngredients.Count > 0
+        && dto.RecipeIngredients.All(i => i.Quantity > 0)
+        && dto.RecipeSteps.All(s => !string.IsNullOrWhiteSpace(s.Description));
+
+    private static GeneralResponse InvalidRecipeDataResponse() =>
+        new() { Successful = false, StatusCode = 400, Message = "Recipe data are invalid.", ErrorCode = ApiErrors.Recipe.InvalidData };
+
+    private static GeneralResponse ImageErrorResponse(int statusCode, string message) =>
+        new() { Successful = false, StatusCode = statusCode, Message = message, ErrorCode = HelperFunctions.ImageErrorCode(statusCode) };
+
+    private static T RecipeNotFoundResponse<T>() where T : GeneralResponse, new() =>
+        new() { Successful = false, StatusCode = 404, Message = "Recipe not found.", ErrorCode = ApiErrors.Recipe.NotFound };
+
+    private static T CommentNotFoundResponse<T>() where T : GeneralResponse, new() =>
+        new() { Successful = false, StatusCode = 404, Message = "Comment not found.", ErrorCode = ApiErrors.Comment.NotFound };
+
+    private static T CommentNotOwnerResponse<T>() where T : GeneralResponse, new() =>
+        new() { Successful = false, StatusCode = 403, Message = "Only the author can change the comment.", ErrorCode = ApiErrors.Comment.NotOwner };
+
+    private static T CommentNotAllowedResponse<T>() where T : GeneralResponse, new() =>
+        new() { Successful = false, StatusCode = 403, Message = "User is not allowed to comment.", ErrorCode = ApiErrors.Comment.NotAllowed };
 
     private async Task<CommentDeleteResponse> RecalculateRecipeRating(Guid recipeId, Guid userId)
     {
@@ -687,7 +705,7 @@ public class RecipeBackendService : IRecipeBackendService
         };
     }
 
-    private async Task<(bool IsSuccess, string FileName, string Error)> ProcessAndSaveImageAsync(IFormFile imageFile, Guid? id)
+    private async Task<(bool IsSuccess, int StatusCode, string FileName, string Error)> ProcessAndSaveImageAsync(IFormFile imageFile, Guid? id)
     {
         var customName = id.HasValue ? $"{id}_{Guid.NewGuid()}" : null;
 
@@ -699,7 +717,7 @@ public class RecipeBackendService : IRecipeBackendService
             resizeType: ImageResizeType.Max,
             customFileNameWithoutExt: customName);
 
-        return (result.Successful, result.FileName ?? string.Empty, result.ErrorMessage ?? string.Empty);
+        return (result.Successful, result.StatusCode, result.FileName ?? string.Empty, result.ErrorMessage ?? string.Empty);
     }
 
     private static string GetMacrosLabel(decimal? Calories, decimal? Proteins, decimal? Fats, decimal? Carbohydrates)

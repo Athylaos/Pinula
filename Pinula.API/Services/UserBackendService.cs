@@ -185,7 +185,7 @@ namespace Pinula.API.Services
                         defaultFileName: ImageConstants.DefaultAvatar);
 
                     if (!uploadResult.Successful)
-                        return new GeneralResponse { Successful = false, StatusCode = uploadResult.StatusCode, Message = uploadResult.ErrorMessage!, ErrorCode = ImageErrorCode(uploadResult.StatusCode) };
+                        return new GeneralResponse { Successful = false, StatusCode = uploadResult.StatusCode, Message = uploadResult.ErrorMessage!, ErrorCode = HelperFunctions.ImageErrorCode(uploadResult.StatusCode) };
 
                     dbUser.AvatarUrl = uploadResult.FileName!;
                 }
@@ -410,13 +410,6 @@ namespace Pinula.API.Services
 
         private static T RequiredFieldsResponse<T>() where T : GeneralResponse, new() =>
             new() { StatusCode = 400, Message = "Required fields are missing.", ErrorCode = ApiErrors.Validation.RequiredFields };
-
-        private static string ImageErrorCode(int statusCode) => statusCode switch
-        {
-            413 => ApiErrors.Image.TooLarge,
-            415 => ApiErrors.Image.UnsupportedFormat,
-            _ => ApiErrors.Image.Invalid
-        };
 
         private static string GenerateVerificationCode() =>
             RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6");

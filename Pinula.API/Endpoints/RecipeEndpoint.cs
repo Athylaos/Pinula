@@ -41,7 +41,9 @@ namespace Pinula.API.Endpoints
                 Guid? currentUserId = user.Identity?.IsAuthenticated == true ? user.GetUserId() : null;
 
                 var recipe = await service.GetRecipeDetailsAsync(recipeId, currentUserId, baseUrl, lang);
-                return recipe != null ? Results.Ok(recipe) : Results.NotFound();
+                return recipe != null
+                    ? Results.Ok(recipe)
+                    : Results.Json(new GeneralResponse { StatusCode = 404, Message = "Recipe not found.", ErrorCode = ApiErrors.Recipe.NotFound }, statusCode: 404);
             });
 
             //---------------------------------------------------------------Create recipe
@@ -50,11 +52,8 @@ namespace Pinula.API.Endpoints
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 
                 var form = await request.ReadFormAsync();
-                var dtoStr = form["recipeData"];
-                if (string.IsNullOrEmpty(dtoStr)) return Results.BadRequest("Missing recipe data.");
-
-                var dto = JsonSerializer.Deserialize<RecipeCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (dto == null) return Results.BadRequest("Invalid recipe data.");
+                var dto = ReadRecipeData(form);
+                if (dto == null) return InvalidRecipeDataResult();
 
                 var file = form.Files.GetFile("image");
 
@@ -68,11 +67,8 @@ namespace Pinula.API.Endpoints
                 string lang = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
 
                 var form = await request.ReadFormAsync();
-                var dtoStr = form["recipeData"];
-                if (string.IsNullOrEmpty(dtoStr)) return Results.BadRequest("Missing recipe data.");
-
-                var dto = JsonSerializer.Deserialize<RecipeCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (dto == null) return Results.BadRequest("Invalid recipe data.");
+                var dto = ReadRecipeData(form);
+                if (dto == null) return InvalidRecipeDataResult();
 
                 var file = form.Files.GetFile("image");
 
@@ -139,6 +135,24 @@ namespace Pinula.API.Endpoints
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
         }
+
+        private static RecipeCreateDto? ReadRecipeData(IFormCollection form)
+        {
+            var dtoStr = form["recipeData"];
+            if (string.IsNullOrEmpty(dtoStr)) return null;
+
+            try
+            {
+                return JsonSerializer.Deserialize<RecipeCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        private static IResult InvalidRecipeDataResult() =>
+            Results.Json(new GeneralResponse { StatusCode = 400, Message = "Invalid recipe data.", ErrorCode = ApiErrors.Recipe.InvalidData }, statusCode: 400);
 
         public static string GetMacrosLabel(decimal? Calories, decimal? Proteins, decimal? Fats, decimal? Carbohydrates)
         {

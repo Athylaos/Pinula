@@ -264,9 +264,6 @@
   <data name="CWarningSteps" xml:space="preserve">
     <value>Cooking step can't be empty</value>
   </data>
-  <data name="DeleteRecipeErrorMsg" xml:space="preserve">
-    <value>Deleting your's recipe was't succesfull, try again or contact support.</value>
-  </data>
   <data name="ResultsIn" xml:space="preserve">
     <value>Results in</value>
   </data>
@@ -1133,6 +1130,33 @@
   </data>
   <data name="Error.MealPlan.RecipeNotFound" xml:space="preserve">
     <value>The recipe no longer exists or is not available.</value>
+  </data>
+  <data name="Error.Recipe.NotFound" xml:space="preserve">
+    <value>The recipe does not exist or is not available.</value>
+  </data>
+  <data name="Error.Recipe.InvalidData" xml:space="preserve">
+    <value>The recipe is not filled in correctly.</value>
+  </data>
+  <data name="Error.Recipe.NotOwner" xml:space="preserve">
+    <value>Only the author can change this recipe.</value>
+  </data>
+  <data name="Error.Recipe.CreationNotAllowed" xml:space="preserve">
+    <value>You are not allowed to create recipes.</value>
+  </data>
+  <data name="Error.Comment.NotFound" xml:space="preserve">
+    <value>The comment no longer exists.</value>
+  </data>
+  <data name="Error.Comment.ParentNotFound" xml:space="preserve">
+    <value>The comment you are replying to no longer exists.</value>
+  </data>
+  <data name="Error.Comment.AlreadyRated" xml:space="preserve">
+    <value>You have already rated this recipe.</value>
+  </data>
+  <data name="Error.Comment.NotAllowed" xml:space="preserve">
+    <value>You are not allowed to comment.</value>
+  </data>
+  <data name="Error.Comment.NotOwner" xml:space="preserve">
+    <value>Only the author can change this comment.</value>
   </data>
   <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
     <value>You are already a member of a group.</value>
