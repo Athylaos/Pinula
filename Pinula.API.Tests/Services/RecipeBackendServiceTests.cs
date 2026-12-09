@@ -1,0 +1,345 @@
+using FluentAssertions;
+using Mapster;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using Pinula.API.Context;
+using Pinula.API.Interface;
+using Pinula.API.Models;
+using Pinula.API.Services;
+using Pinula.API.Tests.TestHelpers;
+using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
+
+namespace Pinula.API.Tests.Services;
+
+public class RecipeBackendServiceTests : IDisposable
+{
+    private readonly PinulaDbContext _db;
+    private readonly SqliteConnection _connection;
+    private readonly Guid _groupId = Guid.NewGuid();
+    private readonly Guid _otherGroupId = Guid.NewGuid();
+    private readonly Guid _authorId = Guid.NewGuid();
+    private readonly Guid _viewerId = Guid.NewGuid();
+    private readonly Guid _adminId = Guid.NewGuid();
+    private readonly Guid _pieceId = Guid.NewGuid();
+
+    static RecipeBackendServiceTests()
+    {
+        TypeAdapterConfig.GlobalSettings.Apply(new MappingConfig());
+    }
+
+    public RecipeBackendServiceTests()
+    {
+        (_db, _connection) = TestDbContextFactory.CreateInMemoryDbContext();
+
+        _db.Groups.AddRange(
+            new Group { Id = _groupId, Name = "Home", InviteCode = "AAAA-BBBB-CCCC" },
+            new Group { Id = _otherGroupId, Name = "Other", InviteCode = "DDDD-EEEE-FFFF" });
+        _db.Users.AddRange(
+            NewUser(_authorId, "author@example.com", "user", _otherGroupId),
+            NewUser(_viewerId, "viewer@example.com", "user", _groupId),
+            NewUser(_adminId, "admin@example.com", Roles.Admin, null));
+        _db.Units.Add(new Unit { Id = _pieceId, Code = "pc" });
+        _db.SaveChanges();
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    private static User NewUser(Guid id, string email, string role, Guid? groupId) => new()
+    {
+        Id = id, Email = email, Name = "Test", Surname = "User", Role = role, PasswordHash = "hash", GroupId = groupId
+    };
+
+    private RecipeBackendService CreateService() =>
+        new(_db, Mock.Of<IWebHostEnvironment>(), Mock.Of<ITranslationService>(), Mock.Of<IImageProcessingService>(), NullLogger<RecipeBackendService>.Instance);
+
+    private Guid AddRecipe(bool isApproved, bool isDeleted)
+    {
+        var id = Guid.NewGuid();
+        _db.Recipes.Add(new Recipe { Id = id, UserId = _authorId, PhotoUrl = "r.png", ServingUnitId = _pieceId, IsApproved = isApproved, IsDeleted = isDeleted });
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+        return id;
+    }
+
+    private void AddMealPlan(Guid recipeId, Guid groupId)
+    {
+        _db.MealPlans.Add(new MealPlan { Id = Guid.NewGuid(), RecipeId = recipeId, GroupId = groupId, Date = DateTime.UtcNow, MealType = MealType.Lunch, Servings = 1 });
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+    }
+
+    private Task<RecipeDetailsDto?> GetAsync(Guid recipeId, Guid? userId) =>
+        CreateService().GetRecipeDetailsAsync(recipeId, userId, "http://localhost", "en");
+
+    [Fact]
+    public async Task GetDetails_NonExistingRecipe_ReturnsNull()
+    {
+        (await GetAsync(Guid.NewGuid(), _viewerId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetDetails_ApprovedRecipe_IsVisibleToAnonymous()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+
+        (await GetAsync(recipeId, null)).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task GetDetails_UnavailableRecipe_IsHiddenFromOtherUsersAndAnonymous(bool isApproved, bool isDeleted)
+    {
+        var recipeId = AddRecipe(isApproved, isDeleted);
+
+        (await GetAsync(recipeId, null)).Should().BeNull();
+        (await GetAsync(recipeId, _viewerId)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetDetails_UnapprovedRecipe_IsVisibleToAuthor()
+    {
+        var recipeId = AddRecipe(isApproved: false, isDeleted: false);
+
+        (await GetAsync(recipeId, _authorId)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetDetails_DeletedRecipe_IsHiddenFromAuthor()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: true);
+
+        (await GetAsync(recipeId, _authorId)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task GetDetails_UnavailableRecipe_IsVisibleToAdmin(bool isApproved, bool isDeleted)
+    {
+        var recipeId = AddRecipe(isApproved, isDeleted);
+
+        (await GetAsync(recipeId, _adminId)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetDetails_DeletedRecipeInGroupMealPlan_IsVisibleToGroupMember()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: true);
+        AddMealPlan(recipeId, _groupId);
+
+        (await GetAsync(recipeId, _viewerId)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetDetails_DeletedRecipeInOtherGroupMealPlan_IsHidden()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: true);
+        AddMealPlan(recipeId, _otherGroupId);
+
+        (await GetAsync(recipeId, _viewerId)).Should().BeNull();
+    }
+
+    private Guid AddComment(Guid recipeId, Guid userId, short? rating = null, bool isApproved = true)
+    {
+        var id = Guid.NewGuid();
+        _db.Comments.Add(new Comment { Id = id, RecipeId = recipeId, UserId = userId, Text = "text", Rating = rating, IsApproved = isApproved, CreatedAt = DateTime.UtcNow });
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+        return id;
+    }
+
+    private void RevokePermissions(Guid userId)
+    {
+        var user = _db.Users.Single(u => u.Id == userId);
+        user.CanComment = false;
+        user.CanCreateRecipes = false;
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+    }
+
+    private RecipeCreateDto ValidRecipeDto() => new()
+    {
+        Title = "Soup", CookingTime = 10, ServingsAmount = 2, ServingUnit = _pieceId, Difficulty = 1,
+        RecipeIngredients = [new RecipeIngredientDisplayDto { Ingredient = new() { Id = Guid.NewGuid() }, Unit = new() { Id = _pieceId }, Quantity = 1 }],
+        RecipeSteps = [new RecipeStepDisplayDto { StepNumber = 1, Description = "Cook" }]
+    };
+
+    private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
+    {
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(statusCode);
+        result.ErrorCode.Should().Be(errorCode);
+    }
+
+    [Fact]
+    public async Task Create_UserWithoutPermission_IsRejected()
+    {
+        RevokePermissions(_authorId);
+
+        var result = await CreateService().CreateRecipeAsync(_authorId, ValidRecipeDto(), null, "en");
+
+        ShouldFail(result, 403, ApiErrors.Recipe.CreationNotAllowed);
+        _db.Recipes.Should().BeEmpty();
+    }
+
+    public static TheoryData<Action<RecipeCreateDto>> InvalidRecipeChanges => new()
+    {
+        dto => dto.Title = " ",
+        dto => dto.CookingTime = 0,
+        dto => dto.ServingsAmount = 0,
+        dto => dto.RecipeIngredients.Clear(),
+        dto => dto.RecipeIngredients[0].Quantity = 0,
+        dto => dto.RecipeSteps[0].Description = ""
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidRecipeChanges))]
+    public async Task Create_InvalidData_IsRejected(Action<RecipeCreateDto> change)
+    {
+        var dto = ValidRecipeDto();
+        change(dto);
+
+        var result = await CreateService().CreateRecipeAsync(_authorId, dto, null, "en");
+
+        ShouldFail(result, 400, ApiErrors.Recipe.InvalidData);
+        _db.Recipes.Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidRecipeChanges))]
+    public async Task Update_InvalidData_IsRejected(Action<RecipeCreateDto> change)
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var dto = ValidRecipeDto();
+        change(dto);
+
+        var result = await CreateService().UpdateRecipeAsync(recipeId, _authorId, dto, null, "en");
+
+        ShouldFail(result, 400, ApiErrors.Recipe.InvalidData);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateAndDelete_MissingOrDeletedRecipe_ReturnRecipeNotFound(bool exists)
+    {
+        var recipeId = exists ? AddRecipe(isApproved: true, isDeleted: true) : Guid.NewGuid();
+        var service = CreateService();
+
+        ShouldFail(await service.UpdateRecipeAsync(recipeId, _authorId, ValidRecipeDto(), null, "en"), 404, ApiErrors.Recipe.NotFound);
+        ShouldFail(await service.DeleteRecipeAsync(recipeId, _authorId), 404, ApiErrors.Recipe.NotFound);
+    }
+
+    [Fact]
+    public async Task UpdateAndDelete_OtherUsersRecipe_ReturnNotOwner()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var service = CreateService();
+
+        ShouldFail(await service.UpdateRecipeAsync(recipeId, _viewerId, ValidRecipeDto(), null, "en"), 403, ApiErrors.Recipe.NotOwner);
+        ShouldFail(await service.DeleteRecipeAsync(recipeId, _viewerId), 403, ApiErrors.Recipe.NotOwner);
+        (await _db.Recipes.SingleAsync(r => r.Id == recipeId)).IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ToggleFavoriteAndAdminToggles_MissingRecipe_ReturnRecipeNotFound()
+    {
+        var service = CreateService();
+
+        ShouldFail(await service.ToggleFavoriteAsync(Guid.NewGuid(), _viewerId), 404, ApiErrors.Recipe.NotFound);
+        ShouldFail(await service.AdminToggleApprovalAsync(Guid.NewGuid()), 404, ApiErrors.Recipe.NotFound);
+        ShouldFail(await service.AdminToggleCheckedAsync(Guid.NewGuid()), 404, ApiErrors.Recipe.NotFound);
+    }
+
+    [Fact]
+    public async Task PostComment_UserWithoutPermission_IsRejected()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        RevokePermissions(_viewerId);
+
+        var result = await CreateService().PostCommentAsync(_viewerId, new CommentCreateDto { RecipeId = recipeId, Text = "Nice" }, "en");
+
+        ShouldFail(result, 403, ApiErrors.Comment.NotAllowed);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PostComment_UnavailableRecipe_ReturnsRecipeNotFound(bool exists, bool isApproved)
+    {
+        var recipeId = exists ? AddRecipe(isApproved, isDeleted: isApproved) : Guid.NewGuid();
+
+        var result = await CreateService().PostCommentAsync(_viewerId, new CommentCreateDto { RecipeId = recipeId, Text = "Nice" }, "en");
+
+        ShouldFail(result, 404, ApiErrors.Recipe.NotFound);
+        _db.Comments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task PostComment_ParentFromOtherRecipe_ReturnsParentNotFound()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var otherRecipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var parentId = AddComment(otherRecipeId, _authorId);
+
+        var result = await CreateService().PostCommentAsync(_viewerId, new CommentCreateDto { RecipeId = recipeId, Text = "Reply", ParentCommentId = parentId }, "en");
+
+        ShouldFail(result, 404, ApiErrors.Comment.ParentNotFound);
+    }
+
+    [Fact]
+    public async Task PostComment_SecondRating_ReturnsAlreadyRated()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        AddComment(recipeId, _viewerId, rating: 4);
+
+        var result = await CreateService().PostCommentAsync(_viewerId, new CommentCreateDto { RecipeId = recipeId, Text = "Again", Rating = 5 }, "en");
+
+        ShouldFail(result, 409, ApiErrors.Comment.AlreadyRated);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteComment_MissingComment_ReturnCommentNotFound()
+    {
+        var service = CreateService();
+
+        ShouldFail(await service.UpdateCommentAsync(Guid.NewGuid(), _viewerId, new CommentCreateDto { Text = "x" }), 404, ApiErrors.Comment.NotFound);
+        ShouldFail(await service.DeleteCommentAsync(Guid.NewGuid(), _viewerId), 404, ApiErrors.Comment.NotFound);
+        ShouldFail(await service.AdminToggleCommentApprovalAsync(Guid.NewGuid()), 404, ApiErrors.Comment.NotFound);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteComment_OtherUsersComment_ReturnNotOwner()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var commentId = AddComment(recipeId, _authorId);
+        var service = CreateService();
+
+        ShouldFail(await service.UpdateCommentAsync(commentId, _viewerId, new CommentCreateDto { Text = "x" }), 403, ApiErrors.Comment.NotOwner);
+        ShouldFail(await service.DeleteCommentAsync(commentId, _viewerId), 403, ApiErrors.Comment.NotOwner);
+        (await _db.Comments.SingleAsync(c => c.Id == commentId)).IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateComment_UnapprovedComment_ReturnsNotAllowed()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var commentId = AddComment(recipeId, _viewerId, isApproved: false);
+
+        var result = await CreateService().UpdateCommentAsync(commentId, _viewerId, new CommentCreateDto { Text = "x" });
+
+        ShouldFail(result, 403, ApiErrors.Comment.NotAllowed);
+    }
+}
