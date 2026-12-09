@@ -116,4 +116,15 @@ This document records the core architectural decisions made during the design an
     * **Negative:** Limits are per IP, so slow enumeration from many addresses is still possible. Registration also reveals a taken email on its own (`Error.Auth.EmailAlreadyRegistered`). Verification emails are sent inside the request, so response time can still differ between existing and unknown accounts until sending moves to an outbox.
 * **Alternatives considered:** A neutral response ("if an account exists, we sent a code") would give worse UX for typos, would still leak through timing until the outbox exists, and registration would need its own redesign. CAPTCHA adds a third-party dependency and friction for every user, with no observed abuse to justify it.
 * **Revisit when:** an email outbox is introduced, or logs or the rate limiter show abuse of these endpoints.
-*
+
+---
+
+## ADR-011: Per-group PostgreSQL advisory lock for stock, allocation and meal plan changes
+
+* **Status:** Accepted
+* **Context:** Pantry stock, meal plan allocations and shopping list items of one group depend on each other. Two requests from the same household running at once (one person cooks while another edits the plan or moves purchases to the pantry) can both read the old state and write conflicting results, such as stock allocated twice or a cooked meal getting new allocations.
+* **Decision:** Every operation that changes or deletes existing stock, allocations or shopping items runs through `ExecuteLockedAsync` (`Pinula.API/Extensions/GroupLockExtensions.cs`). It opens a `ReadCommitted` transaction, takes `pg_advisory_xact_lock(hashtextextended(groupId, 0))` through `IGroupLock` (`PostgresGroupLock`) before reading anything, runs the operation, and commits. The lock is released automatically at commit or rollback. Creating independent rows and read-only queries are not locked.
+* **Consequences & Trade-offs:**
+    * **Positive:** Check-then-act sequences are safe without retry logic, and the rule is simple: lock first, then read.
+    * **Negative:** The lock cannot be nested (a locked method can not call another locked method). It is PostgreSQL-specific, so the real behaviour is verified manually. Someone who holds a lock for a long time makes the entire group wait.
+* **Revisit when:** the API runs with `EnableRetryOnFailure`, or lock waits show up in logs or response times.
