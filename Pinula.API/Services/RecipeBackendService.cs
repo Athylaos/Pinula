@@ -108,6 +108,12 @@ public class RecipeBackendService : IRecipeBackendService
 
     public async Task<RecipeDetailsDto?> GetRecipeDetailsAsync(Guid recipeId, Guid? currentUserId, string baseUrl, string lang)
     {
+        var userDb = currentUserId.HasValue && currentUserId != Guid.Empty
+            ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId)
+            : null;
+
+        if (!await CanViewRecipeAsync(recipeId, userDb)) return null;
+
         var recipeDb = await _db.Recipes.AsNoTrackingWithIdentityResolution()
             .Include(r => r.User)
             .Include(r => r.ServingUnit)
@@ -156,9 +162,6 @@ public class RecipeBackendService : IRecipeBackendService
         }
         recipe.Comments = rootComments;
 
-        if (currentUserId == null || currentUserId == Guid.Empty) return recipe;
-
-        var userDb = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId);
         if (userDb is null) return recipe;
 
         recipe.UserAlreadyRated = allComments.Any(c => c.UserId == currentUserId && c.Rating != null && c.IsApproved);
@@ -190,6 +193,19 @@ public class RecipeBackendService : IRecipeBackendService
         }
 
         return recipe;
+    }
+
+    private Task<bool> CanViewRecipeAsync(Guid recipeId, User? user)
+    {
+        if (user?.Role == Roles.Admin) return _db.Recipes.AnyAsync(r => r.Id == recipeId);
+
+        var userId = user?.Id;
+        var groupId = user?.GroupId;
+
+        return _db.Recipes.AnyAsync(r => r.Id == recipeId && (
+            (r.IsApproved && !r.IsDeleted) ||
+            (userId != null && r.UserId == userId && !r.IsDeleted) ||
+            (groupId != null && r.MealPlans.Any(mp => mp.GroupId == groupId))));
     }
 
     public async Task<GeneralResponse> CreateRecipeAsync(Guid userId, RecipeCreateDto dto, IFormFile? imageFile, string lang)
