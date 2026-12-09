@@ -136,6 +136,9 @@ public class MealPlanBackendService : IMealPlanBackendService
         var users = await _db.Users.Where(u => dto.UsersId.Contains(u.Id) && u.GroupId == groupId).ToListAsync();
         if (!users.Any()) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "At least one user from the group has to be selected.", ErrorCode = ApiErrors.MealPlan.NoUsersSelected };
 
+        var recipeAvailable = await _db.Recipes.AnyAsync(r => r.Id == dto.RecipeId && r.IsApproved && !r.IsDeleted);
+        if (!recipeAvailable) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Recipe not found.", ErrorCode = ApiErrors.MealPlan.RecipeNotFound };
+
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 

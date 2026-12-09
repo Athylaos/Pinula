@@ -1131,6 +1131,9 @@
   <data name="Error.MealPlan.UnitNotFound" xml:space="preserve">
     <value>Některá z jednotek už neexistuje.</value>
   </data>
+  <data name="Error.MealPlan.RecipeNotFound" xml:space="preserve">
+    <value>Recept už neexistuje nebo není dostupný.</value>
+  </data>
   <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
     <value>Už jste členem skupiny.</value>
   </data>

@@ -1131,6 +1131,9 @@
   <data name="Error.MealPlan.UnitNotFound" xml:space="preserve">
     <value>One of the units no longer exists.</value>
   </data>
+  <data name="Error.MealPlan.RecipeNotFound" xml:space="preserve">
+    <value>The recipe no longer exists or is not available.</value>
+  </data>
   <data name="Error.Group.AlreadyInGroup" xml:space="preserve">
     <value>You are already a member of a group.</value>
   </data>

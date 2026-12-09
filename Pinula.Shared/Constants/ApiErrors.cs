@@ -59,6 +59,7 @@ public static class ApiErrors
         public const string NoIngredientsSelected = "Error.MealPlan.NoIngredientsSelected";
         public const string IngredientNotFound = "Error.MealPlan.IngredientNotFound";
         public const string UnitNotFound = "Error.MealPlan.UnitNotFound";
+        public const string RecipeNotFound = "Error.MealPlan.RecipeNotFound";
     }
 
     public static class Group

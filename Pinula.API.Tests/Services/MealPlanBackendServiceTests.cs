@@ -288,6 +288,32 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task Create_UnavailableRecipe_IsRejectedAndSavesNothing(bool exists, bool isApproved, bool isDeleted)
+    {
+        var recipeId = Guid.NewGuid();
+        if (exists)
+        {
+            _db.Recipes.Add(new Recipe { Id = recipeId, UserId = _userId, PhotoUrl = "r.png", ServingUnitId = _pieceId, IsApproved = isApproved, IsDeleted = isDeleted });
+            await _db.SaveChangesAsync();
+        }
+        AddStock(_flourId, 500, Soon);
+        await using var db = NewContext();
+
+        var dto = CreateDto(Grams(_flourId, 100));
+        dto.RecipeId = recipeId;
+
+        var result = await CreateService(db).CreateMealPlanAsync(_groupId, dto);
+
+        ShouldFail(result, 404, ApiErrors.MealPlan.RecipeNotFound);
+        (await MealPlansAsync()).Should().BeEmpty();
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
     private async Task RemoveFlourPieceConversionAsync()
     {
         _db.IngredientUnits.RemoveRange(_db.IngredientUnits.Where(u => u.IngredientId == _flourId && u.UnitId == _pieceId));
