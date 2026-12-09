@@ -28,9 +28,9 @@ public class IngredientBackendService : IIngredientBackendService
         _logger = logger;
     }
 
-    public async Task<List<IngredientPreviewDto>> GetFilteredPreviews(IngredientFilterParameters filter, string baseUrl, string lang)
+    public async Task<List<IngredientPreviewDto>> GetFilteredPreviews(IngredientFilterParameters filter, Guid? currentUserId, string baseUrl, string lang)
     {
-        var query = _db.Ingredients.AsNoTracking();
+        var query = _db.Ingredients.AsNoTracking().Where(i => !i.IsDeleted && (i.IsApproved || i.UserId == currentUserId));
 
         if (!string.IsNullOrWhiteSpace(filter.Barcode))
         {
@@ -80,15 +80,17 @@ public class IngredientBackendService : IIngredientBackendService
             .ToList();
     }
 
-    public async Task<CreateIngredientResponse> Create(IngredientCreateDto createDto, IFormFile? imageFile, IWebHostEnvironment webHostEnvironment, string lang, Guid userId)
+    public async Task<GeneralResponse> Create(IngredientCreateDto createDto, IFormFile? imageFile, IWebHostEnvironment webHostEnvironment, string lang, Guid userId)
     {
         var mainName = createDto.Names.GetValueOrDefault(lang);
-        if (string.IsNullOrWhiteSpace(mainName))
-            return new CreateIngredientResponse { StatusCode = 400, Message = "Missing ingredient data" };
+        if (string.IsNullOrWhiteSpace(mainName)) return InvalidDataResponse("Missing ingredient name.");
 
         var (gramsByUnit, unitsError) = await BuildUnitConversionsAsync(createDto.DefaultUnitId, createDto.AdditionalUnits);
         if (unitsError is not null)
-            return new CreateIngredientResponse { StatusCode = 400, Message = "Invalid unit conversions", ErrorCode = unitsError };
+            return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid unit conversions", ErrorCode = unitsError };
+
+        var newId = Guid.NewGuid();
+        if (!await IsValidBaseIngredientAsync(createDto.BaseIngredientId, newId, null)) return InvalidDataResponse("Base ingredient is not valid.");
 
         var csName = createDto.Names.GetValueOrDefault("cs");
         var enName = createDto.Names.GetValueOrDefault("en");
@@ -107,10 +109,9 @@ public class IngredientBackendService : IIngredientBackendService
         if (string.IsNullOrWhiteSpace(createDto.Names.GetValueOrDefault("cs")) &&
             string.IsNullOrWhiteSpace(createDto.Names.GetValueOrDefault("en")))
         {
-            return new CreateIngredientResponse { StatusCode = 500, Message = "Unable to process ingredient names data" };
+            return ServerErrorResponse("Unable to process ingredient names data");
         }
 
-        var newId = Guid.NewGuid();
         var finalPhotoUrl = ImageConstants.DefaultIngredient;
 
         if (imageFile is { Length: > 0 })
@@ -123,35 +124,15 @@ public class IngredientBackendService : IIngredientBackendService
                 resizeType: ImageResizeType.Max,
                 customFileNameWithoutExt: $"{newId}_{Guid.NewGuid()}");
 
-            if (!uploadResult.Successful)
-            {
-                return new CreateIngredientResponse
-                {
-                    StatusCode = uploadResult.StatusCode,
-                    Message = uploadResult.ErrorMessage!
-                };
-            }
+            if (!uploadResult.Successful) return ImageErrorResponse(uploadResult);
 
             finalPhotoUrl = uploadResult.FileName!;
         }
 
         try
         {
-            Guid scId;
-            if (createDto.ShoppingCategoryId is null)
-            {
-                var category = await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync(t => t.Code == "UNCATEGORIZED")
-                            ?? await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync();
-
-                if (category is null)
-                    return new CreateIngredientResponse { StatusCode = 500, Message = "No shopping categories available in database." };
-
-                scId = category.Id;
-            }
-            else
-            {
-                scId = createDto.ShoppingCategoryId.Value;
-            }
+            var scId = await ResolveShoppingCategoryIdAsync(createDto.ShoppingCategoryId);
+            if (scId is null) return ServerErrorResponse("No shopping categories available in database.");
 
             var ingredient = new Ingredient
             {
@@ -160,7 +141,8 @@ public class IngredientBackendService : IIngredientBackendService
                 Names = createDto.Names,
                 Barcode = createDto.Barcode,
                 ImageUrl = finalPhotoUrl,
-                ShoppingCategoryId = scId,
+                ShoppingCategoryId = scId.Value,
+                IsApproved = true,
                 DefaultUnitId = createDto.DefaultUnitId,
                 IngredientCreated = DateTime.UtcNow,
                 BaseIngredientId = createDto.BaseIngredientId,
@@ -189,17 +171,12 @@ public class IngredientBackendService : IIngredientBackendService
             _db.Ingredients.Add(ingredient);
             await _db.SaveChangesAsync();
 
-            return new CreateIngredientResponse
-            {
-                StatusCode = 201,
-                Message = "Ingredient successfully created",
-                CreatedIngredientId = ingredient.Id
-            };
+            return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Ingredient successfully created", Id = ingredient.Id };
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "An error occurred while saving ingredient with ID {IngredientId}", newId);
-            return new CreateIngredientResponse { StatusCode = 500, Message = "An error occurred while saving the ingredient." };
+            return ServerErrorResponse("An error occurred while saving the ingredient.");
         }
     }
 
@@ -283,20 +260,18 @@ public class IngredientBackendService : IIngredientBackendService
     public async Task<GeneralResponse> AdminDelete(Guid id)
     {
         var ingredient = await _db.Ingredients.FirstOrDefaultAsync(i => i.Id == id);
-        if (ingredient is null) return new GeneralResponse() { Successful = false, StatusCode = 404, Message = $"Ingredient with id:{id} does not exist." };
+        if (ingredient is null) return NotFoundResponse<GeneralResponse>();
 
-        if (await _db.RecipeIngredients.AnyAsync(ri => ri.IngredientId == id))
+        if (await IsUsedAnywhereAsync(id))
         {
             ingredient.IsDeleted = true;
             await _db.SaveChangesAsync();
-            return new GeneralResponse() { Successful = true, StatusCode = 200, Message = $"Ingredient with id:{id} is used in recipes, successfully SOFT deleted." };
+            return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Ingredient is in use, soft deleted." };
         }
-        else
-        {
-            _db.Remove(ingredient);
-            await _db.SaveChangesAsync();
-            return new GeneralResponse() { Successful = true, StatusCode = 200, Message = $"Ingredient with id:{id} successfully permanently deleted." };
-        }
+
+        _db.Remove(ingredient);
+        await _db.SaveChangesAsync();
+        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Ingredient permanently deleted." };
     }
 
     public async Task<GeneralResponse> AdminUpdate(IngredientCreateDto dto, IFormFile? imageFile, IWebHostEnvironment webHostEnvironment, string lang, Guid userId)
@@ -305,15 +280,7 @@ public class IngredientBackendService : IIngredientBackendService
             .Include(i => i.IngredientUnits)
             .FirstOrDefaultAsync(i => i.Id == dto.Id);
 
-        if (ingredient == null)
-        {
-            return new GeneralResponse
-            {
-                Successful = false,
-                StatusCode = 404,
-                Message = $"Ingredient with id:{dto.Id} does not exist."
-            };
-        }
+        if (ingredient == null) return NotFoundResponse<GeneralResponse>();
 
         var (gramsByUnit, unitsError) = await BuildUnitConversionsAsync(dto.DefaultUnitId, dto.AdditionalUnits);
         if (unitsError is not null)
@@ -326,6 +293,12 @@ public class IngredientBackendService : IIngredientBackendService
                 ErrorCode = unitsError
             };
         }
+
+        if (!await IsValidBaseIngredientAsync(dto.BaseIngredientId, ingredient.Id, ingredient.BaseIngredientId)) return InvalidDataResponse("Base ingredient is not valid.");
+
+        var removedUnitIds = ingredient.IngredientUnits.Select(iu => iu.UnitId).Where(unitId => !gramsByUnit.ContainsKey(unitId)).ToList();
+        if (await IsAnyUnitInUseAsync(ingredient.Id, removedUnitIds))
+            return new GeneralResponse { Successful = false, StatusCode = 409, Message = "A removed unit is still in use.", ErrorCode = ApiErrors.Ingredient.InUse };
 
         var uploadFolder = Path.Combine(webHostEnvironment.WebRootPath, "images", "ingredients");
         var finalPhotoUrl = ingredient.ImageUrl;
@@ -342,49 +315,20 @@ public class IngredientBackendService : IIngredientBackendService
                 oldFileName: ingredient.ImageUrl,
                 defaultFileName: ImageConstants.DefaultIngredient);
 
-            if (!uploadResult.Successful)
-            {
-                return new GeneralResponse
-                {
-                    Successful = false,
-                    StatusCode = uploadResult.StatusCode,
-                    Message = uploadResult.ErrorMessage!
-                };
-            }
+            if (!uploadResult.Successful) return ImageErrorResponse(uploadResult);
 
             finalPhotoUrl = uploadResult.FileName!;
         }
 
         try
         {
-            Guid shoppingCategoryId;
-            if (dto.ShoppingCategoryId.HasValue)
-            {
-                var categoryExists = await _db.ShoppingCategories.AnyAsync(sc => sc.Id == dto.ShoppingCategoryId.Value);
-                if (categoryExists)
-                {
-                    shoppingCategoryId = dto.ShoppingCategoryId.Value;
-                }
-                else
-                {
-                    var category = await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync(t => t.Code == "UNCATEGORIZED")
-                                   ?? await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync() ?? new();
-
-                    shoppingCategoryId = category.Id;
-                }
-            }
-            else
-            {
-                var category = await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync(t => t.Code == "UNCATEGORIZED")
-                               ?? await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync() ?? new();
-
-                shoppingCategoryId = category.Id;
-            }
+            var shoppingCategoryId = await ResolveShoppingCategoryIdAsync(dto.ShoppingCategoryId);
+            if (shoppingCategoryId is null) return ServerErrorResponse("No shopping categories available in database.");
 
             ingredient.Names = dto.Names;
             ingredient.Barcode = dto.Barcode;
             ingredient.ImageUrl = finalPhotoUrl;
-            ingredient.ShoppingCategoryId = shoppingCategoryId;
+            ingredient.ShoppingCategoryId = shoppingCategoryId.Value;
             ingredient.DefaultUnitId = dto.DefaultUnitId;
             ingredient.OffCategoryTag = dto.OffCategoryTag;
             ingredient.BaseIngredientId = dto.BaseIngredientId;
@@ -419,41 +363,30 @@ public class IngredientBackendService : IIngredientBackendService
         catch (Exception ex)
         {
             _logger.LogError(ex, "An error occurred while updating ingredient ID {IngredientId}", dto.Id);
-            return new GeneralResponse
-            {
-                Successful = false,
-                StatusCode = 500,
-                Message = "An error occurred while updating the ingredient."
-            };
+            return ServerErrorResponse("An error occurred while updating the ingredient.");
         }
     }
 
-    public async Task<GeneralResponse> AdminToggleApproval(Guid id)
+    public async Task<ToggleBoolResponse> AdminToggleApproval(Guid id)
     {
         var ingredient = await _db.Ingredients.FirstOrDefaultAsync(i => i.Id == id);
-        if (ingredient is null)
-        {
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found." };
-        }
+        if (ingredient is null) return NotFoundResponse<ToggleBoolResponse>();
 
         ingredient.IsApproved = !ingredient.IsApproved;
         await _db.SaveChangesAsync();
 
-        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Ingredient approval status toggled." };
+        return new ToggleBoolResponse { Successful = true, StatusCode = 200, State = ingredient.IsApproved };
     }
 
-    public async Task<GeneralResponse> AdminToggleChecked(Guid id)
+    public async Task<ToggleBoolResponse> AdminToggleChecked(Guid id)
     {
         var ingredient = await _db.Ingredients.FirstOrDefaultAsync(i => i.Id == id);
-        if (ingredient is null)
-        {
-            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found." };
-        }
+        if (ingredient is null) return NotFoundResponse<ToggleBoolResponse>();
 
         ingredient.Checked = !ingredient.Checked;
         await _db.SaveChangesAsync();
 
-        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Ingredient checked status toggled." };
+        return new ToggleBoolResponse { Successful = true, StatusCode = 200, State = ingredient.Checked };
     }
 
     public async Task<List<ShoppingCategoryDisplayDto>> GetShoppingCategories(string baseUrl, string lang)
@@ -465,5 +398,49 @@ public class IngredientBackendService : IIngredientBackendService
         return categoriesRaw.AdaptWithLangAndBaseUrl<List<ShoppingCategoryDisplayDto>>(baseUrl, lang);
     }
 
+    private async Task<Guid?> ResolveShoppingCategoryIdAsync(Guid? requestedId)
+    {
+        if (requestedId.HasValue && await _db.ShoppingCategories.AnyAsync(sc => sc.Id == requestedId.Value)) return requestedId.Value;
 
+        var category = await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync(t => t.Code == "UNCATEGORIZED")
+                       ?? await _db.ShoppingCategories.AsNoTracking().FirstOrDefaultAsync();
+        return category?.Id;
+    }
+
+    private async Task<bool> IsValidBaseIngredientAsync(Guid? baseIngredientId, Guid ingredientId, Guid? currentBaseIngredientId)
+    {
+        if (baseIngredientId is null || baseIngredientId == currentBaseIngredientId) return true;
+        if (baseIngredientId == ingredientId) return false;
+
+        return await _db.Ingredients.AnyAsync(i => i.Id == baseIngredientId && !i.IsDeleted);
+    }
+
+    private async Task<bool> IsAnyUnitInUseAsync(Guid ingredientId, List<Guid> unitIds)
+    {
+        if (unitIds.Count == 0) return false;
+
+        return await _db.RecipeIngredients.AnyAsync(ri => ri.IngredientId == ingredientId && unitIds.Contains(ri.UnitId) && !ri.Recipe.IsDeleted)
+               || await _db.MealPlanIngredients.AnyAsync(mpi => mpi.IngredientId == ingredientId && unitIds.Contains(mpi.UnitId) && !mpi.MealPlan.IsCooked)
+               || await _db.InventoryItems.AnyAsync(ii => ii.IngredientId == ingredientId && unitIds.Contains(ii.UnitId))
+               || await _db.ShoppingListItems.AnyAsync(si => si.IngredientId == ingredientId && unitIds.Contains(si.UnitId) && !si.IsPurchased);
+    }
+
+    private async Task<bool> IsUsedAnywhereAsync(Guid ingredientId) =>
+        await _db.RecipeIngredients.AnyAsync(ri => ri.IngredientId == ingredientId)
+        || await _db.MealPlanIngredients.AnyAsync(mpi => mpi.IngredientId == ingredientId)
+        || await _db.InventoryItems.AnyAsync(ii => ii.IngredientId == ingredientId)
+        || await _db.ShoppingListItems.AnyAsync(si => si.IngredientId == ingredientId)
+        || await _db.Ingredients.AnyAsync(i => i.BaseIngredientId == ingredientId);
+
+    private static T NotFoundResponse<T>() where T : GeneralResponse, new() =>
+        new() { Successful = false, StatusCode = 404, Message = "Ingredient not found.", ErrorCode = ApiErrors.Ingredient.NotFound };
+
+    private static GeneralResponse InvalidDataResponse(string message) =>
+        new() { Successful = false, StatusCode = 400, Message = message, ErrorCode = ApiErrors.Ingredient.InvalidData };
+
+    private static GeneralResponse ServerErrorResponse(string message) =>
+        new() { Successful = false, StatusCode = 500, Message = message, ErrorCode = ApiErrors.Http.Server };
+
+    private static GeneralResponse ImageErrorResponse(ImageProcessResult uploadResult) =>
+        new() { Successful = false, StatusCode = uploadResult.StatusCode, Message = uploadResult.ErrorMessage ?? string.Empty, ErrorCode = HelperFunctions.ImageErrorCode(uploadResult.StatusCode) };
 }

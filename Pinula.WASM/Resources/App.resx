@@ -1143,6 +1143,9 @@
   <data name="Error.Recipe.CreationNotAllowed" xml:space="preserve">
     <value>You are not allowed to create recipes.</value>
   </data>
+  <data name="Error.Recipe.IngredientNotFound" xml:space="preserve">
+    <value>One of the ingredients no longer exists.</value>
+  </data>
   <data name="Error.Comment.NotFound" xml:space="preserve">
     <value>The comment no longer exists.</value>
   </data>
@@ -1196,5 +1199,14 @@
   </data>
   <data name="Error.Ingredient.InvalidUnitConversion" xml:space="preserve">
     <value>Each unit can be listed only once and its weight must be greater than 0.</value>
+  </data>
+  <data name="Error.Ingredient.NotFound" xml:space="preserve">
+    <value>The ingredient no longer exists.</value>
+  </data>
+  <data name="Error.Ingredient.InvalidData" xml:space="preserve">
+    <value>The ingredient is not filled in correctly.</value>
+  </data>
+  <data name="Error.Ingredient.InUse" xml:space="preserve">
+    <value>A removed unit is still used in recipes, meal plans, pantry or shopping list.</value>
   </data>
 </root>

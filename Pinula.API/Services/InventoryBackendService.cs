@@ -52,7 +52,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     private async Task<GeneralResponse> CreateInventoryItemCoreAsync(Guid groupId, InventoryItemCreateDto dto)
     {
-        var (newItems, error) = await BuildInventoryItemsAsync(groupId, [dto]);
+        var (newItems, error) = await BuildInventoryItemsAsync(groupId, [dto], allowDeletedIngredients: false);
         if (error is not null) return error;
 
         var newItem = newItems.Single();
@@ -63,10 +63,10 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 201, Id = newItem.Id, Message = "Inventory item created successfully" };
     }
 
-    private async Task<(List<InventoryItem> Items, GeneralResponse? Error)> BuildInventoryItemsAsync(Guid groupId, IReadOnlyCollection<InventoryItemCreateDto> dtos)
+    private async Task<(List<InventoryItem> Items, GeneralResponse? Error)> BuildInventoryItemsAsync(Guid groupId, IReadOnlyCollection<InventoryItemCreateDto> dtos, bool allowDeletedIngredients)
     {
         var ingredientIds = dtos.Select(d => d.IngredientId).Distinct().ToList();
-        var existingIngredientsCount = await _db.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id));
+        var existingIngredientsCount = await _db.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id) && (allowDeletedIngredients || !i.IsDeleted));
         if (existingIngredientsCount != ingredientIds.Count) return ([], new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.Inventory.IngredientNotFound });
 
         var conversionFactors = await _db.GetConversionFactorsAsync(dtos.Select(d => (d.IngredientId, d.UnitId)).ToList());
@@ -172,7 +172,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<GeneralResponse> CreateShoppingListItemAsync(Guid groupId, ShoppingItemCreateDto dto)
     {
-        var ingredient = await _db.Ingredients.AsNoTracking().FirstOrDefaultAsync(i => i.Id == dto.IngredientId);
+        var ingredient = await _db.Ingredients.AsNoTracking().FirstOrDefaultAsync(i => i.Id == dto.IngredientId && !i.IsDeleted);
         if (ingredient is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Ingredient not found", ErrorCode = ApiErrors.ShoppingList.IngredientNotFound };
 
         var conversionFactors = await _db.GetConversionFactorsAsync([(dto.IngredientId, dto.UnitId)]);
@@ -249,7 +249,7 @@ public class InventoryBackendService : IInventoryBackendService
             .Where(i => i.ShoppingListItemId.HasValue && shoppingItemsDb.ContainsKey(i.ShoppingListItemId.Value))
             .ToList();
 
-        var (newItems, error) = await BuildInventoryItemsAsync(groupId, itemsToMove);
+        var (newItems, error) = await BuildInventoryItemsAsync(groupId, itemsToMove, allowDeletedIngredients: true);
         if (error is not null) return error;
 
         var movedStock = new List<MovedStock>();

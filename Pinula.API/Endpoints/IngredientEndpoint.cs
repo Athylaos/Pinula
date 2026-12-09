@@ -35,14 +35,15 @@ namespace Pinula.API.Endpoints
             var group = app.MapGroup("/ingredients").RequireRateLimiting(RateLimitPolicies.General);
 
             //---------------------------------------------------------------Get filtered previews
-            group.MapGet("/getFilteredPreviews", async ([AsParameters] IngredientFilterParameters filter, IIngredientBackendService ingredientService, IPublicUrlProvider urls) =>
+            group.MapGet("/getFilteredPreviews", async ([AsParameters] IngredientFilterParameters filter, ClaimsPrincipal user, IIngredientBackendService ingredientService, IPublicUrlProvider urls) =>
             {
+                Guid? currentUserId = user.Identity?.IsAuthenticated == true ? user.GetUserId() : null;
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
                 filter.Amount = (filter.Amount > 0) ? filter.Amount : 20;
                 filter.Amount = (filter.Amount < 25) ? filter.Amount : 25;
                 var imageBaseUrl = urls.Images("ingredients");
 
-                var result = await ingredientService.GetFilteredPreviews(filter, imageBaseUrl, languageCode);
+                var result = await ingredientService.GetFilteredPreviews(filter, currentUserId, imageBaseUrl, languageCode);
 
                 return Results.Ok(result);
             });
@@ -54,14 +55,8 @@ namespace Pinula.API.Endpoints
                 var userId = user.GetUserId();
 
                 var form = await request.ReadFormAsync();
-                var dtoStr = form["ingredientData"];
-
-                if (string.IsNullOrEmpty(dtoStr))
-                    return Results.BadRequest(new CreateIngredientResponse { StatusCode = 400, Message = "Missing ingredient data." });
-
-                var dto = JsonSerializer.Deserialize<IngredientCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (dto == null)
-                    return Results.BadRequest(new CreateIngredientResponse { StatusCode = 400, Message = "Invalid ingredient data payload." });
+                var dto = ReadIngredientData(form);
+                if (dto == null) return InvalidIngredientDataResult();
 
                 var file = form.Files.GetFile("image");
 
@@ -87,7 +82,7 @@ namespace Pinula.API.Endpoints
                 var imageBaseUrl = urls.Images("ingredients");
 
                 var dto = await ingredientService.AdminGetDetails(ingredientId, imageBaseUrl, languageCode);
-                if (dto is null) return Results.NotFound("Ingredient not found");
+                if (dto is null) return Results.Json(new GeneralResponse { StatusCode = 404, Message = "Ingredient not found.", ErrorCode = ApiErrors.Ingredient.NotFound }, statusCode: 404);
 
                 return Results.Ok(dto);
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
@@ -107,29 +102,8 @@ namespace Pinula.API.Endpoints
                 var userId = user.GetUserId();
 
                 var form = await request.ReadFormAsync();
-                var dtoStr = form["ingredientData"];
-
-                if (string.IsNullOrEmpty(dtoStr))
-                {
-                    return Results.BadRequest(new GeneralResponse
-                    {
-                        Successful = false,
-                        StatusCode = 400,
-                        Message = "Missing ingredient data."
-                    });
-                }
-
-                var dto = JsonSerializer.Deserialize<IngredientCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-                if (dto == null)
-                {
-                    return Results.BadRequest(new GeneralResponse
-                    {
-                        Successful = false,
-                        StatusCode = 400,
-                        Message = "Invalid ingredient data payload."
-                    });
-                }
+                var dto = ReadIngredientData(form);
+                if (dto == null) return InvalidIngredientDataResult();
 
                 var file = form.Files.GetFile("image");
 
@@ -163,8 +137,24 @@ namespace Pinula.API.Endpoints
 
                 return Results.Ok(categories);
             });
-
         }
 
+        private static IngredientCreateDto? ReadIngredientData(IFormCollection form)
+        {
+            var dtoStr = form["ingredientData"];
+            if (string.IsNullOrEmpty(dtoStr)) return null;
+
+            try
+            {
+                return JsonSerializer.Deserialize<IngredientCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        private static IResult InvalidIngredientDataResult() =>
+            Results.Json(new GeneralResponse { StatusCode = 400, Message = "Invalid ingredient data.", ErrorCode = ApiErrors.Ingredient.InvalidData }, statusCode: 400);
     }
 }

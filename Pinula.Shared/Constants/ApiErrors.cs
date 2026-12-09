@@ -68,6 +68,7 @@ public static class ApiErrors
         public const string InvalidData = "Error.Recipe.InvalidData";
         public const string NotOwner = "Error.Recipe.NotOwner";
         public const string CreationNotAllowed = "Error.Recipe.CreationNotAllowed";
+        public const string IngredientNotFound = "Error.Recipe.IngredientNotFound";
     }
 
     public static class Comment
@@ -90,6 +91,9 @@ public static class ApiErrors
     {
         public const string DefaultUnitConversionMissing = "Error.Ingredient.DefaultUnitConversionMissing";
         public const string InvalidUnitConversion = "Error.Ingredient.InvalidUnitConversion";
+        public const string NotFound = "Error.Ingredient.NotFound";
+        public const string InvalidData = "Error.Ingredient.InvalidData";
+        public const string InUse = "Error.Ingredient.InUse";
     }
 
     public static class Inventory

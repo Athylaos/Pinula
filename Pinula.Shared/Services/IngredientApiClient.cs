@@ -1,10 +1,9 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.VisualBasic;
 
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Interface;
 
-using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -31,89 +30,20 @@ namespace Pinula.Shared.Services
 
         public async Task<GeneralResponse> CreateIngredientAsync(IngredientCreateDto? ingredientDto, string? barcode, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
+            if (!string.IsNullOrWhiteSpace(barcode) && ingredientDto == null)
             {
-                if (!string.IsNullOrWhiteSpace(barcode) && ingredientDto == null)
-                {
-                    var allLocalUnits = await _unitApiClient.GetAllUnitsAsync();
-                    var defaultUnit = allLocalUnits.FirstOrDefault(u => u.Code.ToLower() == "g") ?? allLocalUnits.FirstOrDefault();
+                var allLocalUnits = await _unitApiClient.GetAllUnitsAsync();
+                var defaultUnit = allLocalUnits.FirstOrDefault(u => u.Code.ToLower() == "g") ?? allLocalUnits.FirstOrDefault();
+                if (defaultUnit == null) return InvalidDataResponse();
 
-                    if (defaultUnit == null)
-                    {
-                        return new GeneralResponse { Successful = false, Message = "No default units found" };
-                    }
-
-                    _logger.LogInformation($"Fetching heavy details for barcode {barcode} from OFF");
-                    ingredientDto = await _offService.GetFullIngredientDetailsAsync(barcode, defaultUnit.Id);
-
-                    if (ingredientDto == null)
-                    {
-                        return new GeneralResponse { Successful = false, Message = "Failed to fetch product details from Open Food Facts." };
-                    }
-                }
-
-                if (ingredientDto == null)
-                {
-                    return new GeneralResponse { Successful = false, Message = "No ingredient data provided." };
-                }
-
-                using var content = new MultipartFormDataContent();
-
-                var dtoOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var recipeJson = JsonSerializer.Serialize(ingredientDto, dtoOptions);
-                content.Add(new StringContent(recipeJson, Encoding.UTF8, "application/json"), "ingredientData");
-
-                if (photoStream is not null && !string.IsNullOrEmpty(photoName) && !string.IsNullOrEmpty(contentType))
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
-
-                var response = await _httpClient.PostAsync($"{BaseUrl}/create", content);
-
-                try
-                {
-                    var apiResponse = await response.Content.ReadFromJsonAsync<CreateIngredientResponse>(dtoOptions);
-
-                    if (response.IsSuccessStatusCode && apiResponse != null)
-                    {
-                        return new GeneralResponse
-                        {
-                            Successful = true,
-                            Message = apiResponse.Message,
-                            StatusCode = apiResponse.StatusCode
-                        };
-                    }
-
-                    return new GeneralResponse
-                    {
-                        Successful = false,
-                        Message = apiResponse?.Message ?? "Ingredient creation failed.",
-                        StatusCode = apiResponse?.StatusCode ?? (int)response.StatusCode,
-                        ErrorCode = apiResponse?.ErrorCode
-                    };
-                }
-                catch
-                {
-                    var rawError = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning($"Ingredient creation failed ({response.StatusCode}): {rawError}");
-
-                    return new GeneralResponse
-                    {
-                        Successful = false,
-                        Message = $"Server error ({response.StatusCode})",
-                        StatusCode = (int)response.StatusCode
-                    };
-                }
+                ingredientDto = await _offService.GetFullIngredientDetailsAsync(barcode, defaultUnit.Id);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while creating ingredient");
-                return new GeneralResponse { Successful = false, Message = "Connection to server failed." };
-            }
+
+            if (ingredientDto == null) return InvalidDataResponse();
+
+            using var content = CreateIngredientContent(ingredientDto, photoStream, photoName, contentType);
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/create", content), _logger, "creating ingredient");
         }
-
 
         public async Task<List<IngredientPreviewDto>> GetFilteredIngredientPreviewsAsync(IngredientFilterParameters filter)
         {
@@ -217,52 +147,18 @@ namespace Pinula.Shared.Services
 
         public async Task<GeneralResponse> AdminUpdateIngredientAsync(IngredientCreateDto ingredient, Stream? photoStream, string? photoName, string? contentType)
         {
-            using var content = new MultipartFormDataContent();
-            content.Add(new StringContent(JsonSerializer.Serialize(ingredient), Encoding.UTF8, "application/json"), "ingredientData");
-
-            if (photoStream is not null && photoName is not null && contentType is not null)
-            {
-                var fileContent = new StreamContent(photoStream);
-                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                content.Add(fileContent, "image", photoName);
-            }
-
+            using var content = CreateIngredientContent(ingredient, photoStream, photoName, contentType);
             return await ApiRequest.SendAsync(() => _httpClient.PutAsync($"{BaseUrl}/updateAdmin", content), _logger, "updating ingredient");
         }
 
-        public async Task<GeneralResponse> DeleteIngredientAsync(Guid id)
-        {
-            try
-            {
-                var url = $"{BaseUrl}/deleteAdmin/{id}";
-                var response = await _httpClient.DeleteAsync(url);
+        public Task<GeneralResponse> DeleteIngredientAsync(Guid id) =>
+            ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/deleteAdmin/{id}"), _logger, "deleting ingredient");
 
-                if (!response.IsSuccessStatusCode)
-                {
-                    return new GeneralResponse() { StatusCode = (int)response.StatusCode, Successful = false, Message = "Error while deleting ingredient" };
-                }
+        public Task<ToggleBoolResponse> AdminToggleIngredientApprovalAsync(Guid id) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{id}", null), _logger, "toggling ingredient approval");
 
-                return await response.Content.ReadFromJsonAsync<GeneralResponse>() ?? new GeneralResponse() { StatusCode = 500, Successful = false, Message = "Error while deleting ingredient, server returned null" };
-
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error fetching ingredients: {ex.Message}");
-                return new GeneralResponse() { StatusCode = (int)HttpStatusCode.InternalServerError, Successful = false, Message = ex.Message }; ;
-            }
-        }
-
-        public async Task<bool> AdminToggleIngredientApprovalAsync(Guid id)
-        {
-            var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{id}", null);
-            return response.IsSuccessStatusCode;
-        }
-
-        public async Task<bool> AdminToggleIngredientCheckedAsync(Guid id)
-        {
-            var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleChecked/{id}", null);
-            return response.IsSuccessStatusCode;
-        }
+        public Task<ToggleBoolResponse> AdminToggleIngredientCheckedAsync(Guid id) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleChecked/{id}", null), _logger, "toggling ingredient checked state");
 
         public async Task<List<ShoppingCategoryDisplayDto>> GetAllShoppingCategories()
         {
@@ -279,6 +175,24 @@ namespace Pinula.Shared.Services
                 _logger.LogError(ex, "Error fetching categories");
                 return new();
             }
+        }
+
+        private static GeneralResponse InvalidDataResponse() =>
+            new() { StatusCode = 400, ErrorCode = ApiErrors.Ingredient.InvalidData };
+
+        private static MultipartFormDataContent CreateIngredientContent(IngredientCreateDto ingredientDto, Stream? photoStream, string? photoName, string? contentType)
+        {
+            var content = new MultipartFormDataContent();
+            content.Add(new StringContent(JsonSerializer.Serialize(ingredientDto), Encoding.UTF8, "application/json"), "ingredientData");
+
+            if (photoStream is not null && !string.IsNullOrEmpty(photoName) && !string.IsNullOrEmpty(contentType))
+            {
+                var fileContent = new StreamContent(photoStream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "image", photoName);
+            }
+
+            return content;
         }
     }
 }

@@ -474,20 +474,39 @@
         }
         else
         {
-            ShowMessage(response.ErrorCode is null ? response.Message : Localizer.Error(ApiError.FromResponse(response)), true);
+            ShowError(response);
         }
     }
 
     private async Task ToggleApproval(Guid id)
     {
-        var success = await IngredientApiClient.AdminToggleIngredientApprovalAsync(id);
-        if (success) await RefreshSpecificItem(id);
+        var response = await IngredientApiClient.AdminToggleIngredientApprovalAsync(id);
+        if (!response.Successful)
+        {
+            ShowError(response);
+            return;
+        }
+
+        var item = ingredients?.FirstOrDefault(i => i.Id == id);
+        if (item != null) item.IsApproved = response.State;
     }
 
     private async Task ToggleChecked(Guid id)
     {
-        var success = await IngredientApiClient.AdminToggleIngredientCheckedAsync(id);
-        if (success) await RefreshSpecificItem(id);
+        var response = await IngredientApiClient.AdminToggleIngredientCheckedAsync(id);
+        if (!response.Successful)
+        {
+            ShowError(response);
+            return;
+        }
+
+        var item = ingredients?.FirstOrDefault(i => i.Id == id);
+        if (item != null) item.Checked = response.State;
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        ShowMessage(Localizer.Error(ApiError.FromResponse(response)), true);
     }
 
     private async Task HandleDelete(Guid id)
@@ -505,26 +524,12 @@
             }
             else
             {
-                ShowMessage(response.Message, true);
+                ShowError(response);
             }
         }
         else
         {
             Debug.WriteLine("Delete action was canceled by admin.");
-        }
-    }
-    private async Task RefreshSpecificItem(Guid id)
-    {
-        var updatedItem = await IngredientApiClient.AdminGetIngredientDetailsAsync(id);
-        if (updatedItem != null && ingredients != null)
-        {
-            var itemInList = ingredients.FirstOrDefault(i => i.Id == id);
-            if (itemInList != null)
-            {
-                itemInList.IsApproved = updatedItem.IsApproved;
-                itemInList.Checked = updatedItem.Checked;
-                StateHasChanged();
-            }
         }
     }
 

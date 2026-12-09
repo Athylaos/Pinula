@@ -142,7 +142,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 
-        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToListAsync();
+        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id) && !i.IsDeleted).ToListAsync();
         if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.MealPlan.IngredientNotFound };
 
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();
@@ -246,7 +246,8 @@ public class MealPlanBackendService : IMealPlanBackendService
         var ingredientIds = dto.Ingredients.Select(i => i.Ingredient.Id).Distinct().ToList();
         var unitIds = dto.Ingredients.Select(i => i.Unit.Id).Distinct().ToList();
 
-        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id)).ToListAsync();
+        var plannedIngredientIds = mealPlan.MealPlanIngredients.Select(mpi => mpi.IngredientId).ToList();
+        var existingIngredients = await _db.Ingredients.Where(i => ingredientIds.Contains(i.Id) && (!i.IsDeleted || plannedIngredientIds.Contains(i.Id))).ToListAsync();
         if (existingIngredients.Count != ingredientIds.Count) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.MealPlan.IngredientNotFound };
 
         var existingUnits = await _db.Units.Where(u => unitIds.Contains(u.Id)).ToListAsync();

@@ -11,8 +11,8 @@ namespace Pinula.Shared.Interface
         public Task<AdminIngredientDisplayDto?> AdminGetIngredientDetailsAsync(Guid id);
         public Task<GeneralResponse> AdminUpdateIngredientAsync(IngredientCreateDto ingredient, Stream? photoStream, string? photoName, string? contentType);
         public Task<GeneralResponse> DeleteIngredientAsync(Guid id);
-        public Task<bool> AdminToggleIngredientApprovalAsync(Guid id);
-        public Task<bool> AdminToggleIngredientCheckedAsync(Guid id);
+        public Task<ToggleBoolResponse> AdminToggleIngredientApprovalAsync(Guid id);
+        public Task<ToggleBoolResponse> AdminToggleIngredientCheckedAsync(Guid id);
 
         public Task<List<ShoppingCategoryDisplayDto>> GetAllShoppingCategories();
 

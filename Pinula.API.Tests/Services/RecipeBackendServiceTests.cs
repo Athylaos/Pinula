@@ -200,7 +200,8 @@ public class RecipeBackendServiceTests : IDisposable
         dto => dto.ServingsAmount = 0,
         dto => dto.RecipeIngredients.Clear(),
         dto => dto.RecipeIngredients[0].Quantity = 0,
-        dto => dto.RecipeSteps[0].Description = ""
+        dto => dto.RecipeSteps[0].Description = "",
+        dto => dto.RecipeIngredients.Add(dto.RecipeIngredients[0])
     };
 
     [Theory]
@@ -341,5 +342,55 @@ public class RecipeBackendServiceTests : IDisposable
         var result = await CreateService().UpdateCommentAsync(commentId, _viewerId, new CommentCreateDto { Text = "x" });
 
         ShouldFail(result, 403, ApiErrors.Comment.NotAllowed);
+    }
+
+    private Guid AddIngredient(bool isDeleted, Guid? recipeId = null)
+    {
+        var categoryId = _db.ShoppingCategories.Select(c => (Guid?)c.Id).FirstOrDefault();
+        if (categoryId is null)
+        {
+            categoryId = Guid.NewGuid();
+            _db.ShoppingCategories.Add(new ShoppingCategory { Id = categoryId.Value, Code = "other" });
+        }
+
+        var id = Guid.NewGuid();
+        _db.Ingredients.Add(new Ingredient { Id = id, UserId = _authorId, DefaultUnitId = _pieceId, ShoppingCategoryId = categoryId.Value, Names = new() { ["en"] = "Egg" }, IsDeleted = isDeleted });
+        if (recipeId.HasValue) _db.RecipeIngredients.Add(new RecipeIngredient { RecipeId = recipeId.Value, IngredientId = id, UnitId = _pieceId, Quantity = 1, ConversionFactor = 1 });
+        _db.SaveChanges();
+        _db.ChangeTracker.Clear();
+        return id;
+    }
+
+    private RecipeCreateDto RecipeDtoWith(Guid ingredientId)
+    {
+        var dto = ValidRecipeDto();
+        dto.RecipeIngredients[0].Ingredient.Id = ingredientId;
+        return dto;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAndUpdate_MissingOrDeletedNewIngredient_ReturnIngredientNotFound(bool exists)
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var ingredientId = exists ? AddIngredient(isDeleted: true) : Guid.NewGuid();
+        var service = CreateService();
+
+        ShouldFail(await service.CreateRecipeAsync(_authorId, RecipeDtoWith(ingredientId), null, "en"), 404, ApiErrors.Recipe.IngredientNotFound);
+        ShouldFail(await service.UpdateRecipeAsync(recipeId, _authorId, RecipeDtoWith(ingredientId), null, "en"), 404, ApiErrors.Recipe.IngredientNotFound);
+        (await _db.RecipeIngredients.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Update_DeletedIngredientAlreadyInRecipe_IsKept()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var ingredientId = AddIngredient(isDeleted: true, recipeId);
+
+        var result = await CreateService().UpdateRecipeAsync(recipeId, _authorId, RecipeDtoWith(ingredientId), null, "en");
+
+        result.Successful.Should().BeTrue();
+        (await _db.RecipeIngredients.AsNoTracking().SingleAsync()).IngredientId.Should().Be(ingredientId);
     }
 }

@@ -215,6 +215,7 @@ public class RecipeBackendService : IRecipeBackendService
         if (dbUser is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "User not found.", ErrorCode = ApiErrors.Http.NotFound };
         if (!dbUser.CanCreateRecipes) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "User is not allowed to create recipes.", ErrorCode = ApiErrors.Recipe.CreationNotAllowed };
         if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
+        if (!await AreIngredientsAvailableAsync(dto, null)) return IngredientNotFoundResponse();
 
         string finalPhotoUrl = ImageConstants.DefaultRecipe;
         Guid newRecipeGuid = Guid.NewGuid();
@@ -327,6 +328,7 @@ public class RecipeBackendService : IRecipeBackendService
         if (existingRecipe is null) return RecipeNotFoundResponse<GeneralResponse>();
         if (existingRecipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can edit the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
         if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
+        if (!await AreIngredientsAvailableAsync(dto, id)) return IngredientNotFoundResponse();
 
         if (imageFile is { Length: > 0 })
         {
@@ -661,7 +663,20 @@ public class RecipeBackendService : IRecipeBackendService
         && dto.ServingsAmount > 0
         && dto.RecipeIngredients.Count > 0
         && dto.RecipeIngredients.All(i => i.Quantity > 0)
+        && dto.RecipeIngredients.DistinctBy(i => i.Ingredient.Id).Count() == dto.RecipeIngredients.Count
         && dto.RecipeSteps.All(s => !string.IsNullOrWhiteSpace(s.Description));
+
+    private async Task<bool> AreIngredientsAvailableAsync(RecipeCreateDto dto, Guid? recipeId)
+    {
+        var ingredientIds = dto.RecipeIngredients.Select(i => i.Ingredient.Id).Distinct().ToList();
+        var availableCount = await _db.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id)
+            && (!i.IsDeleted || (recipeId != null && i.RecipeIngredients.Any(ri => ri.RecipeId == recipeId))));
+
+        return availableCount == ingredientIds.Count;
+    }
+
+    private static GeneralResponse IngredientNotFoundResponse() =>
+        new() { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.Recipe.IngredientNotFound };
 
     private static GeneralResponse InvalidRecipeDataResponse() =>
         new() { Successful = false, StatusCode = 400, Message = "Recipe data are invalid.", ErrorCode = ApiErrors.Recipe.InvalidData };

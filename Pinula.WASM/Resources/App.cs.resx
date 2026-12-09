@@ -1143,6 +1143,9 @@
   <data name="Error.Recipe.CreationNotAllowed" xml:space="preserve">
     <value>Nemáte oprávnění vytvářet recepty.</value>
   </data>
+  <data name="Error.Recipe.IngredientNotFound" xml:space="preserve">
+    <value>Některá z ingrediencí už neexistuje.</value>
+  </data>
   <data name="Error.Comment.NotFound" xml:space="preserve">
     <value>Komentář už neexistuje.</value>
   </data>
@@ -1196,5 +1199,14 @@
   </data>
   <data name="Error.Ingredient.InvalidUnitConversion" xml:space="preserve">
     <value>Každá jednotka smí být uvedena jen jednou a její váha musí být větší než 0.</value>
+  </data>
+  <data name="Error.Ingredient.NotFound" xml:space="preserve">
+    <value>Ingredience už neexistuje.</value>
+  </data>
+  <data name="Error.Ingredient.InvalidData" xml:space="preserve">
+    <value>Ingredience není správně vyplněná.</value>
+  </data>
+  <data name="Error.Ingredient.InUse" xml:space="preserve">
+    <value>Odebíraná jednotka se ještě používá v receptech, jídelníčku, zásobách nebo nákupním seznamu.</value>
   </data>
 </root>
