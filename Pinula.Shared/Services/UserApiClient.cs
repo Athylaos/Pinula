@@ -23,19 +23,8 @@ namespace Pinula.Shared.Services
             _logger = logger;
         }
 
-        public async Task<GeneralResponse> ChangePasswordAsync(PasswordChangeDto passwordDto)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/changePassword", passwordDto);
-                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while changing password");
-                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<GeneralResponse> ChangePasswordAsync(PasswordChangeDto passwordDto) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/changePassword", passwordDto), _logger, "changing password");
 
         public async Task<UserDisplayDto?> GetCurrentUserAsync()
         {
@@ -86,67 +75,38 @@ namespace Pinula.Shared.Services
 
         public async Task<LoginResponse> LoginAsync(UserLoginDto loginDto)
         {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/login", loginDto);
-                var result = await ApiErrorParser.ReadResultAsync<LoginResponse>(response);
+            var result = await ApiRequest.SendAsync<LoginResponse>(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/login", loginDto), _logger, "logging in");
 
-                if (result.Successful)
-                    await _tokenStorage.SaveTokenAsync(result.Token);
+            if (result.Successful)
+                await _tokenStorage.SaveTokenAsync(result.Token);
 
-                return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Login error");
-                return new LoginResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
+            return result;
         }
 
-        public async Task Logout()
-        {
-            await _tokenStorage.RemoveTokenAsync();
-            return;
-        }
+        public Task Logout() => _tokenStorage.RemoveTokenAsync();
 
         public async Task<GeneralResponse> RegisterAsync(UserRegistrationDto userDto)
         {
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/register", userDto, cts.Token);
-                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Registration error");
-                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/register", userDto, cts.Token), _logger, "registering user");
         }
 
         public async Task<GeneralResponse> UpdateUserAsync(UserUpdateDto? userUpdateDto, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
-            {
-                using var content = new MultipartFormDataContent();
-                var userJson = JsonSerializer.Serialize(userUpdateDto);
-                content.Add(new StringContent(userJson, Encoding.UTF8, "application/json"), "userData");
+            if (userUpdateDto is null)
+                return new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Http.BadRequest };
 
-                if (photoStream is not null && photoName is not null && contentType is not null)
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
+            using var content = new MultipartFormDataContent();
+            content.Add(new StringContent(JsonSerializer.Serialize(userUpdateDto), Encoding.UTF8, "application/json"), "userData");
 
-                var response = await _httpClient.PutAsync($"{BaseUrl}/update", content);
-                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
-            }
-            catch (Exception ex)
+            if (photoStream is not null && !string.IsNullOrEmpty(photoName) && !string.IsNullOrEmpty(contentType))
             {
-                _logger.LogError(ex, "Error while updating user");
-                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
+                var fileContent = new StreamContent(photoStream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "image", photoName);
             }
+
+            return await ApiRequest.SendAsync(() => _httpClient.PutAsync($"{BaseUrl}/update", content), _logger, "updating user");
         }
 
         public async Task<List<AdminUserDisplayDto>> AdminGetAllUsersAsync()
@@ -163,76 +123,20 @@ namespace Pinula.Shared.Services
             }
         }
 
-        public async Task<GeneralResponse> AdminChangePasswordAsync(Guid userId, string newPassword)
-        {
-            try
-            {
-                var dto = new AdminPasswordChangeDto { UserId = userId, NewPassword = newPassword };
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/admin/changePassword", dto);
-                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while changing user password as admin");
-                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<GeneralResponse> AdminChangePasswordAsync(Guid userId, string newPassword) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/admin/changePassword", new AdminPasswordChangeDto { UserId = userId, NewPassword = newPassword }), _logger, "changing user password as admin");
 
-        public async Task<ToggleBoolResponse> AdminToggleCommentPermissionAsync(Guid userId)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentPermission/{userId}", null);
-                return await ApiErrorParser.ReadResultAsync<ToggleBoolResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling comment permission for {UserId}", userId);
-                return new ToggleBoolResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<ToggleBoolResponse> AdminToggleCommentPermissionAsync(Guid userId) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleCommentPermission/{userId}", null), _logger, "toggling comment permission");
 
-        public async Task<ToggleBoolResponse> AdminToggleRecipePermissionAsync(Guid userId)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsync($"{BaseUrl}/admin/toggleRecipePermission/{userId}", null);
-                return await ApiErrorParser.ReadResultAsync<ToggleBoolResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error toggling recipe permission for {UserId}", userId);
-                return new ToggleBoolResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<ToggleBoolResponse> AdminToggleRecipePermissionAsync(Guid userId) =>
+            ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleRecipePermission/{userId}", null), _logger, "toggling recipe permission");
 
-        public async Task<GeneralResponse> SendCodeRequest(VerificationCodeRequestDto requestDto)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/sendVerificationCode", requestDto);
-                return await ApiErrorParser.ReadResultAsync<GeneralResponse>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "SendCodeRequest Error");
-                return new GeneralResponse { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<GeneralResponse> SendCodeRequest(VerificationCodeRequestDto requestDto) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/sendVerificationCode", requestDto), _logger, "sending verification code");
 
-        public async Task<VerificationCodeResponseDto> VerifyCodeRequest(VerificationCodeVerifyDto verifyDto)
-        {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/verifyCode", verifyDto);
-                return await ApiErrorParser.ReadResultAsync<VerificationCodeResponseDto>(response);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "VerifyCodeRequest Error");
-                return new VerificationCodeResponseDto { ErrorCode = ApiErrorParser.FromException(ex).Code };
-            }
-        }
+        public Task<VerificationCodeResponseDto> VerifyCodeRequest(VerificationCodeVerifyDto verifyDto) =>
+            ApiRequest.SendAsync<VerificationCodeResponseDto>(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/verifyCode", verifyDto), _logger, "verifying code");
 
         public async Task<bool> IsEmailAvailable(string email)
         {

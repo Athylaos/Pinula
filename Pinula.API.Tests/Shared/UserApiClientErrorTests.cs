@@ -128,6 +128,51 @@ public class UserApiClientErrorTests
         result.ErrorCode.Should().Be(ApiErrors.Auth.EmailAlreadyRegistered);
     }
 
+    [Fact]
+    public async Task UpdateUser_WithoutData_ReturnsBadRequestWithoutRequest()
+    {
+        var handler = new CountingHandler();
+        var client = new UserApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") },
+            new Mock<ILocalStorage>().Object, new Mock<ILogger<UserApiClient>>().Object);
+
+        var result = await client.UpdateUserAsync(null, null, null, null);
+
+        result.ErrorCode.Should().Be(ApiErrors.Http.BadRequest);
+        handler.Requests.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AdminToggle_Success_ReturnsState()
+    {
+        var client = CreateClient(Response(HttpStatusCode.OK, """{"successful":true,"statusCode":200,"state":true}"""));
+
+        var result = await client.AdminToggleRecipePermissionAsync(Guid.NewGuid());
+
+        result.Successful.Should().BeTrue();
+        result.State.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AdminToggle_NotFound_ReturnsCode()
+    {
+        var client = CreateClient(Response(HttpStatusCode.NotFound, """{"statusCode":404,"errorCode":"Error.Http.NotFound"}"""));
+
+        var result = await client.AdminToggleCommentPermissionAsync(Guid.NewGuid());
+
+        result.Successful.Should().BeFalse();
+        result.ErrorCode.Should().Be(ApiErrors.Http.NotFound);
+    }
+
+    [Fact]
+    public async Task ChangePassword_TokenInvalid_ReturnsCode()
+    {
+        var client = CreateClient(Response(HttpStatusCode.BadRequest, """{"statusCode":400,"errorCode":"Error.Verification.TokenInvalid"}"""));
+
+        var result = await client.ChangePasswordAsync(new PasswordChangeDto());
+
+        result.ErrorCode.Should().Be(ApiErrors.Verification.TokenInvalid);
+    }
+
     private static HttpResponseMessage Response(HttpStatusCode status, string body, string mediaType = "application/json") =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
 
@@ -140,6 +185,17 @@ public class UserApiClientErrorTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(response);
+    }
+
+    private sealed class CountingHandler : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
     }
 
     private sealed class ThrowingHandler : HttpMessageHandler
