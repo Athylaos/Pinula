@@ -1221,4 +1221,19 @@
   <data name="Error.Unit.InUse" xml:space="preserve">
     <value>Jednotka se používá v ingrediencích, receptech, jídelníčku, zásobách nebo nákupním seznamu a nelze ji smazat.</value>
   </data>
+  <data name="Error.Category.NotFound" xml:space="preserve">
+    <value>Kategorie už neexistuje.</value>
+  </data>
+  <data name="Error.Category.ParentNotFound" xml:space="preserve">
+    <value>Nadřazená kategorie už neexistuje.</value>
+  </data>
+  <data name="Error.Category.InvalidData" xml:space="preserve">
+    <value>Vyplňte oba názvy kategorie.</value>
+  </data>
+  <data name="Error.Category.HasSubcategories" xml:space="preserve">
+    <value>Kategorie má podkategorie a nelze ji smazat.</value>
+  </data>
+  <data name="Error.Category.InUse" xml:space="preserve">
+    <value>Kategorie se používá v receptech a nelze ji smazat.</value>
+  </data>
 </root>

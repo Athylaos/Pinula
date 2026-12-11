@@ -30,46 +30,32 @@ namespace Pinula.API.Endpoints
 
                 var categoryDto = await categoryService.GetCategoryWithChildren(imageBaseUrl, languageCode, categoryId);
 
-                return categoryDto is null ? Results.NotFound("Category not found") : Results.Ok(categoryDto);
+                return categoryDto is null
+                    ? Results.Json(new GeneralResponse { StatusCode = 404, Message = "Category not found.", ErrorCode = ApiErrors.Category.NotFound }, statusCode: 404)
+                    : Results.Ok(categoryDto);
             });
 
             //---------------------------------------------------------------Create category
-            group.MapPost("/create", async (HttpRequest request, ICategoryBackendService categoryService, IWebHostEnvironment env) =>
+            group.MapPost("/create", async (HttpRequest request, ICategoryBackendService categoryService) =>
             {
                 var form = await request.ReadFormAsync();
-                var dtoStr = form["categoryData"];
-
-                if (string.IsNullOrEmpty(dtoStr)) return Results.BadRequest("Category data missing.");
-
-                var dto = JsonSerializer.Deserialize<CategoryCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (dto == null) return Results.BadRequest("Unvalid category data.");
+                var dto = ReadCategoryData(form);
+                if (dto == null)
+                    return Results.Json(new GeneralResponse { StatusCode = 400, Message = "Invalid category data.", ErrorCode = ApiErrors.Category.InvalidData }, statusCode: 400);
 
                 var file = form.Files.GetFile("image");
-
                 var response = await categoryService.CreateCategory(dto, file);
 
-                return response.StatusCode switch
-                {
-                    201 => Results.Created($"/categories/get/{response.CreatedCategoryId}", response),
-                    400 => Results.BadRequest(response),
-                    500 => Results.InternalServerError(response),
-                    _ => Results.Json(response, statusCode: response.StatusCode)
-                };
-
+                return response.StatusCode == 201
+                    ? Results.Created($"/categories/get/{response.Id}", response)
+                    : Results.Json(response, statusCode: response.StatusCode);
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Delete category
             group.MapDelete("/delete/{id:guid}", async (Guid id, ICategoryBackendService categoryService) =>
             {
                 var response = await categoryService.DeleteCategory(id);
-
-                return response.StatusCode switch
-                {
-                    204 => Results.NoContent(),
-                    400 => Results.BadRequest(response),
-                    404 => Results.NotFound(response),
-                    _ => Results.Json(response, statusCode: response.StatusCode)
-                };
+                return Results.Json(response, statusCode: response.StatusCode);
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
             //---------------------------------------------------------------Get all categories admin (Flattened with Level)
@@ -80,9 +66,21 @@ namespace Pinula.API.Endpoints
                 var categories = await categoryService.GetAllAdminCategoriesFlattened(imageBaseUrl);
                 return Results.Ok(categories);
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+        }
 
+        private static CategoryCreateDto? ReadCategoryData(IFormCollection form)
+        {
+            var dtoStr = form["categoryData"];
+            if (string.IsNullOrEmpty(dtoStr)) return null;
 
-
+            try
+            {
+                return JsonSerializer.Deserialize<CategoryCreateDto>(dtoStr!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
     }
 }

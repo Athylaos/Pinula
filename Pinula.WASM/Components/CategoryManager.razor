@@ -1,6 +1,8 @@
 ﻿@using Pinula.Shared.DTOs
+@using Microsoft.Extensions.Localization
 @using Pinula.Shared.Interface
 @inject ICategoryApiClient CategoryApiClient
+@inject IStringLocalizer<App> Localizer
 
 <h3>Manage Categories</h3>
 
@@ -49,7 +51,10 @@
 
 @if (!string.IsNullOrEmpty(statusMessage))
 {
-    <div class="alert alert-warning py-2">@statusMessage</div>
+    <div class="alert alert-danger py-2 alert-dismissible fade show">
+        @statusMessage
+        <button type="button" class="btn-close" @onclick="() => statusMessage = string.Empty"></button>
+    </div>
 }
 
 @if (displayCategories == null)
@@ -131,22 +136,42 @@ else
 
     private async Task HandleCreate()
     {
-        if (string.IsNullOrWhiteSpace(newCategoryNameEn)) return;
-        if (string.IsNullOrWhiteSpace(newCategoryNameCs)) return;
-
         var newNames = new Dictionary<string, string> { { "en", newCategoryNameEn }, { "cs", newCategoryNameCs } };
-
         var dto = new CategoryCreateDto { Names = newNames, ParentCategory = selectedParentId, SortOrder = newSortOrder };
-        Stream? stream = null;
-        if (selectedFile != null) stream = selectedFile.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
-        var resultId = await CategoryApiClient.SaveCategoryAsync(dto, stream, selectedFile?.Name, selectedFile?.ContentType);
-        if (resultId != null) { newCategoryNameEn = ""; newCategoryNameCs = ""; selectedParentId = null; newSortOrder = 0; selectedFile = null; selectedFileName = ""; await LoadCategories(); }
-        else { statusMessage = "Failed to create category."; }
+
+        await using var stream = selectedFile?.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
+        var result = await CategoryApiClient.CreateCategoryAsync(dto, stream, selectedFile?.Name, selectedFile?.ContentType);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            return;
+        }
+
+        newCategoryNameEn = "";
+        newCategoryNameCs = "";
+        selectedParentId = null;
+        newSortOrder = 0;
+        selectedFile = null;
+        selectedFileName = "";
+        statusMessage = "";
+        await LoadCategories();
     }
 
     private async Task HandleDelete(Guid id)
     {
-        if (await CategoryApiClient.DeleteCategoryAsync(id)) await LoadCategories();
-        else statusMessage = "Cannot delete: Category has children or is used.";
+        var result = await CategoryApiClient.DeleteCategoryAsync(id);
+        if (!result.Successful)
+        {
+            ShowError(result);
+            return;
+        }
+
+        statusMessage = "";
+        await LoadCategories();
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMessage = Localizer.Error(ApiError.FromResponse(response));
     }
 }

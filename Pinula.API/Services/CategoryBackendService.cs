@@ -89,13 +89,16 @@ public class CategoryBackendService : ICategoryBackendService
         return categoryDto;
     }
 
-    public async Task<CreateCategoryResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile)
+    public async Task<GeneralResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile)
     {
-        if (createDto.ParentCategory is { } parentId &&
-            !await _db.Categories.AnyAsync(c => c.Id == parentId))
-        {
-            return new CreateCategoryResponse { StatusCode = 400, Message = "Parent category not found" };
-        }
+        var nameEn = createDto.Names?.GetValueOrDefault("en")?.Trim();
+        var nameCs = createDto.Names?.GetValueOrDefault("cs")?.Trim();
+
+        if (string.IsNullOrEmpty(nameEn) || string.IsNullOrEmpty(nameCs))
+            return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Category names are mandatory.", ErrorCode = ApiErrors.Category.InvalidData };
+
+        if (createDto.ParentCategory is { } parentId && !await _db.Categories.AnyAsync(c => c.Id == parentId))
+            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Parent category not found.", ErrorCode = ApiErrors.Category.ParentNotFound };
 
         var pictureFileName = ImageConstants.DefaultCategory;
         var imageUploaded = false;
@@ -111,13 +114,7 @@ public class CategoryBackendService : ICategoryBackendService
                 quality: 100);
 
             if (!uploadResult.Successful)
-            {
-                return new CreateCategoryResponse
-                {
-                    StatusCode = uploadResult.StatusCode,
-                    Message = uploadResult.ErrorMessage!
-                };
-            }
+                return new GeneralResponse { Successful = false, StatusCode = uploadResult.StatusCode, Message = uploadResult.ErrorMessage ?? string.Empty, ErrorCode = HelperFunctions.ImageErrorCode(uploadResult.StatusCode) };
 
             pictureFileName = uploadResult.FileName!;
             imageUploaded = true;
@@ -126,16 +123,15 @@ public class CategoryBackendService : ICategoryBackendService
         var newCategory = new Category
         {
             Id = Guid.NewGuid(),
-            Names = createDto.Names,
+            Names = new Dictionary<string, string> { ["en"] = nameEn, ["cs"] = nameCs },
             SortOrder = createDto.SortOrder,
             ParentCategoryId = createDto.ParentCategory,
             PictureUrl = pictureFileName
         };
 
-        _db.Categories.Add(newCategory);
-
         try
         {
+            _db.Categories.Add(newCategory);
             await _db.SaveChangesAsync();
         }
         catch (Exception ex)
@@ -144,37 +140,40 @@ public class CategoryBackendService : ICategoryBackendService
                 _imageService.DeleteImage(ImageSubfolder, pictureFileName, ImageConstants.DefaultCategory);
 
             _logger.LogError(ex, "Failed to save category; uploaded image {FileName} was removed", pictureFileName);
-            throw;
+            return ServerErrorResponse("An error occurred while creating the category.");
         }
 
-        return new CreateCategoryResponse
-        {
-            StatusCode = 201,
-            Message = "Category created",
-            CreatedCategoryId = newCategory.Id
-        };
+        return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Category created.", Id = newCategory.Id };
     }
 
     public async Task<GeneralResponse> DeleteCategory(Guid id)
     {
         var category = await _db.Categories.FirstOrDefaultAsync(c => c.Id == id);
         if (category is null)
-            return new GeneralResponse { StatusCode = 404, Message = "Category not found", Successful = false };
+            return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Category not found.", ErrorCode = ApiErrors.Category.NotFound };
 
         if (await _db.Categories.AnyAsync(c => c.ParentCategoryId == id))
-            return new GeneralResponse { StatusCode = 400, Message = "Category has subcategories", Successful = false };
+            return new GeneralResponse { Successful = false, StatusCode = 409, Message = "Category has subcategories.", ErrorCode = ApiErrors.Category.HasSubcategories };
 
         if (await _db.Categories.Where(c => c.Id == id).AnyAsync(c => c.Recipes.Any()))
-            return new GeneralResponse { StatusCode = 400, Message = "Category is linked to recipes", Successful = false };
+            return new GeneralResponse { Successful = false, StatusCode = 409, Message = "Category is linked to recipes.", ErrorCode = ApiErrors.Category.InUse };
 
         var pictureFileName = category.PictureUrl;
 
-        _db.Categories.Remove(category);
-        await _db.SaveChangesAsync();
+        try
+        {
+            _db.Categories.Remove(category);
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error occurred while deleting category {CategoryId}", id);
+            return ServerErrorResponse("An error occurred while deleting the category.");
+        }
 
         _imageService.DeleteImage(ImageSubfolder, pictureFileName, ImageConstants.DefaultCategory);
 
-        return new GeneralResponse { StatusCode = 204, Message = "Category deleted", Successful = true };
+        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Category deleted." };
     }
 
     public async Task<List<AdminCategoryDisplayDto>> GetAllAdminCategoriesFlattened(string baseUrl)
@@ -228,6 +227,9 @@ public class CategoryBackendService : ICategoryBackendService
 
         return fallback;
     }
+
+    private static GeneralResponse ServerErrorResponse(string message) =>
+        new() { Successful = false, StatusCode = 500, Message = message, ErrorCode = ApiErrors.Http.Server };
 
     private static string BuildPictureUrl(string baseUrl, string? pictureFileName) =>
         baseUrl + (string.IsNullOrWhiteSpace(pictureFileName) ? ImageConstants.DefaultCategory : pictureFileName);

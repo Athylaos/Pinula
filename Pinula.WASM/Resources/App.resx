@@ -1221,4 +1221,19 @@
   <data name="Error.Unit.InUse" xml:space="preserve">
     <value>The unit is used in ingredients, recipes, meal plans, pantry or shopping list and cannot be deleted.</value>
   </data>
+  <data name="Error.Category.NotFound" xml:space="preserve">
+    <value>The category no longer exists.</value>
+  </data>
+  <data name="Error.Category.ParentNotFound" xml:space="preserve">
+    <value>The parent category no longer exists.</value>
+  </data>
+  <data name="Error.Category.InvalidData" xml:space="preserve">
+    <value>Fill in both category names.</value>
+  </data>
+  <data name="Error.Category.HasSubcategories" xml:space="preserve">
+    <value>The category has subcategories and cannot be deleted.</value>
+  </data>
+  <data name="Error.Category.InUse" xml:space="preserve">
+    <value>The category is used in recipes and cannot be deleted.</value>
+  </data>
 </root>

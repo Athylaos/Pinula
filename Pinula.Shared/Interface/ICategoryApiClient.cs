@@ -8,9 +8,9 @@ namespace Pinula.Shared.Interface
 
         public Task<CategoryDisplayDto?> GetCategoryByIdAsync(Guid id);
 
-        public Task<Guid?> SaveCategoryAsync(CategoryCreateDto dto, Stream? photoStream, string? photoName, string? contentType);
+        public Task<GeneralResponse> CreateCategoryAsync(CategoryCreateDto dto, Stream? photoStream, string? photoName, string? contentType);
 
-        public Task<bool> DeleteCategoryAsync(Guid categoryId);
+        public Task<GeneralResponse> DeleteCategoryAsync(Guid categoryId);
 
         public Task<List<AdminCategoryDisplayDto>> GetAllCategoriesAdminAsync();
     }

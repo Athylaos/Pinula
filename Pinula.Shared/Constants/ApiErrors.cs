@@ -96,6 +96,15 @@ public static class ApiErrors
         public const string InUse = "Error.Ingredient.InUse";
     }
 
+    public static class Category
+    {
+        public const string NotFound = "Error.Category.NotFound";
+        public const string ParentNotFound = "Error.Category.ParentNotFound";
+        public const string InvalidData = "Error.Category.InvalidData";
+        public const string HasSubcategories = "Error.Category.HasSubcategories";
+        public const string InUse = "Error.Category.InUse";
+    }
+
     public static class Unit
     {
         public const string NotFound = "Error.Unit.NotFound";

@@ -8,7 +8,7 @@ public interface ICategoryBackendService
     Task<CategoryDisplayDto?> GetCategoryWithChildren(string baseUrl, string lang, Guid id);
     Task<List<AdminCategoryDisplayDto>> GetAllAdminCategoriesFlattened(string baseUrl);
 
-    Task<CreateCategoryResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile);
+    Task<GeneralResponse> CreateCategory(CategoryCreateDto createDto, IFormFile? imageFile);
 
     Task<GeneralResponse> DeleteCategory(Guid id);
 }

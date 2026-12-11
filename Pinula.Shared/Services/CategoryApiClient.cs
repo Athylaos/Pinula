@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Interface;
 
@@ -56,80 +57,26 @@ namespace Pinula.Shared.Services
             return null;
         }
 
-        public async Task<Guid?> SaveCategoryAsync(CategoryCreateDto dto, Stream? photoStream, string? photoName, string? contentType)
+        public async Task<GeneralResponse> CreateCategoryAsync(CategoryCreateDto dto, Stream? photoStream, string? photoName, string? contentType)
         {
-            try
+            if (string.IsNullOrWhiteSpace(dto.Names.GetValueOrDefault("en")) || string.IsNullOrWhiteSpace(dto.Names.GetValueOrDefault("cs")))
+                return new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Category.InvalidData };
+
+            using var content = new MultipartFormDataContent();
+            content.Add(new StringContent(JsonSerializer.Serialize(dto), Encoding.UTF8, "application/json"), "categoryData");
+
+            if (photoStream is not null && !string.IsNullOrEmpty(photoName) && !string.IsNullOrEmpty(contentType))
             {
-                using var content = new MultipartFormDataContent();
-
-                var json = JsonSerializer.Serialize(dto);
-                content.Add(new StringContent(json, Encoding.UTF8, "application/json"), "categoryData");
-
-                if (photoStream is not null && photoName is not null && contentType is not null)
-                {
-                    var fileContent = new StreamContent(photoStream);
-                    fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                    content.Add(fileContent, "image", photoName);
-                }
-
-                var response = await _httpClient.PostAsync($"{BaseUrl}/create", content);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var result = await response.Content.ReadFromJsonAsync<CreateCategoryResponse>();
-                    return result?.CreatedCategoryId;
-                }
-
-                try
-                {
-                    var errorResponse = await response.Content.ReadFromJsonAsync<CreateCategoryResponse>();
-                    _logger.LogWarning($"Category creation failed ({response.StatusCode}): {errorResponse?.Message}");
-                }
-                catch
-                {
-                    var rawError = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning($"Category creation failed ({response.StatusCode}): {rawError}");
-                }
-
-                return null;
+                var fileContent = new StreamContent(photoStream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+                content.Add(fileContent, "image", photoName);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while creating category: {ex.Message}");
-                return null;
-            }
+
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/create", content), _logger, "creating category");
         }
 
-        public async Task<bool> DeleteCategoryAsync(Guid id)
-        {
-            try
-            {
-                var response = await _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}");
-
-                if (response.IsSuccessStatusCode)
-                {
-                    return true;
-                }
-
-                try
-                {
-                    var errorResponse = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                    _logger.LogWarning($"Category delete failed ({response.StatusCode}): {errorResponse?.Message}");
-                }
-                catch
-                {
-                    var rawError = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning($"Category delete failed ({response.StatusCode}): {rawError}");
-                }
-
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error while deleting category {id}: {ex.Message}");
-                return false;
-            }
-        }
+        public Task<GeneralResponse> DeleteCategoryAsync(Guid id) =>
+            ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}"), _logger, "deleting category");
 
         public async Task<List<AdminCategoryDisplayDto>> GetAllCategoriesAdminAsync()
         {
