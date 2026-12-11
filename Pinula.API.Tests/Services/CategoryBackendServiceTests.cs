@@ -84,7 +84,7 @@ public class CategoryBackendServiceTests : IDisposable
 
     private static CategoryCreateDto CreateDto(string englishName = "Test", Guid? parentId = null) => new()
     {
-        Names = new Dictionary<string, string> { { "en", englishName } },
+        Names = new Dictionary<string, string> { { "en", englishName }, { "cs", englishName } },
         SortOrder = 1,
         ParentCategory = parentId
     };
@@ -141,6 +141,13 @@ public class CategoryBackendServiceTests : IDisposable
 
         _db.AddRange(user, unit, recipe);
         await _db.SaveChangesAsync();
+    }
+
+    private static void ShouldFail(GeneralResponse result, int statusCode, string errorCode)
+    {
+        result.Successful.Should().BeFalse();
+        result.StatusCode.Should().Be(statusCode);
+        result.ErrorCode.Should().Be(errorCode);
     }
 
     #endregion
@@ -350,15 +357,41 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(createDto, imageFile: null);
 
+        result.Successful.Should().BeTrue();
         result.StatusCode.Should().Be(201);
-        result.Message.Should().Be("Category created");
-        result.CreatedCategoryId.Should().NotBeNull();
+        result.Id.Should().NotBeNull();
 
-        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        var savedCategory = await _db.Categories.FindAsync(result.Id);
         savedCategory.Should().NotBeNull();
         savedCategory!.Names["en"].Should().Be("Coffee");
         savedCategory.SortOrder.Should().Be(5);
         savedCategory.PictureUrl.Should().Be(ImageConstants.DefaultCategory, "the default image is used when none is provided");
+    }
+
+    [Theory]
+    [InlineData(" ", "Káva")]
+    [InlineData("Coffee", null)]
+    public async Task CreateCategory_ShouldReturnInvalidData_WhenNameIsMissing(string? nameEn, string? nameCs)
+    {
+        var names = new Dictionary<string, string>();
+        if (nameEn != null) names["en"] = nameEn;
+        if (nameCs != null) names["cs"] = nameCs;
+
+        var result = await _service.CreateCategory(new CategoryCreateDto { Names = names }, imageFile: null);
+
+        ShouldFail(result, 400, ApiErrors.Category.InvalidData);
+        (await _db.Categories.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateCategory_ShouldTrimNames()
+    {
+        var dto = new CategoryCreateDto { Names = new Dictionary<string, string> { { "en", " Coffee " }, { "cs", " Káva " } } };
+
+        var result = await _service.CreateCategory(dto, imageFile: null);
+
+        var savedCategory = await _db.Categories.FindAsync(result.Id);
+        savedCategory!.Names.Should().BeEquivalentTo(new Dictionary<string, string> { { "en", "Coffee" }, { "cs", "Káva" } });
     }
 
     [Fact]
@@ -370,7 +403,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         result.StatusCode.Should().Be(201);
 
-        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        var savedCategory = await _db.Categories.FindAsync(result.Id);
         savedCategory!.PictureUrl.Should().EndWith(".webp", "images are converted to webp");
 
         var savedFilePath = Path.Combine(_categoryImagesPath, savedCategory.PictureUrl);
@@ -388,7 +421,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(CreateDto(), file);
 
-        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        var savedCategory = await _db.Categories.FindAsync(result.Id);
         using var savedImage = SKBitmap.Decode(Path.Combine(_categoryImagesPath, savedCategory!.PictureUrl));
         savedImage.Width.Should().Be(100);
         savedImage.Height.Should().Be(50);
@@ -402,19 +435,18 @@ public class CategoryBackendServiceTests : IDisposable
         var result = await _service.CreateCategory(CreateDto("Soups", parent.Id), imageFile: null);
 
         result.StatusCode.Should().Be(201);
-        var savedCategory = await _db.Categories.FindAsync(result.CreatedCategoryId);
+        var savedCategory = await _db.Categories.FindAsync(result.Id);
         savedCategory!.ParentCategoryId.Should().Be(parent.Id);
     }
 
     [Fact]
-    public async Task CreateCategory_ShouldReturn400AndNotSaveImage_WhenParentCategoryDoesNotExist()
+    public async Task CreateCategory_ShouldReturnParentNotFoundAndNotSaveImage_WhenParentCategoryDoesNotExist()
     {
         var file = CreateFormFile(CreatePng(10, 10), "image.png");
 
         var result = await _service.CreateCategory(CreateDto(parentId: Guid.NewGuid()), file);
 
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Parent category not found");
+        ShouldFail(result, 404, ApiErrors.Category.ParentNotFound);
         (await _db.Categories.CountAsync()).Should().Be(0);
         Directory.EnumerateFiles(_categoryImagesPath).Should().BeEmpty("the image must not be saved when the category is rejected");
     }
@@ -430,8 +462,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(CreateDto(), file);
 
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Invalid or corrupted image file.");
+        ShouldFail(result, 400, ApiErrors.Image.Invalid);
         (await _db.Categories.CountAsync()).Should().Be(0, "the category must not be saved when the image is invalid");
     }
 
@@ -442,8 +473,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(CreateDto(), file);
 
-        result.StatusCode.Should().Be(415);
-        result.Message.Should().Be("Unsupported image format.");
+        ShouldFail(result, 415, ApiErrors.Image.UnsupportedFormat);
         (await _db.Categories.CountAsync()).Should().Be(0);
     }
 
@@ -455,8 +485,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(CreateDto(), file);
 
-        result.StatusCode.Should().Be(413);
-        result.Message.Should().Be("Image file is too large.");
+        ShouldFail(result, 413, ApiErrors.Image.TooLarge);
         (await _db.Categories.CountAsync()).Should().Be(0);
     }
 
@@ -467,8 +496,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.CreateCategory(CreateDto(), file);
 
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Image dimensions are too large.");
+        ShouldFail(result, 400, ApiErrors.Image.Invalid);
         (await _db.Categories.CountAsync()).Should().Be(0);
     }
 
@@ -477,37 +505,34 @@ public class CategoryBackendServiceTests : IDisposable
     #region DeleteCategory
 
     [Fact]
-    public async Task DeleteCategory_ShouldReturn404_WhenCategoryDoesNotExist()
+    public async Task DeleteCategory_ShouldReturnNotFound_WhenCategoryDoesNotExist()
     {
         var result = await _service.DeleteCategory(Guid.NewGuid());
 
-        result.StatusCode.Should().Be(404);
-        result.Successful.Should().BeFalse();
+        ShouldFail(result, 404, ApiErrors.Category.NotFound);
     }
 
     [Fact]
-    public async Task DeleteCategory_ShouldReturn400_WhenCategoryHasSubcategories()
+    public async Task DeleteCategory_ShouldReturnHasSubcategories_WhenCategoryHasSubcategories()
     {
         var parent = await SeedCategory("Meals");
         await SeedCategory("Soups", parentId: parent.Id);
 
         var result = await _service.DeleteCategory(parent.Id);
 
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Category has subcategories");
+        ShouldFail(result, 409, ApiErrors.Category.HasSubcategories);
         (await _db.Categories.CountAsync()).Should().Be(2, "nothing should be deleted");
     }
 
     [Fact]
-    public async Task DeleteCategory_ShouldReturn400_WhenCategoryIsLinkedToRecipe()
+    public async Task DeleteCategory_ShouldReturnInUse_WhenCategoryIsLinkedToRecipe()
     {
         var category = await SeedCategory("Breakfast");
         await LinkRecipeToCategory(category);
 
         var result = await _service.DeleteCategory(category.Id);
 
-        result.StatusCode.Should().Be(400);
-        result.Message.Should().Be("Category is linked to recipes");
+        ShouldFail(result, 409, ApiErrors.Category.InUse);
         (await _db.Categories.AnyAsync(c => c.Id == category.Id)).Should().BeTrue();
     }
 
@@ -521,7 +546,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.DeleteCategory(category.Id);
 
-        result.StatusCode.Should().Be(204);
+        result.StatusCode.Should().Be(200);
         result.Successful.Should().BeTrue();
         (await _db.Categories.AnyAsync(c => c.Id == category.Id)).Should().BeFalse();
         File.Exists(imagePath).Should().BeFalse("the category image should be removed from disk");
@@ -536,7 +561,7 @@ public class CategoryBackendServiceTests : IDisposable
 
         var result = await _service.DeleteCategory(category.Id);
 
-        result.StatusCode.Should().Be(204);
+        result.StatusCode.Should().Be(200);
         File.Exists(defaultImagePath).Should().BeTrue("the shared default image must never be deleted");
     }
 
