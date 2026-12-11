@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 
 using Microsoft.Extensions.Logging;
 
+using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Interface;
 
@@ -63,32 +64,15 @@ namespace Pinula.Shared.Services
 
         public async Task<GeneralResponse> CreateUnitAsync(UnitDto unit)
         {
-            try
-            {
-                var response = await _httpClient.PostAsJsonAsync($"{BaseUrl}/create", unit);
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while creating unit with code {Code}", unit.Code);
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
+            if (string.IsNullOrWhiteSpace(unit.Code)
+                || string.IsNullOrWhiteSpace(unit.Names.GetValueOrDefault("en"))
+                || string.IsNullOrWhiteSpace(unit.Names.GetValueOrDefault("cs")))
+                return new GeneralResponse { StatusCode = 400, ErrorCode = ApiErrors.Unit.InvalidData };
+
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/create", unit), _logger, "creating unit");
         }
 
-        public async Task<GeneralResponse> DeleteUnitAsync(Guid unitId)
-        {
-            try
-            {
-                var response = await _httpClient.DeleteAsync($"{BaseUrl}/{unitId}");
-                var result = await response.Content.ReadFromJsonAsync<GeneralResponse>();
-                return result ?? new GeneralResponse { Successful = false, Message = "Empty response from server" };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error while deleting unit {UnitId}", unitId);
-                return new GeneralResponse { Successful = false, Message = $"Client error: {ex.Message}" };
-            }
-        }
+        public Task<GeneralResponse> DeleteUnitAsync(Guid unitId) =>
+            ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/{unitId}"), _logger, "deleting unit");
     }
 }

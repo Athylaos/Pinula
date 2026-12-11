@@ -1209,4 +1209,16 @@
   <data name="Error.Ingredient.InUse" xml:space="preserve">
     <value>A removed unit is still used in recipes, meal plans, pantry or shopping list.</value>
   </data>
+  <data name="Error.Unit.NotFound" xml:space="preserve">
+    <value>The unit no longer exists.</value>
+  </data>
+  <data name="Error.Unit.InvalidData" xml:space="preserve">
+    <value>Fill in the unit code and both names.</value>
+  </data>
+  <data name="Error.Unit.CodeAlreadyExists" xml:space="preserve">
+    <value>A unit with this code already exists.</value>
+  </data>
+  <data name="Error.Unit.InUse" xml:space="preserve">
+    <value>The unit is used in ingredients, recipes, meal plans, pantry or shopping list and cannot be deleted.</value>
+  </data>
 </root>

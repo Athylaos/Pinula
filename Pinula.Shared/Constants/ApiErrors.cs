@@ -96,6 +96,14 @@ public static class ApiErrors
         public const string InUse = "Error.Ingredient.InUse";
     }
 
+    public static class Unit
+    {
+        public const string NotFound = "Error.Unit.NotFound";
+        public const string InvalidData = "Error.Unit.InvalidData";
+        public const string CodeAlreadyExists = "Error.Unit.CodeAlreadyExists";
+        public const string InUse = "Error.Unit.InUse";
+    }
+
     public static class Inventory
     {
         public const string NotFound = "Error.Inventory.NotFound";

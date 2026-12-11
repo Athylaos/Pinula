@@ -1209,4 +1209,16 @@
   <data name="Error.Ingredient.InUse" xml:space="preserve">
     <value>Odebíraná jednotka se ještě používá v receptech, jídelníčku, zásobách nebo nákupním seznamu.</value>
   </data>
+  <data name="Error.Unit.NotFound" xml:space="preserve">
+    <value>Jednotka už neexistuje.</value>
+  </data>
+  <data name="Error.Unit.InvalidData" xml:space="preserve">
+    <value>Vyplňte kód jednotky a oba názvy.</value>
+  </data>
+  <data name="Error.Unit.CodeAlreadyExists" xml:space="preserve">
+    <value>Jednotka s tímto kódem už existuje.</value>
+  </data>
+  <data name="Error.Unit.InUse" xml:space="preserve">
+    <value>Jednotka se používá v ingrediencích, receptech, jídelníčku, zásobách nebo nákupním seznamu a nelze ji smazat.</value>
+  </data>
 </root>
