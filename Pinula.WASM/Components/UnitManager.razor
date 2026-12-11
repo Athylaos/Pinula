@@ -1,6 +1,8 @@
 ﻿@using Pinula.Shared.DTOs
+@using Microsoft.Extensions.Localization
 @using Pinula.Shared.Interface
 @inject IUnitApiClient UnitApiClient
+@inject IStringLocalizer<App> Localizer
 
 <h3>Manage Units</h3>
 
@@ -17,7 +19,10 @@
 
 @if (!string.IsNullOrEmpty(statusMessage))
 {
-    <div class="alert alert-warning py-2">@statusMessage</div>
+    <div class="alert alert-danger py-2 alert-dismissible fade show">
+        @statusMessage
+        <button type="button" class="btn-close" @onclick="() => statusMessage = string.Empty"></button>
+    </div>
 }
 
 @if (units == null)
@@ -77,8 +82,6 @@ else
 
     private async Task HandleCreate()
     {
-        if (string.IsNullOrWhiteSpace(newUnitNameCs) || string.IsNullOrWhiteSpace(newUnitNameEn) || string.IsNullOrWhiteSpace(newUnitCode)) return;
-
         var result = await UnitApiClient.CreateUnitAsync(new UnitDto { Names = new Dictionary<string, string>{{"en", newUnitNameEn}, {"cs", newUnitNameCs}}, IsServingUnit = newUnitServing, Code = newUnitCode });
         if (result.Successful)
         {
@@ -91,7 +94,7 @@ else
         }
         else
         {
-            statusMessage = result.Message;
+            ShowError(result);
         }
     }
 
@@ -105,7 +108,12 @@ else
         }
         else
         {
-            statusMessage = result.Message;
+            ShowError(result);
         }
+    }
+
+    private void ShowError(GeneralResponse response)
+    {
+        statusMessage = Localizer.Error(ApiError.FromResponse(response));
     }
 }
