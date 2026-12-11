@@ -263,6 +263,56 @@ public class RecipeBackendServiceTests : IDisposable
         ShouldFail(await service.AdminToggleCheckedAsync(Guid.NewGuid()), 404, ApiErrors.Recipe.NotFound);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task ToggleFavorite_UnapprovedOrDeletedRecipe_CannotBeAdded(bool isApproved, bool isDeleted)
+    {
+        var recipeId = AddRecipe(isApproved, isDeleted);
+
+        var result = await CreateService().ToggleFavoriteAsync(recipeId, _viewerId);
+
+        ShouldFail(result, 404, ApiErrors.Recipe.NotFound);
+        _db.RecipeUsers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ToggleFavorite_UnfavoritedDeletedRecipe_CannotBeReAdded()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: true);
+        _db.RecipeUsers.Add(new RecipeUser { RecipeId = recipeId, UserId = _viewerId, IsFavorite = false });
+        await _db.SaveChangesAsync();
+
+        var result = await CreateService().ToggleFavoriteAsync(recipeId, _viewerId);
+
+        ShouldFail(result, 404, ApiErrors.Recipe.NotFound);
+    }
+
+    [Fact]
+    public async Task ToggleFavorite_FavoritedDeletedRecipe_CanBeRemoved()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: true);
+        _db.RecipeUsers.Add(new RecipeUser { RecipeId = recipeId, UserId = _viewerId, IsFavorite = true });
+        await _db.SaveChangesAsync();
+
+        var result = await CreateService().ToggleFavoriteAsync(recipeId, _viewerId);
+
+        result.Successful.Should().BeTrue();
+        result.IsFavorite.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ToggleFavorite_ApprovedRecipe_IsAdded()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+
+        var result = await CreateService().ToggleFavoriteAsync(recipeId, _viewerId);
+
+        result.Successful.Should().BeTrue();
+        result.IsFavorite.Should().BeTrue();
+    }
+
     [Fact]
     public async Task PostComment_UserWithoutPermission_IsRejected()
     {

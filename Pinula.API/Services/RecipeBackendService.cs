@@ -453,10 +453,13 @@ public class RecipeBackendService : IRecipeBackendService
 
     public async Task<ToggleFavoriteResponse> ToggleFavoriteAsync(Guid recipeId, Guid userId)
     {
-        var recipeExists = await _db.Recipes.AnyAsync(r => r.Id == recipeId);
-        if (!recipeExists) return RecipeNotFoundResponse<ToggleFavoriteResponse>();
-
         var favorite = await _db.RecipeUsers.FirstOrDefaultAsync(ru => ru.RecipeId == recipeId && ru.UserId == userId);
+
+        if (favorite is not { IsFavorite: true })
+        {
+            var canBeFavorited = await _db.Recipes.AnyAsync(r => r.Id == recipeId && r.IsApproved && !r.IsDeleted);
+            if (!canBeFavorited) return RecipeNotFoundResponse<ToggleFavoriteResponse>();
+        }
 
         if (favorite == null)
         {
