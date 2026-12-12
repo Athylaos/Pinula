@@ -56,8 +56,6 @@ cd <app folder> && git pull origin main && docker compose up -d --build
 
 The container pulls `main` with a GitHub deploy key, rebuilds the images and restarts the services.
 
-<!-- TODO(David): chceš deploy skript dát do repa (např. scripts/deploy.sh)? -->
-
 * **Pros:** no container registry, nothing to pay for, only SSH and Docker are needed.
 * **Cons:** the build runs on the server and uses its CPU and memory, and there is a short downtime while containers restart.
 
@@ -70,8 +68,6 @@ dotnet ef database update --project Pinula.API --connection "<connection string 
 ```
 
 This keeps an unfinished model change on a developer machine from changing the shared staging database just by starting the API, and makes every schema change a conscious step. The downside is that a forgotten migration breaks the new version until it is applied.
-
-<!-- TODO(David): jak přesně aplikuješ migrace na produkci (odkud, s jakým připojením)? A zálohuješ databázi? -->
 
 ---
 

@@ -16,8 +16,7 @@ PostgreSQL 16 through EF Core (Npgsql). Uploaded images are stored as WebP files
 | Meal planning | `MealPlan`, `MealPlanIngredient` | planned meals with their own copy of the ingredient amounts and the people who eat |
 | Pantry | `InventoryItem`, `InventoryMealPlanAllocation`, `ShoppingListItem` | stock with expiry dates, reservations for planned meals, shopping list |
 
-![Database schema](db_scheme.svg)
-<!-- TODO(David): schéma je z 26. 11., od té doby přibyly migrace (např. SecurityStamp). Přegenerovat? -->
+![Database schema](images/db_scheme.svg)
 
 Meal plans, pantry and shopping list belong to a `Group` (household), not to a user. Recipes, ingredients and comments belong to the user who created them and become visible to everyone once approved.
 
@@ -37,9 +36,7 @@ Meal plans, pantry and shopping list belong to a `Group` (household), not to a u
 
 ## Reference data
 
-Units and shop sections must exist before ingredients can be created.
-
-<!-- TODO(David): odkud se berou na stage/prod (SQL skript, dump, admin rozhraní)? Jednotky jdou vytvořit v adminu, nákupní kategorie ne. -->
+Units and shop sections must exist before ingredients can be created. There is no seeder for them. On staging and production they were inserted with a SQL script or restored from a database dump. Units can also be added later in the admin UI.
 
 `NutriDbSeeder` can import ingredients from a JSON file with Czech nutrition data. It is a one-off helper and is not run on startup.
 
