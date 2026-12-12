@@ -1,86 +1,70 @@
-# Database Architecture, Data Processing & Media Storage
+# Database and storage
 
-Pinula persists relational and localized domain state in PostgreSQL via Entity Framework Core (`PinulaDbContext`) and stores processed WebP media assets on local filesystem volumes managed by `IImageProcessingService`.
-
----
-
-## 1. Relational Schema & Entity Clusters
-
-`Pinula.API/Context/PinulaDbContext.cs` organizes 18 domain entities (`Pinula.API/Models/`) into five functional clusters:
-
-1. **Users & Households:** `User`, `Group`, `VerificationCode` — manages authentication, granular user permissions, one-time verification codes, and shared household membership.
-2. **Recipes & Taxonomy:** `Recipe`, `RecipeStep`, `RecipeIngredient`, `RecipeUser`, `Comment`, `Category` — stores user-authored recipes, preparation steps, ingredient quantities, favorites, nested comments/ratings, and hierarchical categories.
-3. **Ingredients & Measurement Units:** `Ingredient`, `IngredientUnit`, `Unit`, `ShoppingCategory` — defines nutritional profiles, base units, unit-to-gram conversion factors, product-to-base-ingredient links, and store aisle groupings.
-4. **Meal Planning:** `MealPlan`, `MealPlanIngredient` — schedules household meals by date and meal type, tracks participating group members, and stores recipe ingredient overrides.
-5. **Pantry Inventory & Shopping List:** `InventoryItem`, `InventoryMealPlanAllocation`, `ShoppingListItem` — tracks household pantry stock with expiration dates, FEFO meal-plan gram reservations, and deficit-generated shopping list items.
-
-![Database Schema](db_scheme.svg)
-
-### Schema & Data Lifecycle Decisions
-
-* **Soft Deletion & Moderation Flags:** `Recipe` and `Ingredient` entities use `IsDeleted` flags (introduced in `20260613093108_AddIsDeletedToRecipes.cs`) rather than hard deletes so historical `MealPlan` and `Comment` foreign keys remain intact. Public catalog visibility is gated by `IsApproved` and `Checked` moderation flags (`20260708071127_IngredientModerationAdded.cs`).
-* **Self-Referencing Hierarchies:** `Category.ParentCategoryId` models multi-level category trees, while `Ingredient.BaseIngredientId` maps specific barcode-scanned products to generic base ingredients so household pantry items can substitute for base recipe requirements.
-* **UTC Timestamp Enforcement:** Date/time fields (`InventoryItem.ExpirationDate`, `User.UserCreated`, `VerificationCode.ExpiresAt`) normalize incoming values to `DateTimeKind.Utc` before persistence to prevent timezone drift across container environments.
-* **Cascade & Referential Integrity:** Explicit relationship rules in `PinulaDbContext.OnModelCreating` (e.g., `20260827133719_FixMealPlanIngredientCascade.cs`) ensure deleting a `MealPlan` or `InventoryItem` cleans up dependent `MealPlanIngredient` and `InventoryMealPlanAllocation` rows without orphaned reservations.
-* **PostgreSQL `snake_case` & Dynamic JSON Mapping:** `Program.cs` configures Npgsql with `EnableDynamicJson()` and `.UseSnakeCaseNamingConvention()` (`EFCore.NamingConventions`). This automatically translates C# `PascalCase` entity and property names into PostgreSQL `snake_case` table and column identifiers (e.g., `MealPlanIngredientId` -> `meal_plan_ingredient_id`) without manual `[Column]` attributes on every property.
+PostgreSQL 16 through EF Core (Npgsql). Uploaded images are stored as WebP files on disk.
 
 ---
 
-## 2. Multi-Language Localization via PostgreSQL `jsonb`
-Localized text fields (`Category.Names`, `Unit.Names`, `ShoppingCategory.Names`, `Ingredient.Names`, `Recipe.Titles`, `Recipe.Descriptions`, and `RecipeStep.Descriptions`) are modeled as `Dictionary<string, string>` properties mapped directly to PostgreSQL `jsonb` columns (`20260622123110_MigrateNamesToDictionary.cs`).
+## Data model
 
-### Resolution & Query Execution
-1. **Deterministic Fallback Chain:** Projection expressions (`CategoryProjections.cs`, `IngredientProjections.cs`) and Mapster rules (`MappingConfig.cs`) resolve strings using `requestedLang -> "en" -> default fallback` (e.g., `"Ingredient"`, `"Unit"`).
-2. **SQL JSON Extraction:** Npgsql translates LINQ dictionary indexers (`i.Names[lang]`) into PostgreSQL JSON extraction operators (`->>`), evaluating locale fallbacks inside SQL `SELECT` projections without loading entire dictionaries when only a single preview string is needed.
-3. **Cross-Provider Test Compatibility:** Because SQLite lacks a native `jsonb` column type, `PinulaDbContext.OnModelCreating` inspects `Database.ProviderName`. When running under SQLite (`TestDbContextFactory.cs`), EF Core automatically attaches a `ValueConverter<Dictionary<string, string>, string>` and maps dictionary properties to `TEXT` columns.
+18 entities in `Pinula.API/Models`, in five groups:
 
-### Engineering Trade-Off
-* **Advantage:** Eliminates normalized translation tables and repetitive multi-table `LEFT JOIN` chains on every read query while keeping multi-language inserts and updates atomic.
-* **Limitation:** Queries cannot rely solely on standard relational indexes for multi-language text matching, requiring hybrid SQL/in-memory filtering for diacritic-insensitive search.
+| Group | Entities | What they hold |
+|---|---|---|
+| Users and households | `User`, `Group`, `VerificationCode` | accounts, roles and permissions, households with invite codes, email codes |
+| Recipes | `Recipe`, `RecipeStep`, `RecipeIngredient`, `RecipeUser`, `Comment`, `Category` | recipes, steps, ingredients, favourites, comments and ratings, category tree |
+| Ingredients | `Ingredient`, `IngredientUnit`, `Unit`, `ShoppingCategory` | nutrition per 100 g, gram conversion per unit, product → base ingredient link, shop sections |
+| Meal planning | `MealPlan`, `MealPlanIngredient` | planned meals with their own copy of the ingredient amounts and the people who eat |
+| Pantry | `InventoryItem`, `InventoryMealPlanAllocation`, `ShoppingListItem` | stock with expiry dates, reservations for planned meals, shopping list |
 
----
+![Database schema](db_scheme.svg)
+<!-- TODO(David): schéma je z 26. 11., od té doby přibyly migrace (např. SecurityStamp). Přegenerovat? -->
 
-## 3. Unit Normalization, Query Sorting & Allocation Processing
-
-### Base-Gram & Nutritional Normalization
-Each `Ingredient` defines a default `Unit` (`DefaultUnitId`), per-100g nutritional macros (`Calories`, `Proteins`, `Fats`, `SaturatedFats`, `Carbohydrates`, `Sugars`, `Fiber`, `Salt`), an `EdibleRatio` (`20260625094143_EdibleRatioAddedToIngredientSystem.cs`), and unit-specific conversion rows (`IngredientUnit.AmountInGrams`). Recipe ingredients (`RecipeIngredient`), meal plan entries (`MealPlanIngredient`), pantry items (`InventoryItem`), and shopping list entries (`ShoppingListItem`) store both display `Quantity` and normalized `QuantityInGrams` so nutritional totals and inventory deductions execute on a uniform gram scale.
-
-### Two-Stage Search & Diacritic-Insensitive Ranking
-In `IngredientBackendService.cs` and `RecipeBackendService.cs`, full-text search handles Czech and English diacritics without requiring database-specific `unaccent` extensions:
-1. **SQL Pre-Filtering (`ILike`):** EF Core filters candidate records on PostgreSQL using `EF.Functions.ILike` against `Names[lang]` and `Names["en"]` to minimize rows transferred over the network.
-2. **In-Memory Tokenization & Relevance Sorting:** Because EF Core cannot translate custom C# string extensions into SQL expression trees, candidate entities are normalized in memory via `RemoveDiacritics().ToLowerInvariant()`, split into whitespace tokens, filtered so every search token matches at least one localized name, and ranked by prefix matches (`StartsWith(searchTokens[0])`) prior to applying `.Take(filter.Amount)`.
-
-### FEFO Pantry Sorting & Deficit Allocation
-`MealPlanBackendService` and `InventoryBackendService` synchronize household inventory (`InventoryItem`) with scheduled meals (`MealPlan`) using deterministic sorting and reservation rules:
-
-| Stage | Processing & Sorting Rule                                                                                                                                            | Persistence Effect                                                                                                                                               |
-| --- |----------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **1. Pantry Reservation** | Queries household `InventoryItem` rows matching `IngredientId` or `BaseIngredientId`, ordered ascending by `ExpirationDate` (**FEFO** — *First Expired, First Out*). | Creates `InventoryMealPlanAllocation` records reserving available free grams (`QuantityInGrams - AllocatedGrams`).                                               |
-| **2. Deficit Calculation** | Subtracts total allocated grams from the required `MealPlanIngredient.QuantityInGrams`.                                                                              | Creates or increments a `ShoppingListItem` linked to `MealPlanIngredientId` for any unfulfilled gram deficit.                                                    |
-| **3. Restock Reconciliation** | `ConvertShoppingItemsToPantryAsync` converts purchased shopping items into new `InventoryItem` records.                                                              | Automatically links new pantry stock back to open `MealPlanIngredient` deficits via `InventoryMealPlanAllocation` and removes fulfilled `ShoppingListItem` rows. |
-| **4. Meal Consumption** | `MarkAsCookedAsync` finalizes a scheduled meal.                                                                                                                      | Deducts allocated gram quantities from `InventoryItem.QuantityInGrams` and deletes consumed `InventoryMealPlanAllocation` records.                               |
+Meal plans, pantry and shopping list belong to a `Group` (household), not to a user. Recipes, ingredients and comments belong to the user who created them and become visible to everyone once approved.
 
 ---
 
-## 4. Server-Side Media Storage & Processing Pipeline
+## Decisions in the schema
 
-Uploaded images are stored on local disk under `Pinula.API/wwwroot/images/` (persisted via host volume mount `/home/pinula/images` in Docker) and organized into four domain folders: `recipes/`, `ingredients/`, `categories/`, and `avatars/`. All media operations are centralized in `Pinula.API/Services/ImageProcessingService.cs` (`IImageProcessingService`).
+* **Names in snake_case:** C# names are mapped to `snake_case` tables and columns by `UseSnakeCaseNamingConvention()`.
+* **Translated texts in `jsonb`:** names and titles (`Ingredient.Names`, `Recipe.Titles`, `RecipeStep.Descriptions`, `Category`, `Unit` and `ShoppingCategory` names) are `Dictionary<string, string>` stored as `jsonb`, for example `{"cs": "Mouka", "en": "Flour"}`. The requested language is used first, then English, then a default text. Npgsql translates `Names[lang]` to SQL, so lists read only the one string they need. See [ADR-002](ADR.md#adr-002-postgresql-jsonb-dictionaries-over-normalized-translation-tables).
+* **Amounts:** recipe and meal plan ingredients store the quantity in their unit plus the gram conversion at that time (`ConversionFactor`). Pantry items, shopping list items and reservations store grams directly (`QuantityInGrams`). Quantities have 3 decimal places, conversions 6.
+* **Soft delete:** recipes, comments and used ingredients have `IsDeleted`, so old meal plans and comments keep working. `IsApproved` and `Checked` are moderation flags.
+* **Hierarchies:** `Category.ParentCategoryId` builds the category tree, `Ingredient.BaseIngredientId` links a specific product to its generic ingredient.
+* **One shopping item per meal ingredient:** a unique index on `ShoppingListItem.MealPlanIngredientId`.
+* **UTC:** dates coming from the client (such as expiry dates) are stored as UTC.
 
-### Processing Pipeline
-
-1. **Format & Binary Validation:** Rejects empty streams and extensions outside `[".jpg", ".jpeg", ".png", ".webp"]` with HTTP `400`, then decodes the input stream via `SKBitmap.Decode` to verify valid image headers.
-2. **Aspect-Preserving Resize or Center Crop:**
-* `ImageResizeType.Max`: Scales images proportionally down to fit target bounds without upscaling smaller images (e.g., `1200px` max width for recipes and ingredients, `800px` for categories).
-* `ImageResizeType.Crop`: Scales the source bitmap to cover target dimensions and extracts a centered crop (e.g., `600x600` square user avatars).
-3. **WebP Encoding & Resource Disposal:** Encodes bitmaps using `SKEncodedImageFormat.Webp` (default quality `80`, category icons quality `100`) and deterministically disposes unmanaged `SKBitmap`, `SKImage`, and `SKData` instances.
-4. **Superseded File Cleanup:** When an entity image is updated or deleted, `DeleteImage` extracts the base filename via `Path.GetFileName` (preventing path traversal) and deletes the previous `.webp` file while protecting shared fallback assets (`ImageConstants.Default*` and any file prefixed with `default_`, such as `default_avatar.png` and `default_recipe_picture.png`).
-
-### Engineering Trade-Off
-
-* **Advantage:** Serving pre-scaled `.webp` files directly from local disk eliminates external object-storage latency and egress costs while keeping client payload sizes minimal.
-* **Limitation:** Media storage is bound to a single container host filesystem, requiring persistent volume mounts across deployments.
 ---
 
-## 5. Data Seeding & Offline Enrichment Tooling
-* **Runtime Database Seeder (`Pinula.API/Services/NutriDbSeeder.cs`):** Populates foundational measurement units, shopping categories, and baseline nutritional records during initial environment setup.
-* **Python Enrichment CLI (`tools/data-generator/`):** Standalone scripts (`enrich_ingredients.py`, `generate_images_ingredients.py`, `schemas.py`) batch-process ingredient metadata, generate multi-language translations and nutritional profiles, create ingredient imagery, and push updates to `Pinula.API` through administrative endpoints (`Pinula.API/Endpoints/ScriptEndpoint.cs`) using `DGIngredientUpdateDto`.
+## Reference data
+
+Units and shop sections must exist before ingredients can be created.
+
+<!-- TODO(David): odkud se berou na stage/prod (SQL skript, dump, admin rozhraní)? Jednotky jdou vytvořit v adminu, nákupní kategorie ne. -->
+
+`NutriDbSeeder` can import ingredients from a JSON file with Czech nutrition data. It is a one-off helper and is not run on startup.
+
+Ingredient details and images can be filled in later with the Python scripts in `tools/data-generator`:
+
+* `enrich_ingredients.py` asks Gemini for translations and nutrition values and sends them to admin endpoints (`/script/...`).
+* `generate_images_ingredients.py` generates ingredient images locally with Stable Diffusion XL and uploads them.
+
+Both scripts run on a developer machine, not in the API ([ADR-009](ADR.md#adr-009-python-scripts-for-ai-data-enrichment)).
+
+---
+
+## Images
+
+Uploads go through `ImageProcessingService` (SkiaSharp) and are saved under `wwwroot/images/{recipes,ingredients,categories,avatars}`. In Docker this folder is a volume on the host.
+
+1. **Checks:** at most 5 MB (`413`), a supported image format (`415`), at most 10 000 px per side and 40 Mpx in total.
+2. **Resize:** recipes and ingredients to at most 1200 px wide, categories 800 px, avatars cropped to 600 × 600. Smaller images are not enlarged.
+3. **WebP:** quality 80 (category icons 100).
+4. **Cleanup:** the previous file is deleted when an image is replaced. Default images (`default_*`) are never deleted, and only the file name is used, so a path cannot point outside the folder.
+
+The client shows the same error codes for image errors on every form (`Error.Image.*`).
+
+---
+
+## Migrations
+
+22 EF Core migrations in `Pinula.API/Migrations`. They are not applied on startup; see [Deployment](DEPLOYMENT.md#database-migrations).

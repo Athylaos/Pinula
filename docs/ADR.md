@@ -1,130 +1,144 @@
-# Architecture Decision Records (ADR)
+# Architecture decisions
 
-This document records the core architectural decisions made during the design and refactoring of Pinula, including their technical context, chosen solutions, and engineering trade-offs.
-
----
-
-## ADR-001: Minimal APIs with Thin Endpoints and Service Layer over MVC Controllers or MediatR
-
-* **Status:** Accepted
-* **Context:** Early iterations placed Entity Framework Core queries, image processing, and domain validation directly inside Minimal API route handlers under `Pinula.API/Endpoints/` (`RecipeEndpoint.cs`, `IngredientEndpoint.cs`), creating tightly coupled endpoints that could not be unit-tested without mocking `HttpContext`.
-* **Decision:** Retain ASP.NET Core Minimal APIs strictly as thin HTTP adapters (`Pinula.API/Endpoints/*Endpoint.cs`) that extract `ClaimsPrincipal`, request `baseUrl`, and locale headers, and delegate all persistence and business logic to constructor-injected, stateless backend services (`Pinula.API/Interface/I*BackendService.cs` and `Pinula.API/Services/*BackendService.cs`).
-* **Consequences & Trade-offs:**
-    * **Positive:** Backend services have zero dependencies on `HttpRequest`, `HttpContext`, or `IWebHostEnvironment`, enabling direct unit testing and reuse from `NutriDbSeeder.cs`. Route definitions remain explicit and lightweight without MediatR pipeline overhead.
-    * **Negative:** Domain-heavy services such as `RecipeBackendService.cs` and `MealPlanBackendService.cs` grow large as workflows expand, requiring strict internal method organization and dedicated projection classes in `Pinula.API/Projections/`.
+Short records of the bigger decisions: why, what was chosen, and what it costs.
 
 ---
 
-## ADR-002: PostgreSQL `jsonb` Dictionaries over Normalized Translation Tables
+## ADR-001: Minimal APIs with thin endpoints and a service layer
 
 * **Status:** Accepted
-* **Context:** Pinula supports multiple UI and content languages (including English and Czech, backed by `App.resx` and `App.cs.resx` resource files) across recipes, recipe steps, ingredients, categories, shopping categories, and units. Modeling localized attributes with normalized relational translation tables requires repetitive `LEFT JOIN` chains on every read query and complicates write operations.
-* **Decision:** Store localized strings directly on domain entities as `Dictionary<string, string>` properties mapped to PostgreSQL `jsonb` columns (introduced in migration `20260622123110_MigrateNamesToDictionary.cs`), resolving locales at runtime through a deterministic fallback chain (`requestedLang -> "en" -> default`).
-* **Consequences & Trade-offs:**
-    * **Positive:** Eliminates translation join tables, simplifies entity creation and updates, and enables EF Core with Npgsql to translate dictionary lookups directly into SQL JSON extraction operators (`->>`).
-    * **Negative:** Requires custom value converters in `PinulaDbContext.OnModelCreating` when executing tests on SQLite (which lacks native `jsonb`), and diacritic-insensitive search requires combining SQL `ILike` pre-filtering with in-memory diacritic stripping (`RemoveDiacritics`).
+* **Context:** The first versions had EF Core queries, image processing and validation directly in the route handlers. That logic could not be tested without an HTTP context and was hard to find.
+* **Decision:** Endpoints only read the request (user id, language, form data) and call a service (`I*BackendService`). All logic and database access lives in the services.
+* **Consequences:**
+    * **+** Services are tested directly, without HTTP. Routes stay short and readable.
+    * **−** Services such as `RecipeBackendService` and `MealPlanBackendService` grow large. Uploads still reach the services as `IFormFile`, and the admin `ScriptEndpoint` uses the `DbContext` directly.
+* **Alternatives:** MVC controllers would add ceremony without a benefit at this size. MediatR would split each operation into more files and add a dependency for little gain.
 
 ---
 
-## ADR-003: Migration from `SixLabors.ImageSharp` to `SkiaSharp` for Server-Side Media Processing
+## ADR-002: PostgreSQL `jsonb` dictionaries over normalized translation tables
 
 * **Status:** Accepted
-* **Context:** Earlier versions of `Pinula.API` relied on `SixLabors.ImageSharp` for server-side image resizing and encoding. Unlicensed 2.1.x versions triggered NuGet security advisories during CI builds, whereas newer 3.2.0+ and 4.x releases introduced a mandatory build-time license key.
-* **Decision:** Replace `SixLabors.ImageSharp` with `SkiaSharp` and `SkiaSharp.NativeAssets.Linux.NoDependencies` in `Pinula.API.csproj`, centralizing decoding, aspect-preserving resizing/cropping, WebP encoding (quality 80), and superseded file cleanup inside `Pinula.API/Services/ImageProcessingService.cs` (`IImageProcessingService`).
-* **Consequences & Trade-offs:**
-    * **Positive:** Eliminates NuGet vulnerability warnings in GitHub Actions CI builds, removes external license key dependencies, and runs inside Linux Docker containers without OS-level graphics packages.
-    * **Negative:** `SkiaSharp` depends on native platform binaries (`NativeAssets`) and unmanaged memory handles, requiring explicit inclusion of the Linux native asset package and deterministic disposal of `SKBitmap`, `SKImage`, and `SKData` instances.
+* **Context:** Names and titles of ingredients, recipes, steps, categories, units and shop sections exist in Czech and English. Translation tables would need extra joins on almost every query and make inserts and updates more complicated.
+* **Decision:** Store them as `Dictionary<string, string>` mapped to `jsonb` (`{"cs": "...", "en": "..."}`). Read the requested language, then English, then a default text.
+* **Consequences:**
+    * **+** No translation tables, one row per entity. Npgsql translates `Names[lang]` to SQL, so lists load only the string they show.
+    * **−** SQLite in tests has no `jsonb`, so the `DbContext` stores the dictionaries as JSON text there. Searching inside translated texts cannot use a normal index, and ignoring diacritics is done in memory.
 
 ---
 
-## ADR-004: Shared Class Library (`Pinula.Shared`) for Contracts, Constants, and Typed HTTP Clients
+## ADR-003: SkiaSharp instead of ImageSharp for image processing
 
 * **Status:** Accepted
-* **Context:** Both the ASP.NET Core backend (`Pinula.API`) and the Blazor WebAssembly frontend (`Pinula.WASM`) consume the same DTOs, response contracts (`GeneralResponse`), domain enums (`DifficultyLevel`, `MealType`, `VerificationCodeType`), and default asset path constants (`ImageConstants`). Duplicating these models across client and server projects introduces contract drift and inconsistent error handling.
-* **Decision:** Centralize all DTOs (`Pinula.Shared/DTOs/`), enums (`Pinula.Shared/Enums/`), asset constants (`Pinula.Shared/Constants/ImageConstants.cs`), client interfaces (`Pinula.Shared/Interface/I*ApiClient.cs`), and typed HTTP client implementations (`Pinula.Shared/Services/*ApiClient.cs`) inside `Pinula.Shared`, referenced by both `Pinula.API` and `Pinula.WASM`.
-* **Consequences & Trade-offs:**
-    * **Positive:** Guarantees compile-time contract synchronization between frontend and backend, standardizes HTTP status and `GeneralResponse` deserialization across all Blazor components, and eliminates hardcoded fallback image filenames.
-    * **Negative:** `Pinula.Shared` must remain free of server-specific dependencies (`Microsoft.AspNetCore.Http`, `Microsoft.EntityFrameworkCore`), requiring file upload methods in `*ApiClient` interfaces to accept `Stream` parameters rather than `IFormFile` or `IBrowserFile`.
+* **Context:** The API used `SixLabors.ImageSharp`. Version 2.1.x has known vulnerabilities reported by NuGet during the build, newer versions need a license key.
+* **Decision:** Use `SkiaSharp` with `SkiaSharp.NativeAssets.Linux.NoDependencies`, all in one `ImageProcessingService` (check, resize or crop, WebP, delete the old file).
+* **Consequences:**
+    * **+** No vulnerability warnings, no license key, works in the Linux container without extra system packages.
+    * **−** SkiaSharp uses native libraries and unmanaged memory, so every bitmap, image and buffer must be disposed explicitly.
 
 ---
 
-## ADR-005: SQLite In-Memory Relational Testing over EF Core InMemory Provider
+## ADR-004: Shared library for DTOs, error codes and API clients
 
 * **Status:** Accepted
-* **Context:** Testing backend services with `Microsoft.EntityFrameworkCore.InMemory` bypasses relational integrity checks, foreign-key constraints, and cascade delete rules, allowing tests to pass even when entity relationships in `PinulaDbContext` are misconfigured.
-* **Decision:** Configure `TestDbContextFactory.cs` in `Pinula.API.Tests` to open a dedicated SQLite in-memory connection (`DataSource=:memory:`) per test instance (`CategoryBackendServiceTests.cs`) and initialize the schema with `Database.EnsureCreated()`.
-* **Consequences & Trade-offs:**
-    * **Positive:** Enforces real SQL relational constraints, foreign-key validation, and cascade delete behaviors during isolated unit tests without requiring a PostgreSQL service container in CI (`.github/workflows/test.yml`).
-    * **Negative:** SQLite does not support PostgreSQL-specific column types (`jsonb`) or case-insensitive operators (`ILike`), requiring provider detection in `PinulaDbContext.OnModelCreating` to fall back to JSON-serialized `TEXT` columns when the active provider is not Npgsql.
+* **Context:** The API and the Blazor client use the same DTOs, enums, response types and constants. Separate copies would drift apart.
+* **Decision:** Keep them in `Pinula.Shared`, referenced by both projects, together with the typed HTTP clients (`*ApiClient`) the client uses.
+* **Consequences:**
+    * **+** A changed DTO breaks the build on both sides instead of failing at runtime. Error codes and their handling are written once.
+    * **−** `Pinula.Shared` must not depend on ASP.NET Core or EF Core, so the clients send uploads as `Stream`, not as `IFormFile` or `IBrowserFile`.
 
 ---
 
-## ADR-006: Hybrid Object Mapping Strategy (SQL Expression Projections and Mapster)
+## ADR-005: Service tests on SQLite in memory, the lock on real PostgreSQL
 
 * **Status:** Accepted
-* **Context:** Relying solely on runtime object mappers over loaded EF Core entities causes overfetching of unused columns and navigation properties on list endpoints, whereas pure SQL expression projections cannot execute complex C# graph transformations or custom runtime hooks.
-* **Decision:** Combine compile-time `Expression<Func<TEntity, TDto>>` SQL projections (`Pinula.API/Projections/CategoryProjections.cs`, `IngredientProjections.cs`, and inline `.Select(...)` queries) for list, search, and tree-building endpoints with Mapster runtime adaptation (`MappingConfig.cs` and `MappingExtensions.AdaptWithLangAndBaseUrl<TDto>`) for deep entity graphs.
-* **Consequences & Trade-offs:**
-    * **Positive:** Prevents N+1 queries and unnecessary `.Include()` joins on high-traffic read endpoints while keeping complex detail mappings (`RecipeDetailsDto`, `InventoryItemDisplayDto`, `MealPlanPreviewDto`) maintainable with `lang` and `baseUrl` context injection.
-    * **Negative:** Developers must maintain two mapping mechanisms and ensure runtime `MapContext` parameters are properly supplied when invoking `AdaptWithLangAndBaseUrl`.
+* **Context:** The EF Core InMemory provider ignores foreign keys and cascades, so tests can pass with a wrong model. Running every test against PostgreSQL would be slow and would need Docker everywhere.
+* **Decision:** Service tests use SQLite in memory, a new database per test, created with `EnsureCreated()`. Behaviour that only PostgreSQL has (the advisory lock) is tested separately against PostgreSQL in Docker (Testcontainers), with the real migrations.
+* **Consequences:**
+    * **+** Fast tests that enforce foreign keys and cascades, no setup needed. The PostgreSQL tests also check that the migrations run on an empty database.
+    * **−** SQLite differs from PostgreSQL (`jsonb`, case sensitivity, advisory locks), so a query can behave differently in production. The PostgreSQL tests need Docker; without it they are skipped locally, in CI they must run.
 
 ---
 
-## ADR-007: Unified `GeneralResponse` Contract over Exception-Driven HTTP Control Flow
+## ADR-006: SQL projections for lists, Mapster for details
 
 * **Status:** Accepted
-* **Context:** Returning bare HTTP status codes, tuples, or anonymous objects from state-mutating endpoints forced Blazor WebAssembly components to parse heterogeneous error payloads or rely on `HttpRequestException` handling for expected domain validation failures.
-* **Decision:** Standardize all create, update, delete, and state-toggle service methods on `GeneralResponse` (`Pinula.Shared/DTOs/Other/GeneralResponse.cs`), or specialized subclasses such as `ToggleFavoriteResponse`, `ToggleBoolResponse`, `CommentPostResponse`, and `LoginResponse` carrying explicit `Successful`, `StatusCode`, `Message`, and `Id` properties. Minimal API endpoints forward the payload and status code via `Results.Json(result, statusCode: result.StatusCode)`.
-* **Consequences & Trade-offs:**
-    * **Positive:** Provides a uniform, strongly typed response contract across all `*BackendService` and `*ApiClient` classes, allowing Blazor UI components to inspect `result.Successful` and `result.Message` without try/catch boilerplate.
-    * **Negative:** Backend services must explicitly map domain failure states into `GeneralResponse` instances with matching HTTP status codes (`400`, `401`, `404`, `500`) rather than throwing domain exceptions.
+* **Context:** Mapping loaded entities with a mapper is easy but loads columns and related data the list does not need. Hand-written SQL projections load only what is needed but are hard to write for deep object graphs.
+* **Decision:** Lists, search and the category tree use `Expression<Func<TEntity, TDto>>` projections (`Pinula.API/Projections`) or inline `.Select(...)`. Detail views with nested data (recipe detail, meal plans, pantry) load entities and map them with Mapster, passing the language and image URL through `AdaptWithLangAndBaseUrl`.
+* **Consequences:**
+    * **+** Busy list endpoints run one lean query. Detail mappings stay readable.
+    * **−** Two mapping styles to know, and forgetting the Mapster parameters gives empty texts or URLs.
 
 ---
 
-## ADR-008: Stateless JWT Authentication in `localStorage` with Custom `DelegatingHandler`
+## ADR-007: Responses as `GeneralResponse` instead of exceptions
 
 * **Status:** Accepted
-* **Context:** Blazor WebAssembly runs entirely in the browser and communicates with a separate ASP.NET Core Minimal API host (`api.pinula.app` / `stage-api.pinula.app`). Using cookie-based authentication or ASP.NET Core Identity would introduce cross-subdomain cookie/CSRF complexity and heavy server-side identity schema tables.
-* **Decision:** Implement stateless JWT Bearer authentication (`UserBackendService` + `JwtSecurityTokenHandler`) paired with a custom client-side `ApiAuthenticationStateProvider` and `AuthHttpMessageHandler` (`DelegatingHandler`) in `Pinula.WASM`. The JWT is persisted in browser `localStorage` and automatically attached to outgoing `HttpClient` requests alongside the active `Accept-Language` header.
-* **Consequences & Trade-offs:**
-    * **Positive:** Keeps `Pinula.API` completely stateless across container restarts, avoids cross-origin cookie/CSRF issues, and centralizes auth token and locale header injection for every `*ApiClient` call.
-    * **Negative:** Tokens stored in `localStorage` are accessible to JavaScript (requiring strict XSS hygiene), and token revocation relies on token expiration or client-side logout rather than server-side session invalidation.
+* **Context:** Expected failures (not found, invalid input, no permission) used to come back in different shapes. The client had to guess how to read each one, or catch exceptions.
+* **Decision:** Every operation that changes data returns `GeneralResponse` or a subclass with `Successful`, `StatusCode`, `Message`, `ErrorCode` and `Id`. Endpoints return it with its status code (`Results.Json(result, statusCode: result.StatusCode)`). Exceptions are only for unexpected errors and end in a generic `500`.
+* **Consequences:**
+    * **+** One shape for every response, the client never needs try/catch around expected failures.
+    * **−** Services must build the error response themselves for every failure, and it is easy to forget a status code or error code. Read-only endpoints still return plain DTOs or `404`.
 
 ---
 
-## ADR-009: Decoupled Python CLI Pipeline (`tools/data-generator`) for AI Enrichment
+## ADR-008: JWT in `localStorage` with a security stamp
 
 * **Status:** Accepted
-* **Context:** Populating nutritional macros, multi-language translations, and ingredient images via external AI APIs is slow, rate-limited, and executed only during batch catalog curation rather than in response to user requests. Embedding long-running AI generation pipelines inside `Pinula.API` would bloat API dependencies and tie up web worker resources.
-* **Decision:** Isolate offline catalog enrichment and image generation into standalone Python CLI scripts (`tools/data-generator/enrich_ingredients.py`, `generate_images_ingredients.py`) that process batches locally and push validated results into `Pinula.API` via dedicated administrative endpoints (`Pinula.API/Endpoints/ScriptEndpoint.cs`).
-* **Consequences & Trade-offs:**
-    * **Positive:** Keeps the .NET backend lightweight and focused on low-latency user traffic, allows independent iteration on AI prompts and Python tooling, and routes all final writes through API validation and `SkiaSharp` WebP processing.
-    * **Negative:** Requires maintaining Pydantic schemas (`tools/data-generator/schemas.py`) alongside C# DTOs (`DGIngredientUpdateDto`) and protecting `ScriptEndpoint` routes with strict API key/admin authorization.
+* **Context:** The Blazor client and the API run on different domains. Cookie authentication across them would need extra CORS and CSRF handling, and ASP.NET Core Identity would add many tables the app does not need.
+* **Decision:** The API issues a JWT (user id, email, role, security stamp). The client stores it in `localStorage` and `AuthHttpMessageHandler` adds it to every request together with the language. On every request the API compares the stamp in the token with the one in the database; changing the password generates a new stamp.
+* **Consequences:**
+    * **+** No server sessions, no cross-domain cookies. Changing a password signs the user out everywhere.
+    * **−** JavaScript can read `localStorage`, so an XSS bug could steal the token. One extra database query per authenticated request. No refresh tokens: a token is valid for 30 days unless the stamp changes.
+* **Revisit when:** the client and API move under one domain (cookies would become simple), or shorter sessions are needed.
+
+---
+
+## ADR-009: Python scripts for AI data enrichment
+
+* **Status:** Accepted
+* **Context:** Translations, nutrition values and images for the ingredient catalogue come from AI models. Generating them is slow, limited by API quotas and done in batches, not during user requests. Image generation needs a GPU.
+* **Decision:** Run it as Python scripts on a developer machine (`tools/data-generator`): Gemini for data, Stable Diffusion XL for images. They send the results to admin-only API endpoints (`ScriptEndpoint`).
+* **Consequences:**
+    * **+** The API stays small and has no AI dependencies. All writes still go through the API, including image processing.
+    * **−** The Pydantic schemas must be kept in sync with the C# DTOs by hand.
 
 ---
 
 ## ADR-010: Account existence is observable (accepted risk, mitigated by rate limiting)
 
 * **Status:** Accepted
-* **Context:** Registration and password reset tell the user right away whether an email is already registered. The WASM pages call `GET /users/checkEmail`, which returns `200` for a free email and `404` for a taken one, and show a specific message for each case. Users can fix a typo or switch between sign-up and reset immediately, but anyone can also check whether an email has an account.
-* **Decision:** Keep the explicit check and limit how fast it can be used, per client IP (`CF-Connecting-IP`):
-    * `/users/checkEmail`: 10 requests per minute (`EmailLookup`)
-    * `/users/sendVerificationCode`: 5 requests per 10 minutes (`VerificationSend`), plus a 60-second cooldown per email
-    * Rejected requests get `429` with `Error.RateLimit.Exceeded` and a `Retry-After` header.
-* **Consequences & Trade-offs:**
-    * **Positive:** Fast, specific feedback before the user waits for an email, and a simple flow with no extra steps.
-    * **Negative:** Limits are per IP, so slow enumeration from many addresses is still possible. Registration also reveals a taken email on its own (`Error.Auth.EmailAlreadyRegistered`). Verification emails are sent inside the request, so response time can still differ between existing and unknown accounts until sending moves to an outbox.
-* **Alternatives considered:** A neutral response ("if an account exists, we sent a code") would give worse UX for typos, would still leak through timing until the outbox exists, and registration would need its own redesign. CAPTCHA adds a third-party dependency and friction for every user, with no observed abuse to justify it.
-* **Revisit when:** an email outbox is introduced, or logs or the rate limiter show abuse of these endpoints.
+* **Context:** Registration and password reset tell the user right away whether an email is registered (`GET /users/checkEmail` returns `200` for a free email and `404` for a taken one). Users can fix a typo immediately, but anyone can also check whether an email has an account.
+* **Decision:** Keep the check and limit how fast it can be used, per client IP:
+    * `/users/checkEmail`: 10 requests per minute
+    * `/users/sendVerificationCode`: 5 requests per 10 minutes, plus 60 seconds between codes for one email
+    * rejected requests get `429` with `Error.RateLimit.Exceeded` and `Retry-After`
+* **Consequences:**
+    * **+** Fast, specific feedback before the user waits for an email.
+    * **−** Limits are per IP, so slow checking from many addresses is still possible. Registration also reveals a taken email (`Error.Auth.EmailAlreadyRegistered`). Emails are sent during the request, so response times can still differ between existing and unknown accounts.
+* **Alternatives:** A neutral response ("if the account exists, we sent a code") is worse for typos and would still leak through timing. A CAPTCHA adds a third-party dependency and friction for everyone, without any observed abuse.
+* **Revisit when:** emails are sent from a queue, or logs show abuse of these endpoints.
 
 ---
 
 ## ADR-011: Per-group PostgreSQL advisory lock for stock, allocation and meal plan changes
 
 * **Status:** Accepted
-* **Context:** Pantry stock, meal plan allocations and shopping list items of one group depend on each other. Two requests from the same household running at once (one person cooks while another edits the plan or moves purchases to the pantry) can both read the old state and write conflicting results, such as stock allocated twice or a cooked meal getting new allocations.
-* **Decision:** Every operation that changes or deletes existing stock, allocations or shopping items runs through `ExecuteLockedAsync` (`Pinula.API/Extensions/GroupLockExtensions.cs`). It opens a `ReadCommitted` transaction, takes `pg_advisory_xact_lock(hashtextextended(groupId, 0))` through `IGroupLock` (`PostgresGroupLock`) before reading anything, runs the operation, and commits. The lock is released automatically at commit or rollback. Creating independent rows and read-only queries are not locked.
-* **Consequences & Trade-offs:**
-    * **Positive:** Check-then-act sequences are safe without retry logic, and the rule is simple: lock first, then read.
-    * **Negative:** The lock cannot be nested (a locked method can not call another locked method). It is PostgreSQL-specific, so the SQLite unit tests replace it with a mock; the real behaviour (waiting, visibility of the previous holder's commit, independence of groups, cook vs. edit race) is covered by integration tests against PostgreSQL in Testcontainers (`Pinula.API.Tests/Integration/GroupLockPostgresTests.cs`). Docker is required to run these tests. Someone who holds a lock for a long time makes the entire group wait.
-* **Revisit when:** the API runs with `EnableRetryOnFailure`, or lock waits show up in logs or response times.
+* **Context:** The pantry, reservations and shopping list of one household depend on each other. Two requests at the same time (one person cooks while another edits the plan) can both read the old state and write conflicting results, for example stock reserved twice or a cooked meal getting new reservations.
+* **Decision:** Every operation that changes or deletes existing stock, reservations, shopping items or meal plans runs through `ExecuteLockedAsync`: it opens a `ReadCommitted` transaction, takes `pg_advisory_xact_lock(hashtextextended(groupId, 0))` before reading anything, runs the operation and commits. The lock is released at commit or rollback.
+* **Consequences:**
+    * **+** "Check, then write" is safe without retry logic. The rule is simple: lock first, then read. Households do not block each other.
+    * **−** Locked operations cannot call each other (the second transaction would fail). PostgreSQL only: the service tests replace the lock with a mock, the real behaviour is covered by integration tests against PostgreSQL (`Pinula.API.Tests/Integration`). A slow operation makes the whole household wait.
+* **Alternatives:** Optimistic concurrency needs conflict handling and retries everywhere and does not cover rows being created or deleted. Row locks (`SELECT ... FOR UPDATE`) only protect rows that already exist. `Serializable` isolation needs retries on failure. A global lock would make all households wait for each other.
+* **Revisit when:** the API uses `EnableRetryOnFailure`, or lock waits show up in response times.
+
+---
+
+## ADR-012: Error codes translated by the client
+
+* **Status:** Accepted
+* **Context:** The UI is in Czech and English, but the API returned English messages. The client showed them as they were, or showed a generic error, and could not react to a specific failure.
+* **Decision:** Every expected failure has a code in `ApiErrors` (`Pinula.Shared`), for example `Error.MealPlan.AlreadyCooked`. The code is also the key of the translated message in the client's `.resx` files. The client sends every changing request through `ApiRequest.SendAsync`, which reads the code (and optional arguments such as how many seconds to wait, `ErrorArgs`) from the response body and turns network errors into a code as well. `Message` stays in English for logs.
+* **Consequences:**
+    * **+** Translated, specific messages, and the client can react to a code instead of comparing text. A test reads all codes by reflection and fails when a translation is missing in either language.
+    * **−** Adding a failure means a constant and two translations. The codes are part of the API contract and should not be renamed.

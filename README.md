@@ -1,116 +1,123 @@
 # Pinula ![Build & Test Status](https://github.com/Athylaos/Pinula/actions/workflows/test.yml/badge.svg)
 
-Pinula is a full-stack recipe management, nutritional tracking, meal planning, and pantry inventory system built with ASP.NET Core Minimal APIs, Blazor WebAssembly, and PostgreSQL.
+Pinula is a web app for households that cook together. It keeps recipes, plans meals for the week, tracks what is in the pantry and builds the shopping list from what the planned meals are missing.
+
+It is a personal project, built and run as a hosted service on my own infrastructure. It is written in .NET 10: an ASP.NET Core Minimal API, a Blazor WebAssembly client and PostgreSQL.
+
+https://pinula.app
+
+![Meal planner](docs/images/meal-planner.png)
+<!-- TODO(David): screenshoty do docs/images/ (názvy níže můžeš změnit) -->
 
 ---
 
-## System Overview
+## Features
 
-Pinula is a multi-user platform for collaborative household meal planning, pantry tracking, and recipe management. Users share global recipes and nutritional data while managing private household groups (`Group`) with synchronized pantries, meal calendars, and shopping lists.
+* **Recipes:** create recipes with steps, ingredients and categories, rate and comment them, save favourites. Calories and macros per serving are calculated from the ingredients.
+* **Ingredients and units:** a shared ingredient catalogue with nutrition values per 100 g. Every unit (piece, cup, litre…) has a conversion to grams, so quantities can always be compared and added up.
+* **Households:** users create a household or join one with an invite code. The meal plan, pantry and shopping list belong to the household, not to one person.
+* **Meal planning:** plan a recipe for a day and meal, adjust the ingredients, pick who eats. Planning reserves food from the pantry (items that expire first are used first) and puts whatever is missing on the shopping list.
+* **Pantry and shopping list:** bought items move to the pantry with an expiry date. New, freed or reduced stock is reassigned to planned meals automatically. Marking a meal as cooked takes the reserved food out of the pantry.
+* **Czech and English:** the UI, error messages and content (recipe titles, ingredient names…) are available in both languages.
+* **Administration:** approve recipes, comments and ingredients, manage units and categories, limit what a user may do.
 
-* **Full-Stack .NET 10 Architecture:** Pairs a stateless ASP.NET Core Minimal API backend (`Pinula.API`) with a Blazor WebAssembly SPA (`Pinula.WASM`), sharing DTOs, validation contracts (`GeneralResponse`), and typed HTTP clients via `Pinula.Shared`.
-* **Multi-Language & Nutritional Domain:** Stores localized content in PostgreSQL `jsonb` columns (`en`/`cs` with deterministic fallback) and normalizes ingredient units into grams to calculate per-recipe calories and macronutrients.
-* **FEFO Pantry & Shopping Automation:** Allocates household stock to planned meals by earliest expiration date (`FEFO`) and automatically generates shopping list entries for missing ingredients.
-* **Self-Hosted Container Stack:** Runs in Docker Compose on Proxmox LXC containers behind Cloudflare Tunnel ingress, with `SkiaSharp` WebP media processing and GitHub Actions CI.
+| | |
+|---|---|
+| ![Recipe detail](docs/images/recipe-detail.png) | ![Pantry](docs/images/pantry.png) |
+| ![Shopping list](docs/images/shopping-list.png) | ![Cooking mode](docs/images/cook.png) |
 
 ---
 
-## High-Level Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
-    Client["Pinula.WASM<br/>(Blazor WebAssembly)"]
-    Shared["Pinula.Shared<br/>(DTOs, Typed Clients, Constants)"]
-    CF["Cloudflare Edge & Tunnel<br/>(TLS, Cache Rules, cloudflared)"]
-    API["Pinula.API<br/>(Minimal APIs + Backend Services)"]
-    DB[("PostgreSQL 16<br/>(Relational + jsonb)")]
-    Media["Local Media Storage<br/>(wwwroot/images/*.webp)"]
-    DeepL["DeepL API<br/>(Translation)"]
-    Resend["Resend API<br/>(Verification Email)"]
-    OFF["Open Food Facts<br/>(Product Lookup)"]
+    Browser["Pinula.WASM<br/>Blazor WebAssembly"]
+    CF["Cloudflare Tunnel"]
+    API["Pinula.API<br/>Minimal API + services"]
+    DB[("PostgreSQL 16")]
+    Disk["Image storage<br/>(WebP on disk)"]
+    Ext["DeepL, Resend"]
+    OFF["Open Food Facts"]
 
-    Client <-->|HTTPS / JSON| CF
-    CF <-->|Encrypted Tunnel| API
-    Client -.->|References| Shared
-    API -.->|References| Shared
-    API <-->|EF Core / Npgsql| DB
-    API <-->|SkiaSharp I/O| Media
-    API -->|ITranslationService| DeepL
-    API -->|IEmailService| Resend
-    Client -->|OFFService| OFF
-
+    Browser <-->|HTTPS, JWT| CF <--> API
+    API <-->|EF Core| DB
+    API <--> Disk
+    API --> Ext
+    Browser --> OFF
 ```
 
----
+| Project | Purpose |
+|---|---|
+| `Pinula.API` | HTTP endpoints, business logic in services, EF Core, image processing |
+| `Pinula.Shared` | DTOs, error codes and typed HTTP clients shared by the API and the client |
+| `Pinula.WASM` | Blazor WebAssembly client |
+| `Pinula.API.Tests` | Unit tests (SQLite in memory) and integration tests (PostgreSQL in Docker) |
+| `tools/data-generator` | Python scripts that enrich ingredient data and generate ingredient images |
 
-## Solution Structure
+Things that may be interesting to look at:
 
-The solution (`CookRecipesApp.slnx`) partitions responsibilities across server execution, shared contracts, client UI, automated tests, and offline data tooling:
+* **Pantry allocation** (`StockAllocationService`, `FefoAllocator`): how planned meals, stock and the shopping list stay consistent when any of them changes.
+* **Concurrency:** changes to one household's pantry and plan are serialized with a PostgreSQL advisory lock, verified by integration tests against a real database ([ADR-011](docs/ADR.md#adr-011-per-group-postgresql-advisory-lock-for-stock-allocation-and-meal-plan-changes)).
+* **Errors:** the API returns error codes that the client translates; a test checks every code has a translation ([ADR-012](docs/ADR.md#adr-012-error-codes-translated-by-the-client)).
+* **Access control:** household data is always filtered by the household from the user's token, so another household's data returns `404`.
 
-| Path | Role | Responsibility |
-| --- | --- | --- |
-| `Pinula.API/` | ASP.NET Core Web API | Exposes thin Minimal API endpoints (`Endpoints/`), executes stateless business logic (`Services/`), manages EF Core persistence (`Context/PinulaDbContext.cs`), and processes WebP media via `SkiaSharp`. |
-| `Pinula.Shared/` | .NET Class Library | Defines shared DTOs (`DTOs/`), unified response contracts (`GeneralResponse`), domain enums (`Enums/`), asset constants (`Constants/ImageConstants.cs`), and typed HTTP clients (`Services/*ApiClient.cs`). |
-| `Pinula.WASM/` | Blazor WebAssembly | Renders the client SPA (`Pages/`, `Components/`), manages JWT auth state (`ApiAuthenticationStateProvider`), and communicates with the API exclusively through `Pinula.Shared` client interfaces. |
-| `Pinula.API.Tests/` | xUnit Test Project | Verifies backend services in isolation (`Services/CategoryBackendServiceTests.cs`) against relational SQLite in-memory databases (`TestHelpers/TestDbContextFactory.cs`). |
-| `tools/data-generator/` | Python CLI Tooling | Executes offline nutritional and translation enrichment (`enrich_ingredients.py`, `schemas.py`) and image generation (`generate_images_ingredients.py`) against administrative API endpoints. |
+More detail:
 
----
-
-## Architecture & Documentation Index
-
-* **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — Covers the 3-tier request pipeline, thin Minimal APIs (`*Endpoint.cs`) and stateless backend services (`*BackendService.cs`), unified `GeneralResponse` contracts, SQL expression projections vs. Mapster adaptation, the FEFO pantry allocation engine, cross-cutting concerns, and SQLite in-memory testing.
-* **[`docs/DATABASE_AND_STORAGE.md`](docs/DATABASE_AND_STORAGE.md)** — Details the relational entity model, PostgreSQL `jsonb` localization and fallback resolution, base-gram unit normalization, the `SkiaSharp` WebP media pipeline (`IImageProcessingService`), and data seeding/enrichment tooling.
-* **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)** — Documents the Proxmox LXC topology, local development against the staging database, Docker Compose service definitions, the SSH pull-based `deploy.sh` workflow, Cloudflare tunnel and GitHub Actions CI.
-* **[`docs/ADR.md`](docs/ADR.md)** — Records core Architecture Decision Records (`ADR-001` through `ADR-009`), including technical context, chosen solutions, and engineering trade-offs.
-* **[`LICENSE`](LICENSE)** — MIT License.
+* [Architecture](docs/ARCHITECTURE.md): layers, request flow, errors, domain rules, tests
+* [Database and storage](docs/DATABASE_AND_STORAGE.md): data model, translations, units, images
+* [Deployment](docs/DEPLOYMENT.md): environments, Docker Compose, Cloudflare Tunnel, CI
+* [Architecture decisions](docs/ADR.md)
 
 ---
 
-## Tech Stack
+## Running locally
 
-* **Backend:** .NET 10, ASP.NET Core Minimal APIs, Entity Framework Core + Npgsql, Mapster, BCrypt.Net, JWT Bearer Authentication
-* **Frontend:** Blazor WebAssembly, Bootstrap 5, `.resx` Localization, Nginx
-* **Database:** PostgreSQL 16 (`jsonb` column mapping), SQLite In-Memory (relational test provider)
-* **Media & External Integrations:** SkiaSharp (`SkiaSharp.NativeAssets.Linux.NoDependencies`), DeepL (`ITranslationService`), Resend (`IEmailService`), Open Food Facts (`OFFService`)
-* **Testing & Infrastructure:** xUnit, FluentAssertions, Moq, Docker & Docker Compose, Proxmox LXC, Cloudflare Tunnel & Edge Caching, GitHub Actions (`.github/workflows/test.yml`)
+Pinula is a hosted service rather than a self-hosted app, so there is no one-command setup. For development you need:
 
----
+* .NET 10 SDK
+* a PostgreSQL 16 database
+* API keys for Resend (verification emails, needed to register) and DeepL (translations)
 
-## Local Development & Testing
-
-### Prerequisites
-
-* .NET 10 SDK (pinned in `global.json`)
-* Access to a PostgreSQL 16 instance (the shared staging database or a local container)
-
-### Setup & Execution
-
-1. **Configure API settings:**
-   Copy `Pinula.API/appsettings.example.json` and `Pinula.API/appsettings.example.Development.json` to `appsettings.json` and `appsettings.Development.json`, then populate `ConnectionStrings:DefaultConnection`, `JWTKey:Default`, and external service keys (`Resend`, `DeepL`).
-2. **Verify client API routing (`Pinula.WASM/Program.cs`):**
-   `Pinula.WASM` does not read the backend URL from `appsettings*.json`. Instead, `Pinula.WASM/Program.cs` resolves the target API host dynamically from `builder.HostEnvironment.BaseAddress` (`stage.pinula.app` -> `[https://stage-api.pinula.app](https://stage-api.pinula.app)`, `pinula.app` -> `[https://api.pinula.app](https://api.pinula.app)`, and `[http://10.0.20.2:5017/](http://10.0.20.2:5017/)` for local development). Update the fallback URL in `Pinula.WASM/Program.cs` if your local API runs on a different host or port.
-3. **Build the solution:**
-   ```bash
-   dotnet build CookRecipesApp.slnx --configuration Release
-   ```
-4. **Apply pending migrations and run the API and Blazor WASM client:**
+1. Copy `Pinula.API/appsettings.example.json` to `appsettings.json` (and the `Development` variant) and fill in the connection string, `Jwt:Key` (at least 32 characters), `Resend` and `DeepL` keys and `Cors:AllowedOrigins`. The API does not start when a required value is missing.
+2. Set the API address in `Pinula.WASM/wwwroot/appsettings.Development.json` (`Api:BaseUrl`).
+3. Create the schema. Migrations are not applied on startup (see [Deployment](docs/DEPLOYMENT.md#database-migrations)):
    ```bash
    dotnet ef database update --project Pinula.API
+   ```
+4. Run the API and the client:
+   ```bash
    dotnet run --project Pinula.API
    dotnet run --project Pinula.WASM
    ```
-5. **Run the automated test suite:**
-   ```bash
-   dotnet test CookRecipesApp.slnx --configuration Release
-   ```
 
-### Database Migrations
+<!-- TODO(David): jak se do nové databáze dostanou jednotky a nákupní kategorie? -->
 
-Schema migrations (`Pinula.API/Migrations/`) are not executed automatically during application startup (`Program.cs`). After deploying code changes, the operator must apply pending EF Core migrations manually against the target database before testing or routing traffic:
+## Tests
 
 ```bash
-dotnet ef database update --project Pinula.API
+dotnet test
 ```
 
-* **Rationale:** Because local development connects directly to the shared `Pinula_Stage` database, disabling automatic startup migrations prevents work-in-progress `PinulaDbContext` or entity model changes from accidentally altering the staging schema before a migration is explicitly authored and reviewed.
+* **Unit tests** run the real services against SQLite in memory, so foreign keys and cascades behave like in a real database.
+* **Integration tests** (`Category=Integration`) start PostgreSQL in Docker with Testcontainers and check the group lock. Without Docker they are skipped locally; in CI they always run.
+* **Client tests** check that every typed HTTP client turns an error response into the right error code.
+
+GitHub Actions builds the solution and runs all tests on every push and pull request to `main`.
+
+---
+
+## Known limitations
+
+* **Ingredient search** loads all visible ingredients and filters them in memory (to ignore Czech diacritics). Fine for the current catalogue, not for a large one. Recipe search does not ignore diacritics yet.
+* **Authentication** uses one long-lived JWT (30 days by default) without refresh tokens. Tokens are invalidated when the user's password changes.
+* **Migrations** are applied by hand, and local development uses the shared staging database.
+* **Images** are stored on the disk of a single host.
+* **Rate limiting** reads the client IP from the Cloudflare header, which assumes the API is only reachable through the tunnel.
+* **Shopping list:** toggling "purchased" is a toggle, not "set to", so a double click can undo itself. When a meal needs more than an item that is already bought, the item grows and is unticked.
+* **Units:** when an ingredient's `ml` conversion changes, its `l` conversion is not recalculated (and the other way round).
+* **No monitoring** beyond logs and a `/healthz` endpoint.
+
+## License
+
+[MIT](LICENSE)
