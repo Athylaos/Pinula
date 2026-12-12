@@ -133,9 +133,11 @@ public class GroupLockPostgresTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task CookAndUpdateRace_EndsInOneSerialOrder()
     {
+        Skip.IfNot(_postgres.IsAvailable, "Docker is not available.");
+
         for (var iteration = 0; iteration < 10; iteration++)
         {
             var household = await SeedHouseholdWithPlanAsync();
@@ -182,9 +184,11 @@ public class GroupLockPostgresTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task HeldLock_BlocksSecondRequestUntilCommit()
     {
+        Skip.IfNot(_postgres.IsAvailable, "Docker is not available.");
+
         var household = await SeedHouseholdWithPlanAsync();
         await using var holder = await HoldGroupLockAsync(household.GroupId);
         await holder.Db.MealPlans
@@ -205,9 +209,11 @@ public class GroupLockPostgresTests
         (await check.InventoryItems.SingleAsync(i => i.Id == household.StockId)).QuantityInGrams.Should().Be(StockGrams);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task HeldLock_DoesNotBlockOtherGroup()
     {
+        Skip.IfNot(_postgres.IsAvailable, "Docker is not available.");
+
         var locked = await SeedHouseholdWithPlanAsync();
         var other = await SeedHouseholdWithPlanAsync();
         await using var holder = await HoldGroupLockAsync(locked.GroupId);

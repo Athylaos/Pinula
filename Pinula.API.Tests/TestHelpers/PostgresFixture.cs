@@ -1,3 +1,5 @@
+using DotNet.Testcontainers.Builders;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,14 +13,25 @@ namespace Pinula.API.Tests.TestHelpers;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+    private PostgreSqlContainer? _container;
     private ServiceProvider? _services;
     private AsyncServiceScope? _scope;
     private DbContextOptions<PinulaDbContext>? _options;
+    public bool IsAvailable { get; private set; }
 
     public async Task InitializeAsync()
     {
-        await _container.StartAsync();
+        try
+        {
+            _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+            await _container.StartAsync();
+        }
+        catch (DockerUnavailableException) when (Environment.GetEnvironmentVariable("CI") != "true")
+        {
+            return;
+        }
+
+        IsAvailable = true;
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -42,7 +55,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         if (_scope is not null) await _scope.Value.DisposeAsync();
         if (_services is not null) await _services.DisposeAsync();
-        await _container.DisposeAsync();
+        if (_container is not null) await _container.DisposeAsync();
     }
 }
 
