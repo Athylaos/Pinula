@@ -7,7 +7,7 @@ Short records of the bigger decisions: why, what was chosen, and what it costs.
 ## ADR-001: Minimal APIs with thin endpoints and a service layer
 
 * **Status:** Accepted
-* **Context:** The first versions had EF Core queries, image processing and validation directly in the route handlers. That logic could not be tested without an HTTP context and was hard to find.
+* **Context:** The first versions had EF Core queries, image processing and validation directly in the route handlers. That logic could not be tested without an HTTP context and was hard to find source of errors.
 * **Decision:** Endpoints only read the request (user id, language, form data) and call a service (`I*BackendService`). All logic and database access lives in the services.
 * **Consequences:**
     * **+** Services are tested directly, without HTTP. Routes stay short and readable.
@@ -41,7 +41,7 @@ Short records of the bigger decisions: why, what was chosen, and what it costs.
 ## ADR-004: Shared library for DTOs, error codes and API clients
 
 * **Status:** Accepted
-* **Context:** The API and the Blazor client use the same DTOs, enums, response types and constants. Separate copies would drift apart.
+* **Context:** The API and the client use the same DTOs, enums, response types and constants. Separate copies would drift apart. At first there were two clients, MAUI and Blazor WebAssembly ([ADR-013](#adr-013-blazor-webassembly-as-the-only-client-maui-dropped)), so the HTTP calls had to be shared as well.
 * **Decision:** Keep them in `Pinula.Shared`, referenced by both projects, together with the typed HTTP clients (`*ApiClient`) the client uses.
 * **Consequences:**
     * **+** A changed DTO breaks the build on both sides instead of failing at runtime. Error codes and their handling are written once.
@@ -142,3 +142,17 @@ Short records of the bigger decisions: why, what was chosen, and what it costs.
 * **Consequences:**
     * **+** Translated, specific messages, and the client can react to a code instead of comparing text. A test reads all codes by reflection and fails when a translation is missing in either language.
     * **−** Adding a failure means a constant and two translations. The codes are part of the API contract and should not be renamed.
+
+---
+
+## ADR-013: Blazor WebAssembly as the only client (MAUI dropped)
+
+* **Status:** Accepted
+* **Context:** Pinula started as a mobile app in .NET MAUI. With MAUI controls it was hard to build a design that would look like a modern app. In April 2026 a Blazor WebAssembly client was added, where the UI is plain HTML and CSS. For a while both clients were kept in the solution over the same API and the same typed clients in `Pinula.Shared`, but new features were built only in the web client and the MAUI app fell behind early.
+* **Decision:** Keep only the Blazor WebAssembly client and remove the MAUI project (October 2026).
+* **Consequences:**
+    * **+** One UI to build, test and deploy, with full control over the design. The web client runs on any device with a browser, including phones, without an app store.
+    * **−** There is no native mobile app. The MAUI version had no native features that the web lacks, so nothing was lost, but adding them later (offline mode, notifications) would mean building a mobile client again.
+    * The typed API clients live in `Pinula.Shared` because both clients used them; the web client still benefits from that split ([ADR-004](#adr-004-shared-library-for-dtos-error-codes-and-api-clients)).
+* **Alternatives:** Keep both clients: every feature twice, for one developer. Keep only MAUI: the design limits stay, and users must install an app.
+* **Revisit when:** a feature needs native device access.
