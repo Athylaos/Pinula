@@ -1146,6 +1146,9 @@
   <data name="Error.Recipe.IngredientNotFound" xml:space="preserve">
     <value>One of the ingredients no longer exists.</value>
   </data>
+  <data name="Error.Recipe.UnitNotFound" xml:space="preserve">
+    <value>One of the units is not defined for its ingredient.</value>
+  </data>
   <data name="Error.Comment.NotFound" xml:space="preserve">
     <value>The comment no longer exists.</value>
   </data>

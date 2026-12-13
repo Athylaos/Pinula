@@ -216,6 +216,8 @@ public class RecipeBackendService : IRecipeBackendService
         if (!dbUser.CanCreateRecipes) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "User is not allowed to create recipes.", ErrorCode = ApiErrors.Recipe.CreationNotAllowed };
         if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
         if (!await AreIngredientsAvailableAsync(dto, null)) return IngredientNotFoundResponse();
+        var conversionFactors = await GetConversionFactorsAsync(dto);
+        if (conversionFactors is null) return UnitNotFoundResponse();
 
         string finalPhotoUrl = ImageConstants.DefaultRecipe;
         Guid newRecipeGuid = Guid.NewGuid();
@@ -228,7 +230,7 @@ public class RecipeBackendService : IRecipeBackendService
         }
 
         var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
-        var dbIngredients = await _db.Ingredients.Include(x => x.IngredientUnits).Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
+        var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
         var dbCategories = await _db.Categories.Where(x => dto.CategoriesIds.Contains(x.Id)).ToListAsync();
 
         string targetLang = lang == "en" ? "cs" : "en";
@@ -270,8 +272,7 @@ public class RecipeBackendService : IRecipeBackendService
             var dbIng = dbIngredients.FirstOrDefault(x => x.Id == i.Ingredient.Id);
             if (dbIng != null)
             {
-                var ingredientUnit = dbIng.IngredientUnits.FirstOrDefault(iu => iu.UnitId == i.Unit.Id);
-                decimal conversionFactor = ingredientUnit?.AmountInGrams ?? 1;
+                decimal conversionFactor = conversionFactors[(i.Ingredient.Id, i.Unit.Id)];
                 decimal factor = (conversionFactor / 100) * (i.Quantity / dto.ServingsAmount);
 
                 newRecipe.Calories += factor * dbIng.Calories;
@@ -329,6 +330,8 @@ public class RecipeBackendService : IRecipeBackendService
         if (existingRecipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can edit the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
         if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
         if (!await AreIngredientsAvailableAsync(dto, id)) return IngredientNotFoundResponse();
+        var conversionFactors = await GetConversionFactorsAsync(dto);
+        if (conversionFactors is null) return UnitNotFoundResponse();
 
         if (imageFile is { Length: > 0 })
         {
@@ -379,14 +382,13 @@ public class RecipeBackendService : IRecipeBackendService
             }
 
             var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
-            var dbIngredients = await _db.Ingredients.Include(x => x.IngredientUnits).Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
+            var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
             var newIngredients = new List<RecipeIngredient>();
 
             foreach (var i in dto.RecipeIngredients)
             {
                 var dbIng = dbIngredients.FirstOrDefault(x => x.Id == i.Ingredient.Id);
-                var ingredientUnit = dbIng?.IngredientUnits.FirstOrDefault(iu => iu.UnitId == i.Unit.Id);
-                decimal conversionFactor = ingredientUnit?.AmountInGrams ?? 1;
+                decimal conversionFactor = conversionFactors[(i.Ingredient.Id, i.Unit.Id)];
 
                 if (dbIng != null)
                 {
@@ -681,6 +683,15 @@ public class RecipeBackendService : IRecipeBackendService
 
         return availableCount == ingredientIds.Count;
     }
+
+    private async Task<Dictionary<(Guid IngredientId, Guid UnitId), decimal>?> GetConversionFactorsAsync(RecipeCreateDto dto)
+    {
+        var conversionFactors = await _db.GetConversionFactorsAsync(dto.RecipeIngredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
+        return dto.RecipeIngredients.All(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) > 0) ? conversionFactors : null;
+    }
+
+    private static GeneralResponse UnitNotFoundResponse() =>
+        new() { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.Recipe.UnitNotFound };
 
     private static GeneralResponse IngredientNotFoundResponse() =>
         new() { Successful = false, StatusCode = 404, Message = "Some ingredients do not exist.", ErrorCode = ApiErrors.Recipe.IngredientNotFound };

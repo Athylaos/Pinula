@@ -1146,6 +1146,9 @@
   <data name="Error.Recipe.IngredientNotFound" xml:space="preserve">
     <value>Některá z ingrediencí už neexistuje.</value>
   </data>
+  <data name="Error.Recipe.UnitNotFound" xml:space="preserve">
+    <value>Některá z jednotek není u ingredience definovaná.</value>
+  </data>
   <data name="Error.Comment.NotFound" xml:space="preserve">
     <value>Komentář už neexistuje.</value>
   </data>

@@ -405,6 +405,7 @@ public class RecipeBackendServiceTests : IDisposable
 
         var id = Guid.NewGuid();
         _db.Ingredients.Add(new Ingredient { Id = id, UserId = _authorId, DefaultUnitId = _pieceId, ShoppingCategoryId = categoryId.Value, Names = new() { ["en"] = "Egg" }, IsDeleted = isDeleted });
+        _db.IngredientUnits.Add(new IngredientUnit { IngredientId = id, UnitId = _pieceId, AmountInGrams = 50 });
         if (recipeId.HasValue) _db.RecipeIngredients.Add(new RecipeIngredient { RecipeId = recipeId.Value, IngredientId = id, UnitId = _pieceId, Quantity = 1, ConversionFactor = 1 });
         _db.SaveChanges();
         _db.ChangeTracker.Clear();
@@ -432,6 +433,45 @@ public class RecipeBackendServiceTests : IDisposable
         (await _db.RecipeIngredients.CountAsync()).Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateAndUpdate_UnitWithoutConversion_ReturnUnitNotFound(bool unitExists)
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var ingredientId = AddIngredient(isDeleted: false);
+        var unitId = Guid.NewGuid();
+        if (unitExists)
+        {
+            _db.Units.Add(new Unit { Id = unitId, Code = "cup" });
+            await _db.SaveChangesAsync();
+            _db.ChangeTracker.Clear();
+        }
+        var service = CreateService();
+
+        var dto = RecipeDtoWith(ingredientId);
+        dto.RecipeIngredients[0].Unit.Id = unitId;
+
+        ShouldFail(await service.CreateRecipeAsync(_authorId, dto, null, "en"), 404, ApiErrors.Recipe.UnitNotFound);
+        ShouldFail(await service.UpdateRecipeAsync(recipeId, _authorId, dto, null, "en"), 404, ApiErrors.Recipe.UnitNotFound);
+        (await _db.Recipes.CountAsync()).Should().Be(1);
+        (await _db.RecipeIngredients.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Create_ComputesNutritionFromConversionFactor()
+    {
+        var ingredientId = AddIngredient(isDeleted: false);
+        await _db.Ingredients.Where(i => i.Id == ingredientId).ExecuteUpdateAsync(u => u.SetProperty(i => i.Calories, 200m));
+
+        var result = await CreateService().CreateRecipeAsync(_authorId, RecipeDtoWith(ingredientId), null, "en");
+
+        result.Successful.Should().BeTrue();
+        var recipe = await _db.Recipes.AsNoTracking().Include(r => r.RecipeIngredients).SingleAsync(r => r.Id == result.Id);
+        recipe.Calories.Should().Be(50m);
+        recipe.RecipeIngredients.Should().ContainSingle().Which.ConversionFactor.Should().Be(50);
+    }
+
     [Fact]
     public async Task Update_DeletedIngredientAlreadyInRecipe_IsKept()
     {
@@ -449,7 +489,6 @@ public class RecipeBackendServiceTests : IDisposable
     {
         var recipeId = AddRecipe(isApproved: true, isDeleted: false);
         var ingredientId = AddIngredient(isDeleted: false);
-        _db.IngredientUnits.Add(new IngredientUnit { IngredientId = ingredientId, UnitId = _pieceId, AmountInGrams = 50 });
         _db.InventoryItems.Add(new InventoryItem { Id = Guid.NewGuid(), GroupId = _otherGroupId, IngredientId = ingredientId, UnitId = _pieceId, Quantity = 2, QuantityInGrams = 100 });
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();

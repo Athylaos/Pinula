@@ -69,6 +69,7 @@ public static class ApiErrors
         public const string NotOwner = "Error.Recipe.NotOwner";
         public const string CreationNotAllowed = "Error.Recipe.CreationNotAllowed";
         public const string IngredientNotFound = "Error.Recipe.IngredientNotFound";
+        public const string UnitNotFound = "Error.Recipe.UnitNotFound";
     }
 
     public static class Comment
