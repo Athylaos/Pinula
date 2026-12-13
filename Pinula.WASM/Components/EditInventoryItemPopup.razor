@@ -20,7 +20,7 @@
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="section-label">@Localizer["Quantity"]</label>
-                            <input type="number" class="custom-select" placeholder="Qty" step="any" @bind="QuantityInput"/>
+                            <input type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" step="any" @bind="QuantityInput"/>
                         </div>
                         <div class="col-6">
                             <label class="section-label">@Localizer["Unit"]</label>
@@ -39,7 +39,7 @@
                     <div class="row g-2 mb-3">
                         <div class="col-6 d-flex flex-column">
                             <label class="section-label">@Localizer["Reserved"]</label>
-                            <input disabled="@(true)" type="number" class="custom-select" placeholder="Qty" @bind="AllocatedQuantityInGramsInput" style="background: @(false ? "" : "transparent !important")"/>
+                            <input disabled="@(true)" type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" @bind="AllocatedQuantityInGramsInput" style="background: @(false ? "" : "transparent !important")"/>
                         </div> 
                         <div class="col-6">
                             <label class="section-label">@Localizer["ExpirationDate"]</label>

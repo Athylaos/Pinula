@@ -125,7 +125,7 @@
                     <input type="text" class="form-control" @bind="currentIngredient.OffCategoryTag" />
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-bold">Base ingredient)</label>
+                    <label class="form-label fw-bold">Base ingredient</label>
                     <input type="text" class="form-control" @bind="currentIngredient.BaseIngredientId" />
                 </div>
                 <div class="mb-3">
@@ -404,13 +404,13 @@
 
         if (additionalUnitsList.Any(u => u.UnitId == Guid.Empty || u.ToDefaultUnit <= 0))
         {
-            ShowMessage("All additional units must have valid amount in grams", true);
+            ShowMessage("All additional units must have a valid amount in grams.", true);
             return;
         }
 
         if (additionalUnitsList.GroupBy(u => u.UnitId).Any(g => g.Count() > 1))
         {
-            ShowMessage("Can not add same unit multiple time", true);
+            ShowMessage("Cannot add the same unit multiple times.", true);
             return;
         }
 

@@ -122,7 +122,7 @@
 							</div>
 
 							<div class="pf-form-actions-row">
-								<button type="button" class="pf-btn-dismiss" @onclick="ToggleEdit">Cancel</button>
+								<button type="button" class="pf-btn-dismiss" @onclick="ToggleEdit">@Localizer["Cancel"]</button>
 								<button type="submit" class="pf-btn-submit-action" disabled="@isSaving">
                                     @(isSaving ? Localizer["Saving"] : Localizer["SaveChanges"])
 								</button>
@@ -143,7 +143,7 @@
                             <span class="pf-info-data">@userProfile?.Surname</span>
                         </div>
                         <div class="pf-info-row">
-                            <span class="pf-info-title">Email</span>
+                            <span class="pf-info-title">@Localizer["Email"]</span>
                             <span class="pf-info-data">@userProfile?.Email</span>
                         </div>
 

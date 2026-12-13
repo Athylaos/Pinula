@@ -266,7 +266,7 @@
                                   class="comment-field"></textarea>
 
                         <div class="input-actions">
-                            <button class="btn-clear" @onclick="ResetForm">Clear</button>
+                            <button class="btn-clear" @onclick="ResetForm">@Localizer["Clear"]</button>
                             <button class="btn-post"
                                     disabled="@(string.IsNullOrWhiteSpace(newComment.Text) && newComment.Rating == null)"
                                     @onclick="HandlePostReview">

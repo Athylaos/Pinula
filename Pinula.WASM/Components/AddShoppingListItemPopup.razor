@@ -21,7 +21,7 @@
                        @bind="SearchText" @bind:event="oninput" @onkeyup="HandleSearch" />
 
                 <ul class="search-results-list" style="height: 210px;">
-                    <LoadingView IsFullScreen="false" IsLoading="IsLoadingSearch" Text="Searching for ingredients">
+                    <LoadingView IsFullScreen="false" IsLoading="IsLoadingSearch" Text="@Localizer["SearchingForIngredients"]">
                         @foreach (var ing in FilteredIngredients)
                         {
                             <li class="search-item @(selectedIngredient?.Id == ing.Id ? "selected" : "")"
@@ -40,7 +40,7 @@
                 <div class="row g-2 mb-3">
                     <div class="col-6">
                         <label class="section-label">@Localizer["Quantity"]</label>
-                        <input type="number" class="custom-select" placeholder="Qty" @bind="quantity"/>
+                        <input type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" @bind="quantity"/>
                     </div>
                     <div class="col-6">
                         <label class="section-label">@Localizer["Unit"]</label>
@@ -143,7 +143,7 @@
         }
         catch (Exception ex)
         {
-            warningText = "Error loading ingredients.";
+            warningText = Localizer["ErrorLoadingIngredients"];
         }
 
     }
@@ -156,7 +156,7 @@
         }
         catch (Exception ex)
         {
-            warningText = "Error loading ingredients.";
+            warningText = Localizer["ErrorLoadingIngredients"];
         }
     }
 

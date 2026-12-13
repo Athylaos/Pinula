@@ -124,7 +124,7 @@
     <value>Cancel filters</value>
   </data>
   <data name="Ingredients" xml:space="preserve">
-    <value>Ingrediets</value>
+    <value>Ingredients</value>
   </data>
   <data name="CookNow" xml:space="preserve">
     <value>Cook now</value>
@@ -151,7 +151,7 @@
     <value>Recipes designed and shared by you</value>
   </data>
   <data name="NoImageSelected" xml:space="preserve">
-    <value>No image selecte</value>
+    <value>No image selected</value>
   </data>
   <data name="NoRecipesFound" xml:space="preserve">
     <value>No recipes found matching your filters.</value>
@@ -163,7 +163,7 @@
     <value>Recipe name</value>
   </data>
   <data name="RecipeNamePlaceholder" xml:space="preserve">
-    <value>e. g. Spaghetti Bolognese</value>
+    <value>e.g. Spaghetti Bolognese</value>
   </data>
   <data name="RecipeOfTheDay" xml:space="preserve">
     <value>Recipe of the day</value>
@@ -184,7 +184,7 @@
     <value>Servings</value>
   </data>
   <data name="ShowMoreRecipes" xml:space="preserve">
-    <value>Show more recieps</value>
+    <value>Show more recipes</value>
   </data>
   <data name="SpeedyMeals" xml:space="preserve">
     <value>Speedy meals</value>
@@ -199,7 +199,7 @@
     <value>Trending now</value>
   </data>
   <data name="TrendingNowSubtitle" xml:space="preserve">
-    <value>Fresh recipes with high rating</value>
+    <value>Fresh recipes with high ratings</value>
   </data>
   <data name="YouAreBanned" xml:space="preserve">
     <value>You have been banned</value>
@@ -250,7 +250,7 @@
     <value>Time is mandatory and can't be 0</value>
   </data>
   <data name="CWarningServings" xml:space="preserve">
-    <value>Number of servings is mandatory and can't be é</value>
+    <value>Number of servings is mandatory and can't be 0</value>
   </data>
   <data name="CWarningCategory" xml:space="preserve">
     <value>Recipe must have at least one category</value>
@@ -322,7 +322,7 @@
     <value>Skip</value>
   </data>
   <data name="PasswordResetMsg" xml:space="preserve">
-    <value>For password reset please contact support</value>
+    <value>To reset your password, please contact support</value>
   </data>
   <data name="PlannerPage" xml:space="preserve">
     <value>Planner</value>
@@ -343,19 +343,19 @@
     <value>Loading your plans</value>
   </data>
   <data name="NotInGroup" xml:space="preserve">
-    <value>You are not in group yet</value>
+    <value>You are not in a group yet</value>
   </data>
   <data name="NotInGroupSubtitle" xml:space="preserve">
-    <value>Join or create group to start cooperate with your household</value>
+    <value>Join or create a group to start cooperating with your household</value>
   </data>
   <data name="CreateGroup" xml:space="preserve">
     <value>Create new group</value>
   </data>
   <data name="CreateGroupSubtitle" xml:space="preserve">
-    <value>Create brand new group for your household</value>
+    <value>Create a brand new group for your household</value>
   </data>
   <data name="CreateGroupPlaceholder" xml:space="preserve">
-    <value>e. g. My awesome family</value>
+    <value>e.g. My awesome family</value>
   </data>
   <data name="Create" xml:space="preserve">
     <value>Create</value>
@@ -364,7 +364,7 @@
     <value>Join existing group</value>
   </data>
   <data name="JoinGroupSubtitle" xml:space="preserve">
-    <value>Enter invitation code provided by your partner</value>
+    <value>Enter the invitation code provided by your partner</value>
   </data>
   <data name="Join" xml:space="preserve">
     <value>Join</value>
@@ -388,7 +388,7 @@
     <value>Member since</value>
   </data>
   <data name="AccountInformations" xml:space="preserve">
-    <value>Account informations</value>
+    <value>Account information</value>
   </data>
   <data name="FirstName" xml:space="preserve">
     <value>First name</value>
@@ -430,7 +430,7 @@
     <value>No news</value>
   </data>
   <data name="NoNewsSubtitle" xml:space="preserve">
-    <value>All your inbox, activities and notivces will appear hear.</value>
+    <value>Your inbox, activities and notices will appear here.</value>
   </data>
   <data name="YouAreBannedRecipes" xml:space="preserve">
     <value>You have been banned from creating recipes</value>
@@ -439,7 +439,7 @@
     <value>You have been banned from posting comments</value>
   </data>
   <data name="YouAreBannedCommentsDescription" xml:space="preserve">
-    <value>Your right to post comments has been revoked by the administrator. You can appeal this decision trough our support team.</value>
+    <value>Your right to post comments has been revoked by the administrator. You can appeal this decision through our support team.</value>
   </data>
   <data name="MyFavoritesEmpty" xml:space="preserve">
     <value>Your favorite list is empty. Add some recipes!</value>
@@ -448,7 +448,7 @@
     <value>Your cooking journal is empty. Create some new recipes!</value>
   </data>
   <data name="PasswordUpdateSuccess" xml:space="preserve">
-    <value>Password has been changed sucesfully</value>
+    <value>Password has been changed successfully</value>
   </data>
   <data name="WrongPassword" xml:space="preserve">
     <value>Wrong password</value>
@@ -457,10 +457,10 @@
     <value>Changing password failed</value>
   </data>
   <data name="ProfileUpdatedSuccess" xml:space="preserve">
-    <value>Profile updated sucesfully</value>
+    <value>Profile updated successfully</value>
   </data>
   <data name="LoadingRecipe" xml:space="preserve">
-    <value>Prepering this recipe</value>
+    <value>Preparing this recipe</value>
   </data>
   <data name="Reviews" xml:space="preserve">
     <value>reviews</value>
@@ -475,7 +475,7 @@
     <value>Join the conversation</value>
   </data>
   <data name="JoinConversationSubtitle" xml:space="preserve">
-    <value>Only logged-in chefs can write a reviews and share their experience.</value>
+    <value>Only logged-in chefs can write reviews and share their experience.</value>
   </data>
   <data name="LogInToReview" xml:space="preserve">
     <value>Log in to review</value>
@@ -505,10 +505,10 @@
     <value>[Content removed]</value>
   </data>
   <data name="RemovedByUser" xml:space="preserve">
-    <value>This comment has been deleted by his author.</value>
+    <value>This comment has been deleted by its author.</value>
   </data>
   <data name="RemovedByAdmin" xml:space="preserve">
-    <value>This comment has been removed by moderator.</value>
+    <value>This comment has been removed by a moderator.</value>
   </data>
   <data name="ReplyTo" xml:space="preserve">
     <value>Reply to</value>
@@ -661,7 +661,7 @@
     <value>Lunch</value>
   </data>
   <data name="SnackAfternoon" xml:space="preserve">
-    <value>Afternnon snack</value>
+    <value>Afternoon snack</value>
   </data>
   <data name="Dinner" xml:space="preserve">
     <value>Dinner</value>
@@ -688,7 +688,7 @@
     <value>Loading ingredients failed</value>
   </data>
   <data name="AddIngredientToRecipeWarn" xml:space="preserve">
-    <value>Please select ingredient and unit.</value>
+    <value>Please select an ingredient and a unit.</value>
   </data>
   <data name="SelectInventoryIngredient" xml:space="preserve">
     <value>Select ingredient</value>
@@ -754,7 +754,7 @@
     <value>Czech name</value>
   </data>
   <data name="PreferredUnit" xml:space="preserve">
-    <value>Prefferd unit</value>
+    <value>Preferred unit</value>
   </data>
   <data name="SelectCategory" xml:space="preserve">
     <value>Select category</value>
@@ -805,16 +805,16 @@
     <value>Move to pantry</value>
   </data>
   <data name="SetExpirationDatesDescription" xml:space="preserve">
-    <value>Move purchased items to yours pantry. You can add expiration date.</value>
+    <value>Move purchased items to your pantry. You can add expiration dates.</value>
   </data>
   <data name="ConfirmTransfer" xml:space="preserve">
-    <value>Confirm tranfer</value>
+    <value>Confirm transfer</value>
   </data>
   <data name="OriginalLanguageen" xml:space="preserve">
-    <value>english</value>
+    <value>English</value>
   </data>
   <data name="OriginalLanguagecs" xml:space="preserve">
-    <value>czech</value>
+    <value>Czech</value>
   </data>
   <data name="FromDate" xml:space="preserve">
     <value>at</value>
@@ -985,7 +985,7 @@
     <value>Security features: They help prevent fraudulent logins and protect your user data.</value>
   </data>
   <data name="AboutCookies6" xml:space="preserve">
-    <value>User preferences: For example, it remembers your language selection or your preference regarding the cookie banner itself.</value>
+    <value>User preferences: For example, they remember your language selection or your preference regarding the cookie banner itself.</value>
   </data>
   <data name="AboutCookies7" xml:space="preserve">
     <value>How can I manage my cookies?</value>
@@ -997,7 +997,7 @@
     <value>Terms &amp; Conditions</value>
   </data>
   <data name="AdditionalUnits" xml:space="preserve">
-    <value>Additionl units</value>
+    <value>Additional units</value>
   </data>
   <data name="Easy" xml:space="preserve">
     <value>Easy</value>
@@ -1012,22 +1012,22 @@
     <value>Chef</value>
   </data>
   <data name="LoginPopupDes" xml:space="preserve">
-    <value>To use this feature please log in.</value>
+    <value>To use this feature, please log in.</value>
   </data>
   <data name="Group" xml:space="preserve">
     <value>Group</value>
   </data>
   <data name="GroupPopupDes" xml:space="preserve">
-    <value>To use this feature you need to be in group.</value>
+    <value>To use this feature, you need to be in a group.</value>
   </data>
   <data name="ToGroupSetup" xml:space="preserve">
     <value>Group setup</value>
   </data>
   <data name="DoNotClose" xml:space="preserve">
-    <value>Don't close this windows</value>
+    <value>Don't close this window</value>
   </data>
   <data name="CheckEmailInbox" xml:space="preserve">
-    <value>Check your email inbox for verification code</value>
+    <value>Check your email inbox for the verification code</value>
   </data>
   <data name="Error.Http.BadRequest" xml:space="preserve">
     <value>The request was invalid. Please check the entered data.</value>
@@ -1235,5 +1235,71 @@
   </data>
   <data name="Error.Category.InUse" xml:space="preserve">
     <value>The category is used in recipes and cannot be deleted.</value>
+  </data>
+  <data name="AuthRequired" xml:space="preserve">
+    <value>You need to be logged in for this action</value>
+  </data>
+  <data name="AccessDenied" xml:space="preserve">
+    <value>Access denied</value>
+  </data>
+  <data name="AccessDeniedDescription" xml:space="preserve">
+    <value>You do not have sufficient permissions (admin required).</value>
+  </data>
+  <data name="LoginAsAdmin" xml:space="preserve">
+    <value>Log in to admin account</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Not found</value>
+  </data>
+  <data name="NotFoundDescription" xml:space="preserve">
+    <value>Sorry, the content you are looking for does not exist.</value>
+  </data>
+  <data name="Filter" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="InvitationCodeClickToCopy" xml:space="preserve">
+    <value>Invitation code (click to copy)</value>
+  </data>
+  <data name="Email" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="RequiredForRecipe" xml:space="preserve">
+    <value>Required for recipe</value>
+  </data>
+  <data name="SearchingForIngredients" xml:space="preserve">
+    <value>Searching for ingredients</value>
+  </data>
+  <data name="QuantityShort" xml:space="preserve">
+    <value>Qty</value>
+  </data>
+  <data name="Weight" xml:space="preserve">
+    <value>Weight</value>
+  </data>
+  <data name="CIWarningNameCs" xml:space="preserve">
+    <value>Czech name is mandatory</value>
+  </data>
+  <data name="CIWarningNameEn" xml:space="preserve">
+    <value>English name is mandatory</value>
+  </data>
+  <data name="CIWarningUnit" xml:space="preserve">
+    <value>Preferred unit has to be selected</value>
+  </data>
+  <data name="CIWarningCategory" xml:space="preserve">
+    <value>Category has to be selected</value>
+  </data>
+  <data name="CIWarningNegative" xml:space="preserve">
+    <value>{0} can't be negative</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="AvailableInPantry" xml:space="preserve">
+    <value>Available in pantry</value>
+  </data>
+  <data name="MarkedAsCooked" xml:space="preserve">
+    <value>Marked as cooked</value>
+  </data>
+  <data name="ExpirationDateCannotBeInPast" xml:space="preserve">
+    <value>Expiration date can't be in the past</value>
   </data>
 </root>

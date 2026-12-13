@@ -30,7 +30,7 @@
 
     @if (userDto is null)
     {
-        <p>You need to login</p> @*Is handled by automatic redirection*@
+        <p>@Localizer["LoginPopupDes"]</p> @*Is handled by automatic redirection*@
     }
     else if (!userDto.CanCreateRecipes)
     {
@@ -174,7 +174,7 @@
 
                     <div class="modal-header">
                         <img src="images/icons/delete.png" style="filter: invert(1); width:30px; height:30px; margin-right:10px;" />
-                        <h2 style="display:inline-block">Delete recipe</h2>
+                        <h2 style="display:inline-block">@Localizer["DeleteRecipe"]</h2>
                         <button class="close-modal-btn" @onclick="ToggleDeletePopup">&times;</button>
                     </div>
 

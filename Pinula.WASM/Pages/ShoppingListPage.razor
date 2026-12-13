@@ -80,7 +80,7 @@
 
                                             @if (item.RecipeAllocationName != null && item.MealPlanDate != null)
                                             {
-                                                <span class="allocation-badge" title="Vyžadováno pro recept">
+                                                <span class="allocation-badge" title="@Localizer["RequiredForRecipe"]">
                                                     @item.RecipeAllocationName (@DateOnly.FromDateTime(item.MealPlanDate.Value).ToString("dd MMM"))
                                                 </span>
                                             }

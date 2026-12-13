@@ -21,7 +21,7 @@
                        @bind="SearchText" @bind:event="oninput" @onkeyup="HandleSearch" />
 
                 <ul class="search-results-list">
-                    <LoadingView IsFullScreen="false" IsLoading="IsLoadingSearch" Text="Searching for ingredients">
+                    <LoadingView IsFullScreen="false" IsLoading="IsLoadingSearch" Text="@Localizer["SearchingForIngredients"]">
                         @foreach (var ing in FilteredIngredients)
                         {
                             <li class="search-item @(selectedIngredient?.Id == ing.Id ? "selected" : "")"
@@ -39,7 +39,7 @@
 
                 <div class="row g-2 mb-3">
                     <div class="col-4">
-                        <input type="number" class="custom-select" placeholder="Qty" @bind="quantity" />
+                        <input type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" @bind="quantity" />
                     </div>
                     <div class="col-8">
                         <select class="custom-select" @bind="selectedUnitId">

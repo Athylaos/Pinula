@@ -140,7 +140,7 @@
                                     <div class="d-flex gap-2 align-items-center">
                                         <input type="number" class="custom-input"
                                                @bind="opt.AmountInGrams"
-                                               placeholder="Weight"
+                                               placeholder="@Localizer["Weight"]"
                                                style="max-width: 80px"/>
                                         <p class="value fs-5 mb-0">g</p>
                                         @if (opt.Unit.Id != selectedMainUnitId)
@@ -320,19 +320,19 @@
 
     private async Task SaveNewIngredient()
     {
-        if(cultureCode == "cs" && string.IsNullOrWhiteSpace(nameCs)){ warningText = "Czech name is mandatory"; return; }
-        if(cultureCode == "en" && string.IsNullOrWhiteSpace(nameEn)){ warningText = "English name is mandatory"; return; }
-        if (selectedMainUnitId is null) { warningText = "Preferred unit has to be selected"; return; }
-        if (shoppingCategoryId is null) { warningText = "Category has to be selected"; return; }
+        if(cultureCode == "cs" && string.IsNullOrWhiteSpace(nameCs)){ warningText = Localizer["CIWarningNameCs"]; return; }
+        if(cultureCode == "en" && string.IsNullOrWhiteSpace(nameEn)){ warningText = Localizer["CIWarningNameEn"]; return; }
+        if (selectedMainUnitId is null) { warningText = Localizer["CIWarningUnit"]; return; }
+        if (shoppingCategoryId is null) { warningText = Localizer["CIWarningCategory"]; return; }
 
-        if (newIngDto.Calories < 0) { warningText = "Calories can't be negative"; return; }
-        if (newIngDto.Proteins < 0) { warningText = "Proteins can't be negative"; return; }
-        if (newIngDto.Fats < 0) { warningText = "Fats can't be negative"; return; }
-        if (newIngDto.SaturatedFats < 0) { warningText = "Saturated fats can't be negative"; return; }
-        if (newIngDto.Carbohydrates < 0) { warningText = "Carbohydrates can't be negative"; return; }
-        if (newIngDto.Sugars < 0) { warningText = "Sugars can't be negative"; return; }
-        if (newIngDto.Fiber < 0) { warningText = "Fiber can't be negative"; return; }
-        if (newIngDto.Salt < 0) { warningText = "Salt can't be negative"; return; }
+        if (newIngDto.Calories < 0) { warningText = Localizer["CIWarningNegative", Localizer["Calories"]]; return; }
+        if (newIngDto.Proteins < 0) { warningText = Localizer["CIWarningNegative", Localizer["Protein"]]; return; }
+        if (newIngDto.Fats < 0) { warningText = Localizer["CIWarningNegative", Localizer["Fat"]]; return; }
+        if (newIngDto.SaturatedFats < 0) { warningText = Localizer["CIWarningNegative", Localizer["SaturatedFat"]]; return; }
+        if (newIngDto.Carbohydrates < 0) { warningText = Localizer["CIWarningNegative", Localizer["Carbs"]]; return; }
+        if (newIngDto.Sugars < 0) { warningText = Localizer["CIWarningNegative", Localizer["Sugar"]]; return; }
+        if (newIngDto.Fiber < 0) { warningText = Localizer["CIWarningNegative", Localizer["Fiber"]]; return; }
+        if (newIngDto.Salt < 0) { warningText = Localizer["CIWarningNegative", Localizer["Salt"]]; return; }
 
 
 

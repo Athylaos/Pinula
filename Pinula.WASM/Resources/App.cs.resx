@@ -154,7 +154,7 @@
     <value>Obrázek nevybrán</value>
   </data>
   <data name="NoRecipesFound" xml:space="preserve">
-    <value>Nebyli nalezeny žádné recepty s těmito filtry.</value>
+    <value>Nebyly nalezeny žádné recepty s těmito filtry.</value>
   </data>
   <data name="OtherRecipes" xml:space="preserve">
     <value>Další recepty</value>
@@ -163,7 +163,7 @@
     <value>Název receptu</value>
   </data>
   <data name="RecipeNamePlaceholder" xml:space="preserve">
-    <value>např. Boloňské Špagety</value>
+    <value>např. Boloňské špagety</value>
   </data>
   <data name="RecipeOfTheDay" xml:space="preserve">
     <value>Recept dne</value>
@@ -190,10 +190,10 @@
     <value>Rychlovky</value>
   </data>
   <data name="SpeedyMealsSubtitle" xml:space="preserve">
-    <value>Receptu pod 20 minut</value>
+    <value>Recepty do 20 minut</value>
   </data>
   <data name="TimeMinutes" xml:space="preserve">
-    <value>Čas (Minuty)</value>
+    <value>Čas (minuty)</value>
   </data>
   <data name="TrendingNow" xml:space="preserve">
     <value>Právě v kurzu</value>
@@ -211,7 +211,7 @@
     <value>Oblíbené</value>
   </data>
   <data name="MyFavoritesSubtitle" xml:space="preserve">
-    <value>Jídla která máte nejraději</value>
+    <value>Jídla, která máte nejraději</value>
   </data>
   <data name="Categories" xml:space="preserve">
     <value>Kategorie</value>
@@ -253,7 +253,7 @@
     <value>Počet porcí je povinný a nemůže být 0</value>
   </data>
   <data name="CWarningCategory" xml:space="preserve">
-    <value>Recept musí mít alespoň jednu kategori</value>
+    <value>Recept musí mít alespoň jednu kategorii</value>
   </data>
   <data name="CWarningIngredients" xml:space="preserve">
     <value>Recept musí obsahovat alespoň jednu ingredienci</value>
@@ -301,7 +301,7 @@
     <value>Přihlásit se</value>
   </data>
   <data name="WelcomeBack" xml:space="preserve">
-    <value>Vítej zpátky</value>
+    <value>Vítejte zpět</value>
   </data>
   <data name="EmailPlaceholder" xml:space="preserve">
     <value>priklad@email.com</value>
@@ -322,7 +322,7 @@
     <value>Přeskočit</value>
   </data>
   <data name="PasswordResetMsg" xml:space="preserve">
-    <value>Pro resetování hesla prosíme kontaktujte podporu</value>
+    <value>Pro obnovení hesla prosím kontaktujte podporu</value>
   </data>
   <data name="PlannerPage" xml:space="preserve">
     <value>Plánovač</value>
@@ -340,19 +340,19 @@
     <value>Nastavit skupinu</value>
   </data>
   <data name="LoadingPlans" xml:space="preserve">
-    <value>Načítám tvoje plány</value>
+    <value>Načítám vaše plány</value>
   </data>
   <data name="NotInGroup" xml:space="preserve">
     <value>Zatím nejste ve skupině</value>
   </data>
   <data name="NotInGroupSubtitle" xml:space="preserve">
-    <value>Připoj se, nebo vytvoř skupinu pro kooperaci ve vaší domácnosti</value>
+    <value>Připojte se ke skupině nebo ji vytvořte a spolupracujte s vaší domácností</value>
   </data>
   <data name="CreateGroup" xml:space="preserve">
-    <value>Vytvoř novou skupinu</value>
+    <value>Vytvořit novou skupinu</value>
   </data>
   <data name="CreateGroupSubtitle" xml:space="preserve">
-    <value>Vytvoř zcela novou skupinu pro vaší domácnost</value>
+    <value>Vytvořte zcela novou skupinu pro vaši domácnost</value>
   </data>
   <data name="CreateGroupPlaceholder" xml:space="preserve">
     <value>např. Moje skvělá rodina</value>
@@ -361,16 +361,16 @@
     <value>Vytvořit</value>
   </data>
   <data name="JoinGroup" xml:space="preserve">
-    <value>Připoj se ke skupině</value>
+    <value>Připojit se ke skupině</value>
   </data>
   <data name="JoinGroupSubtitle" xml:space="preserve">
-    <value>Zadej zvací kód od svého parťáka</value>
+    <value>Zadejte zvací kód od svého partnera</value>
   </data>
   <data name="Join" xml:space="preserve">
     <value>Připojit se</value>
   </data>
   <data name="LoadingProfile" xml:space="preserve">
-    <value>Načítám tvůj profil</value>
+    <value>Načítám váš profil</value>
   </data>
   <data name="LogOut" xml:space="preserve">
     <value>Odhlásit se</value>
@@ -442,10 +442,10 @@
     <value>Administrátor vám zakázal sdílet komentáře. Můžete se odvolat na naší podpoře.</value>
   </data>
   <data name="MyFavoritesEmpty" xml:space="preserve">
-    <value>Tvůj list oblíbených je prázdný. Přidej nějaké recepty!</value>
+    <value>Váš seznam oblíbených je prázdný. Přidejte nějaké recepty!</value>
   </data>
   <data name="MyRecipesEmpty" xml:space="preserve">
-    <value>Tvoje kuchařka je prázdná. Přidej nové recepty!</value>
+    <value>Vaše kuchařka je prázdná. Přidejte nové recepty!</value>
   </data>
   <data name="PasswordUpdateSuccess" xml:space="preserve">
     <value>Heslo bylo úspěšně změněno</value>
@@ -472,16 +472,16 @@
     <value>Uživatelská hodnocení</value>
   </data>
   <data name="JoinConversation" xml:space="preserve">
-    <value>Připoj se do debaty</value>
+    <value>Zapojte se do diskuze</value>
   </data>
   <data name="JoinConversationSubtitle" xml:space="preserve">
-    <value>Pouze přihlášení kuchaři mohou psát hodnocení a sdílet jejich zkušenosti.</value>
+    <value>Pouze přihlášení kuchaři mohou psát hodnocení a sdílet své zkušenosti.</value>
   </data>
   <data name="LogInToReview" xml:space="preserve">
     <value>Přihlásit se a hodnotit</value>
   </data>
   <data name="CommentPlaceholder" xml:space="preserve">
-    <value>Sdílej svoje myšlenky nebo ohodnoť tento recept...</value>
+    <value>Sdílejte své myšlenky nebo ohodnoťte tento recept...</value>
   </data>
   <data name="PostComment" xml:space="preserve">
     <value>Zveřejnit komentář</value>
@@ -526,7 +526,7 @@
     <value>Registrace</value>
   </data>
   <data name="JoinUs" xml:space="preserve">
-    <value>Přidej se k nám!</value>
+    <value>Přidejte se k nám!</value>
   </data>
   <data name="LoginToExisting" xml:space="preserve">
     <value>Přihlásit se k existujícímu účtu</value>
@@ -535,7 +535,7 @@
     <value>Zpátky</value>
   </data>
   <data name="EmailAlreadyRegistred" xml:space="preserve">
-    <value>Email je již zaregistrován, prosíme přihlaste se</value>
+    <value>E-mail je již zaregistrován, přihlaste se prosím</value>
   </data>
   <data name="Recipe" xml:space="preserve">
     <value>Recept</value>
@@ -550,7 +550,7 @@
     <value>Kdo bude jíst?</value>
   </data>
   <data name="DeleteFromPlan" xml:space="preserve">
-    <value>Odstranit s plánu</value>
+    <value>Odstranit z plánu</value>
   </data>
   <data name="GroupName" xml:space="preserve">
     <value>Název skupiny</value>
@@ -688,7 +688,7 @@
     <value>Načítání ingrediencí selhalo</value>
   </data>
   <data name="AddIngredientToRecipeWarn" xml:space="preserve">
-    <value>Vyberte ingredienci a jedotku.</value>
+    <value>Vyberte ingredienci a jednotku.</value>
   </data>
   <data name="SelectInventoryIngredient" xml:space="preserve">
     <value>Vyberte surovinu</value>
@@ -721,7 +721,7 @@
     <value>Zaznamenáno:</value>
   </data>
   <data name="AddInventoryIngredient" xml:space="preserve">
-    <value>Přidejte surovinu</value>
+    <value>Přidat surovinu</value>
   </data>
   <data name="ShoppingList" xml:space="preserve">
     <value>Nákupní seznam</value>
@@ -745,7 +745,7 @@
     <value>Přidat zakoupené položky do spíže</value>
   </data>
   <data name="CreateIngredient" xml:space="preserve">
-    <value>Vytvoř surovinu</value>
+    <value>Vytvořit surovinu</value>
   </data>
   <data name="EnglishName" xml:space="preserve">
     <value>Anglický název</value>
@@ -781,10 +781,10 @@
     <value>Vegetariánské</value>
   </data>
   <data name="GlutenFree" xml:space="preserve">
-    <value>Bezlepkové</value>
+    <value>Bez lepku</value>
   </data>
   <data name="LactoseFree" xml:space="preserve">
-    <value>Bezlakotózové</value>
+    <value>Bez laktózy</value>
   </data>
   <data name="AdditionalUnis" xml:space="preserve">
     <value>Další jednotky</value>
@@ -793,7 +793,7 @@
     <value>Zadejte kolik gramů má jedna jednotka (např. 1 kus = 60g)</value>
   </data>
   <data name="SelectUnitToAdd" xml:space="preserve">
-    <value>Vyberte jednoku pro přidání</value>
+    <value>Vyberte jednotku pro přidání</value>
   </data>
   <data name="AddUnit" xml:space="preserve">
     <value>Přidat jednotku</value>
@@ -802,10 +802,10 @@
     <value>Zpátky na hledání</value>
   </data>
   <data name="MoveToPantry" xml:space="preserve">
-    <value>Přesuňte do spíže</value>
+    <value>Přesunout do spíže</value>
   </data>
   <data name="SetExpirationDatesDescription" xml:space="preserve">
-    <value>Přesuňte nakoupené suroviny do spižírny. Můžete přidat datum spotřeby.</value>
+    <value>Přesuňte nakoupené suroviny do spíže. Můžete přidat datum spotřeby.</value>
   </data>
   <data name="ConfirmTransfer" xml:space="preserve">
     <value>Potvrdit přesun</value>
@@ -823,7 +823,7 @@
     <value>v</value>
   </data>
   <data name="CheckOutThisRecipe" xml:space="preserve">
-    <value>Koukni na tento recept z Pinula</value>
+    <value>Podívejte se na tento recept v Pinule</value>
   </data>
   <data name="LinkCopied" xml:space="preserve">
     <value>Odkaz zkopírován do schránky!</value>
@@ -856,7 +856,7 @@
     <value>Resetování hesla</value>
   </data>
   <data name="RecoverYourAccount" xml:space="preserve">
-    <value>Obnovte svoje heslo</value>
+    <value>Obnovte své heslo</value>
   </data>
   <data name="ResendCode" xml:space="preserve">
     <value>Poslat kód znovu</value>
@@ -868,7 +868,7 @@
     <value>Nový kód byl odeslán.</value>
   </data>
   <data name="Verify" xml:space="preserve">
-    <value>Zkontrolovat</value>
+    <value>Ověřit</value>
   </data>
   <data name="Cooked" xml:space="preserve">
     <value>Uvařeno</value>
@@ -889,7 +889,7 @@
     <value>Kdo zpracovává vaše údaje?</value>
   </data>
   <data name="Privacy3" xml:space="preserve">
-    <value>Správcem osobních údajů je David Hykyš, se sídlem Česká Republika Praha, e-mail: business@pinula.app</value>
+    <value>Správcem osobních údajů je David Hykyš se sídlem Praha, Česká republika, e-mail: business@pinula.app</value>
   </data>
   <data name="Privacy4" xml:space="preserve">
     <value>Jaké údaje shromažďujeme?</value>
@@ -913,13 +913,13 @@
     <value>Kdo má k údajům přístup?</value>
   </data>
   <data name="Privacy11" xml:space="preserve">
-    <value>Vaše údaje neprodáváme žádným třetím stranám. Při sdílení obsahu (recpety, ingredience atd.) jsou tyto údaje poskytovány dalším uživatelům v rámci aplikace Pinula. Osobní údaje jako e-mail jsou soukromé, viditelné pouze vám a slouží pouze pro funkčnost a bezpečnost aplikace.</value>
+    <value>Vaše údaje neprodáváme žádným třetím stranám. Při sdílení obsahu (recepty, ingredience atd.) jsou tyto údaje poskytovány dalším uživatelům v rámci aplikace Pinula. Osobní údaje jako e-mail jsou soukromé, viditelné pouze vám a slouží pouze pro funkčnost a bezpečnost aplikace.</value>
   </data>
   <data name="Privacy12" xml:space="preserve">
     <value>Jaká jsou vaše práva?</value>
   </data>
   <data name="Privacy13" xml:space="preserve">
-    <value>Podle nařízení GDPR máte mimo jiné právo na přístup ke svým údajům, právo na jejich opravu, přenositelnost a právo na výmaz ("být zapomenut"). </value>
+    <value>Podle nařízení GDPR máte mimo jiné právo na přístup ke svým údajům, právo na jejich opravu, přenositelnost a právo na výmaz („být zapomenut“). </value>
   </data>
   <data name="Privacy14" xml:space="preserve">
     <value>Máte-li jakýkoliv dotaz ohledně vašeho soukromí nebo chcete uplatnit svá práva, kontaktujte nás na e-mailu: support@pinula.app.</value>
@@ -940,10 +940,10 @@
     <value>Pro plné využívání aplikace je nutná registrace. Jste plně zodpovědní za zabezpečení svého účtu a hesel k němu. Provozovatel nenese odpovědnost za ztrátu dat způsobenou kompromitováním vašeho účtu vaší chybou.</value>
   </data>
   <data name="Terms6" xml:space="preserve">
-    <value>Uživatelský obsah a Autorská práva</value>
+    <value>Uživatelský obsah a autorská práva</value>
   </data>
   <data name="Terms7" xml:space="preserve">
-    <value>Při nahrávání vlastních receptů, fotografií a textů (dále jen "Obsah") do aplikace prohlašujete, že:</value>
+    <value>Při nahrávání vlastních receptů, fotografií a textů (dále jen „Obsah“) do aplikace prohlašujete, že:</value>
   </data>
   <data name="Terms8" xml:space="preserve">
     <value>Jste výhradním autorem tohoto Obsahu, nebo máte veškerá potřebná práva, licence a souhlasy k jeho publikování.</value>
@@ -955,16 +955,16 @@
     <value>Provozovatel nenese žádnou odpovědnost za Obsah nahraný uživateli. Provozovatel si vyhrazuje právo (nikoliv však povinnost) jakýkoliv obsah, který porušuje tyto podmínky, platné zákony nebo práva třetích stran, bez předchozího upozornění smazat.</value>
   </data>
   <data name="Terms11" xml:space="preserve">
-    <value>Dostupnost služby a Omezení odpovědnosti</value>
+    <value>Dostupnost služby a omezení odpovědnosti</value>
   </data>
   <data name="Terms12" xml:space="preserve">
-    <value>Aplikace je poskytována "tak, jak je" (as is). I když se snažíme o maximální dostupnost, nezaručujeme, že bude aplikace dostupná nepřetržitě a bez chyb. Provozovatel nenese odpovědnost za případnou ztrátu vašich dat (doporučujeme si důležité recepty zálohovat) ani za případné škody vzniklé nemožností aplikaci využívat.</value>
+    <value>Aplikace je poskytována „tak, jak je“ (as is). I když se snažíme o maximální dostupnost, nezaručujeme, že bude aplikace dostupná nepřetržitě a bez chyb. Provozovatel nenese odpovědnost za případnou ztrátu vašich dat (doporučujeme si důležité recepty zálohovat) ani za případné škody vzniklé nemožností aplikaci využívat.</value>
   </data>
   <data name="Terms13" xml:space="preserve">
     <value>Ukončení / zablokování účtu</value>
   </data>
   <data name="Terms14" xml:space="preserve">
-    <value>Svůj účet můžete kdykoliv trvale zrušit prostřednictvím naší podpry. Provozovatel si vyhrazuje právo pozastavit nebo smazat váš účet nebo jeho funkce v případě závažného nebo opakovaného porušování těchto podmínek (např. nahrávání nelegálního obsahu, spamování).</value>
+    <value>Svůj účet můžete kdykoliv trvale zrušit prostřednictvím naší podpory. Provozovatel si vyhrazuje právo pozastavit nebo smazat váš účet nebo jeho funkce v případě závažného nebo opakovaného porušování těchto podmínek (např. nahrávání nelegálního obsahu, spamování).</value>
   </data>
   <data name="Terms15" xml:space="preserve">
     <value>Poslední aktualizace:</value>
@@ -973,13 +973,13 @@
     <value>Informace o cookies</value>
   </data>
   <data name="AboutCookies2" xml:space="preserve">
-    <value>Technické (Nezbytné) cookies</value>
+    <value>Technické (nezbytné) cookies</value>
   </data>
   <data name="AboutCookies3" xml:space="preserve">
     <value>Tyto soubory (a podobné technologie, jako je LocalStorage) jsou naprosto nezbytné pro fungování aplikace. K jejich ukládání nevyžadujeme váš předchozí souhlas. Zahrnují:</value>
   </data>
   <data name="AboutCookies4" xml:space="preserve">
-    <value>Autentizační tokeny (JWT):Udržují vás přihlášené během procházení aplikace, abyste se nemuseli na každé stránce znovu přihlašovat.</value>
+    <value>Autentizační tokeny (JWT): Udržují vás přihlášené během procházení aplikace, abyste se nemuseli na každé stránce znovu přihlašovat.</value>
   </data>
   <data name="AboutCookies5" xml:space="preserve">
     <value>Bezpečnostní funkce: Pomáhají předcházet podvodným přihlášením a chrání vaše uživatelská data.</value>
@@ -1012,13 +1012,13 @@
     <value>Komplikované</value>
   </data>
   <data name="LoginPopupDes" xml:space="preserve">
-    <value>Pro používání této funkce se prosíme přihlašte.</value>
+    <value>Pro používání této funkce se prosím přihlaste.</value>
   </data>
   <data name="Group" xml:space="preserve">
     <value>Skupina</value>
   </data>
   <data name="GroupPopupDes" xml:space="preserve">
-    <value>Pro používání této funkce musíte mýt ve skupině.</value>
+    <value>Pro používání této funkce musíte být ve skupině.</value>
   </data>
   <data name="ToGroupSetup" xml:space="preserve">
     <value>Vytvoření skupiny</value>
@@ -1027,7 +1027,7 @@
     <value>Nezavírejte toto okno</value>
   </data>
   <data name="CheckEmailInbox" xml:space="preserve">
-    <value>Zkontrolujte svojí emailovou schránku pro verifikační kód</value>
+    <value>Zkontrolujte svou e-mailovou schránku, poslali jsme vám ověřovací kód</value>
   </data>
   <data name="Error.Http.BadRequest" xml:space="preserve">
     <value>Požadavek je neplatný. Zkontrolujte zadané údaje.</value>
@@ -1235,5 +1235,71 @@
   </data>
   <data name="Error.Category.InUse" xml:space="preserve">
     <value>Kategorie se používá v receptech a nelze ji smazat.</value>
+  </data>
+  <data name="AuthRequired" xml:space="preserve">
+    <value>Pro tuto akci se musíte přihlásit</value>
+  </data>
+  <data name="AccessDenied" xml:space="preserve">
+    <value>Přístup odepřen</value>
+  </data>
+  <data name="AccessDeniedDescription" xml:space="preserve">
+    <value>Nemáte dostatečná oprávnění (vyžadován administrátor).</value>
+  </data>
+  <data name="LoginAsAdmin" xml:space="preserve">
+    <value>Přihlásit se k administrátorskému účtu</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Nenalezeno</value>
+  </data>
+  <data name="NotFoundDescription" xml:space="preserve">
+    <value>Omlouváme se, hledaný obsah neexistuje.</value>
+  </data>
+  <data name="Filter" xml:space="preserve">
+    <value>Filtr</value>
+  </data>
+  <data name="InvitationCodeClickToCopy" xml:space="preserve">
+    <value>Zvací kód (kliknutím zkopírujete)</value>
+  </data>
+  <data name="Email" xml:space="preserve">
+    <value>E-mail</value>
+  </data>
+  <data name="RequiredForRecipe" xml:space="preserve">
+    <value>Vyžadováno pro recept</value>
+  </data>
+  <data name="SearchingForIngredients" xml:space="preserve">
+    <value>Vyhledávání surovin</value>
+  </data>
+  <data name="QuantityShort" xml:space="preserve">
+    <value>Množ.</value>
+  </data>
+  <data name="Weight" xml:space="preserve">
+    <value>Váha</value>
+  </data>
+  <data name="CIWarningNameCs" xml:space="preserve">
+    <value>Český název je povinný</value>
+  </data>
+  <data name="CIWarningNameEn" xml:space="preserve">
+    <value>Anglický název je povinný</value>
+  </data>
+  <data name="CIWarningUnit" xml:space="preserve">
+    <value>Vyberte preferovanou jednotku</value>
+  </data>
+  <data name="CIWarningCategory" xml:space="preserve">
+    <value>Vyberte kategorii</value>
+  </data>
+  <data name="CIWarningNegative" xml:space="preserve">
+    <value>{0}: hodnota nemůže být záporná</value>
+  </data>
+  <data name="Yes" xml:space="preserve">
+    <value>Ano</value>
+  </data>
+  <data name="AvailableInPantry" xml:space="preserve">
+    <value>K dispozici ve spíži</value>
+  </data>
+  <data name="MarkedAsCooked" xml:space="preserve">
+    <value>Označeno jako uvařené</value>
+  </data>
+  <data name="ExpirationDateCannotBeInPast" xml:space="preserve">
+    <value>Datum spotřeby nemůže být v minulosti</value>
   </data>
 </root>

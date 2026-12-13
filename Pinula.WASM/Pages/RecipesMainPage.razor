@@ -101,7 +101,7 @@
 
                 @if (bestRecipes != null && bestRecipes.Any())
                 {
-                    <RecipeGridHorizontal Title="@Localizer["TrendingNow"]" Subtitle="@Localizer["TrendingNowSubtitles"]" HasMoreToLoad="moreBestToLoad" IsLoading="isBestLoading" OnLoadMore="LoadMoreBest" OnRecipeSelected="RecipeClicked" Recipes="bestRecipes"></RecipeGridHorizontal>
+                    <RecipeGridHorizontal Title="@Localizer["TrendingNow"]" Subtitle="@Localizer["TrendingNowSubtitle"]" HasMoreToLoad="moreBestToLoad" IsLoading="isBestLoading" OnLoadMore="LoadMoreBest" OnRecipeSelected="RecipeClicked" Recipes="bestRecipes"></RecipeGridHorizontal>
                 }
 
                 @if (mineRecipes != null && mineRecipes.Any())

@@ -1,5 +1,7 @@
 ﻿@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Localization
 @inject NavigationManager NavManager
+@inject IStringLocalizer<App> Localizer
 
 <CascadingAuthenticationState>
     <Router AppAssembly="@typeof(App).Assembly">
@@ -10,8 +12,8 @@
                     {
                         <div class="container mt-5">
                             <div class="alert alert-danger">
-                                <h4>For this action you need to be logged in</h4>
-                                <button onclick="@LoginBtn" class="btn-cancel-mp" style="color:black;">Log in</button>
+                                <h4>@Localizer["AuthRequired"]</h4>
+                                <button onclick="@LoginBtn" class="btn-cancel-mp" style="color:black;">@Localizer["Login"]</button>
                             </div>
                         </div>
                     }
@@ -19,9 +21,9 @@
                     {
                         <div class="container mt-5">
                             <div class="alert alert-danger">
-                                <h4>Access denied</h4>
-                                <p>You do not have sufficient permissions (Admin required).</p>
-                                <button onclick="@LoginBtn" class="btn-cancel-mp" style="color:black;">Log in to admin account</button>
+                                <h4>@Localizer["AccessDenied"]</h4>
+                                <p>@Localizer["AccessDeniedDescription"]</p>
+                                <button onclick="@LoginBtn" class="btn-cancel-mp" style="color:black;">@Localizer["LoginAsAdmin"]</button>
                             </div>
                         </div>
                     }
@@ -30,9 +32,9 @@
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />
         </Found>
         <NotFound>
-            <PageTitle>Not found</PageTitle>
+            <PageTitle>@Localizer["NotFoundTitle"]</PageTitle>
             <LayoutView Layout="@typeof(MainLayout)">
-                <p role="alert">Sorry, there's nothing at this address.</p>
+                <p role="alert">@Localizer["NotFoundDescription"]</p>
             </LayoutView>
         </NotFound>
     </Router>
