@@ -364,7 +364,7 @@ public class RecipeBackendService : IRecipeBackendService
             existingRecipe.ServingUnitId = dto.ServingUnit;
             existingRecipe.Difficulty = dto.Difficulty;
 
-            existingRecipe.Calories = existingRecipe.Proteins = existingRecipe.Fats = existingRecipe.Carbohydrates = existingRecipe.Fiber = 0;
+            existingRecipe.Calories = existingRecipe.Proteins = existingRecipe.Fats = existingRecipe.SaturatedFats = existingRecipe.Carbohydrates = existingRecipe.Sugars = existingRecipe.Fiber = existingRecipe.Salt = 0;
 
             var categoriesToRemove = existingRecipe.Categories.Where(c => !dto.CategoriesIds.Contains(c.Id)).ToList();
             foreach (var c in categoriesToRemove) existingRecipe.Categories.Remove(c);
@@ -385,17 +385,21 @@ public class RecipeBackendService : IRecipeBackendService
             foreach (var i in dto.RecipeIngredients)
             {
                 var dbIng = dbIngredients.FirstOrDefault(x => x.Id == i.Ingredient.Id);
+                var ingredientUnit = dbIng?.IngredientUnits.FirstOrDefault(iu => iu.UnitId == i.Unit.Id);
+                decimal conversionFactor = ingredientUnit?.AmountInGrams ?? 1;
+
                 if (dbIng != null)
                 {
-                    var ingredientUnit = dbIng.IngredientUnits.FirstOrDefault(iu => iu.UnitId == i.Unit.Id);
-                    decimal conversionFactor = ingredientUnit?.AmountInGrams ?? 1;
                     decimal factor = (conversionFactor / 100) * (i.Quantity / dto.ServingsAmount);
 
                     existingRecipe.Calories += factor * dbIng.Calories;
                     existingRecipe.Proteins += factor * dbIng.Proteins;
                     existingRecipe.Fats += factor * dbIng.Fats;
+                    existingRecipe.SaturatedFats += factor * dbIng.SaturatedFats;
                     existingRecipe.Carbohydrates += factor * dbIng.Carbohydrates;
+                    existingRecipe.Sugars += factor * dbIng.Sugars;
                     existingRecipe.Fiber += factor * dbIng.Fiber;
+                    existingRecipe.Salt += factor * dbIng.Salt;
                 }
 
                 newIngredients.Add(new RecipeIngredient
@@ -404,7 +408,7 @@ public class RecipeBackendService : IRecipeBackendService
                     IngredientId = i.Ingredient.Id,
                     Quantity = i.Quantity,
                     UnitId = i.Unit.Id,
-                    ConversionFactor = i.ConversionFactor
+                    ConversionFactor = conversionFactor
                 });
             }
             _db.RecipeIngredients.AddRange(newIngredients);

@@ -443,4 +443,23 @@ public class RecipeBackendServiceTests : IDisposable
         result.Successful.Should().BeTrue();
         (await _db.RecipeIngredients.AsNoTracking().SingleAsync()).IngredientId.Should().Be(ingredientId);
     }
+
+    [Fact]
+    public async Task Update_IgnoresConversionFactorFromClient()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var ingredientId = AddIngredient(isDeleted: false);
+        _db.IngredientUnits.Add(new IngredientUnit { IngredientId = ingredientId, UnitId = _pieceId, AmountInGrams = 50 });
+        _db.InventoryItems.Add(new InventoryItem { Id = Guid.NewGuid(), GroupId = _otherGroupId, IngredientId = ingredientId, UnitId = _pieceId, Quantity = 2, QuantityInGrams = 100 });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var dto = RecipeDtoWith(ingredientId);
+        dto.RecipeIngredients[0].ConversionFactor = 0;
+
+        (await CreateService().UpdateRecipeAsync(recipeId, _authorId, dto, null, "en")).Successful.Should().BeTrue();
+
+        (await _db.RecipeIngredients.AsNoTracking().SingleAsync()).ConversionFactor.Should().Be(50);
+        (await GetAsync(recipeId, _authorId))!.RecipeIngredients.Should().ContainSingle().Which.QuantityInInventory.Should().Be(2);
+    }
 }
