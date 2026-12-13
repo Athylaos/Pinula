@@ -64,11 +64,11 @@
             </div>
 
             <div class="modal-footer">
-                <button class="btn-apply" @onclick="ConfirmSelection">@Localizer["AddToPantry"]</button>
+                <button class="btn-apply" @onclick="ConfirmSelection">@Localizer["AddToShoppingList"]</button>
             </div>
         </div>
     </div>
-    
+
     <CreateIngredientPopup IsVisible="createPopupVisible">
     </CreateIngredientPopup>
 }
@@ -95,7 +95,7 @@
     private IngredientPreviewDto? selectedIngredient;
     private Guid? selectedUnitId;
     private decimal quantity;
-    
+
     private string _warningText = "";
     private CancellationTokenSource? _warningTokenSource;
     private string warningText
@@ -134,7 +134,7 @@
     private System.Timers.Timer? debounceTimer;
     bool IsLoadingSearch = false;
 
-    
+
     protected override async Task OnInitializedAsync()
     {
         try
@@ -180,7 +180,7 @@
         debounceTimer.AutoReset = false;
         debounceTimer.Start();
     }
-    
+
 
     private async Task ConfirmSelection()
     {
@@ -199,7 +199,7 @@
             UnitId= unit.Id,
             Quantity = quantity,
         };
-        
+
 
         await OnItemAdded.InvokeAsync(result);
 

@@ -1302,4 +1302,7 @@
   <data name="ExpirationDateCannotBeInPast" xml:space="preserve">
     <value>Datum spotřeby nemůže být v minulosti</value>
   </data>
+  <data name="AddToShoppingList" xml:space="preserve">
+      <value>Přidat na seznam</value>
+  </data>
 </root>
