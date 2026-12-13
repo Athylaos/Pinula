@@ -6,8 +6,8 @@ It is a personal project, built and run as a hosted service on my own infrastruc
 
 https://pinula.app
 
-![Meal planner](docs/images/meal-planner.png)
-<!-- TODO(David): screenshoty do docs/images/ (názvy níže můžeš změnit) -->
+![Meal planner](docs/images/meal-planner.webp)
+![Meal planner](docs/images/meal-planner-edit-meal.webp)
 
 ---
 
@@ -21,10 +21,12 @@ https://pinula.app
 * **Czech and English:** the UI, error messages and content (recipe titles, ingredient names…) are available in both languages.
 * **Administration:** approve recipes, comments and ingredients, manage units and categories, limit what a user may do.
 
-| | |
-|---|---|
-| ![Recipe detail](docs/images/recipe-detail.png) | ![Pantry](docs/images/pantry.png) |
-| ![Shopping list](docs/images/shopping-list.png) | ![Cooking mode](docs/images/cook.png) |
+|                                                   |                                                  |
+|---------------------------------------------------|--------------------------------------------------|
+| ![Recipe detail](docs/images/recipe-detail-1.webp) | ![Pantry](docs/images/pantry.webp)                |
+| ![Recipe detail](docs/images/recipe-detail-2.webp) | ![Shopping list](docs/images/shopping-list.webp)  |
+| ![Profile](docs/images/profile.webp)               | ![Cooking mode](docs/images/cook.webp)            |
+| ![Category](docs/images/category.webp)             | ![Main recipe page](docs/images/recipe-main.webp) |
 
 ---
 
@@ -91,8 +93,6 @@ Pinula is a hosted service rather than a self-hosted app, so there is no one-com
    dotnet run --project Pinula.WASM
    ```
 
-<!-- TODO(David): jak se do nové databáze dostanou jednotky a nákupní kategorie? -->
-
 ## Tests
 
 ```bash
@@ -117,6 +117,7 @@ GitHub Actions builds the solution and runs all tests on every push and pull req
 * **Shopping list:** toggling "purchased" is a toggle, not "set to", so a double click can undo itself. When a meal needs more than an item that is already bought, the item grows and is unticked.
 * **Units:** when an ingredient's `ml` conversion changes, its `l` conversion is not recalculated (and the other way round).
 * **No monitoring** beyond logs and a `/healthz` endpoint.
+* **Unit names** have no plural forms yet, so quantities can read "3 piece".
 
 ## License
 
