@@ -63,7 +63,7 @@
                          SelectedDate="SelectedDate"
                          WeeklyPlans="WeeklyPlans"
                          OnDateSelected="ChangeSelectedDate"
-                         OnWeekChangedForward="ChangeWeekForward" 
+                         OnWeekChangedForward="ChangeWeekForward"
                          Culture="_culture"/>
 
             <div class="day-view-container">
@@ -132,9 +132,9 @@
                    OnCancel="() => showPlanMealModal = false" />
 }
 
-<EditMealPopup @ref="editMealPopup" 
-               AllGroupMembers="Members" 
-               OnSave="SaveUpdatedPlanToDb" 
+<EditMealPopup @ref="editMealPopup"
+               AllGroupMembers="Members"
+               OnSave="SaveUpdatedPlanToDb"
                OnDelete="DeletePlanFromDb" />
 <LoginPopup>
 </LoginPopup>
@@ -143,7 +143,7 @@
     Positive="false"
     VisibleFor="5"
     StatusMessage="@statusMsg">
-    
+
 </ToastTop>
 
 @code {
@@ -169,14 +169,14 @@
     private string joinGroupCode = "";
 
     private string statusMsg = string.Empty;
-    
+
     protected override async Task OnInitializedAsync()
     {
 
         SelectedDate = DateTime.Today;
-        WeekStartDate = SelectedDate.AddDays(-(int)SelectedDate.DayOfWeek + (int)DayOfWeek.Monday);
+        var daysSinceMonday = ((int)SelectedDate.DayOfWeek + 6) % 7;
+        WeekStartDate = SelectedDate.AddDays(-daysSinceMonday);
         SelectedWeekStartDate = WeekStartDate;
-        if (SelectedDate.DayOfWeek == DayOfWeek.Sunday) WeekStartDate = WeekStartDate.AddDays(-7);
 
         await SetCulture();
         await LoadData();
@@ -416,7 +416,7 @@
 
 
 
-    //POPUP create 
+    //POPUP create
 
     private bool showPlanMealModal = false;
     private DateOnly? popupDate;
