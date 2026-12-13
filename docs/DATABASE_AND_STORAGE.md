@@ -64,4 +64,4 @@ The client shows the same error codes for image errors on every form (`Error.Ima
 
 ## Migrations
 
-22 EF Core migrations in `Pinula.API/Migrations`. They are not applied on startup; see [Deployment](DEPLOYMENT.md#database-migrations).
+EF Core migrations stored in `Pinula.API/Migrations`. They are not applied on startup; see [Deployment](DEPLOYMENT.md#database-migrations).
