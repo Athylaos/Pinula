@@ -73,3 +73,4 @@ websockets==16.1.1
 zipp==4.1.1
 duckdb>=1.4
 pyarrow>=21
+anthropic
