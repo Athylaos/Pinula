@@ -293,10 +293,10 @@ public class RecipeBackendService : IRecipeBackendService
                     ConversionFactor = conversionFactor
                 });
 
-                if (!dbIng.IsGlutenFree) newRecipe.IsGlutenFree = false;
-                if (!dbIng.IsLactoseFree) newRecipe.IsLactoseFree = false;
-                if (!dbIng.IsVegan) newRecipe.IsVegan = false;
-                if (!dbIng.IsVegetarian) newRecipe.IsVegetarian = false;
+                if (dbIng.IsGlutenFree != true) newRecipe.IsGlutenFree = false;
+                if (dbIng.IsLactoseFree != true) newRecipe.IsLactoseFree = false;
+                if (dbIng.IsVegan != true) newRecipe.IsVegan = false;
+                if (dbIng.IsVegetarian != true) newRecipe.IsVegetarian = false;
             }
         }
 

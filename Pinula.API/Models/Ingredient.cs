@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Pinula.Shared.Enums;
+
 namespace Pinula.API.Models;
 
 public partial class Ingredient
@@ -13,6 +15,9 @@ public partial class Ingredient
     public Guid UserId { get; set; }
 
     public Dictionary<string, string> Names { get; set; } = new();
+    public IngredientType Type { get; set; } = IngredientType.Base;
+    public IngredientSource Source { get; set; } = IngredientSource.User;
+    public string? Brand { get; set; }
     public Guid DefaultUnitId { get; set; }
     public Guid ShoppingCategoryId { get; set; }
     public Guid? BaseIngredientId { get; set; }
@@ -28,16 +33,20 @@ public partial class Ingredient
     public decimal Fiber { get; set; }
     public decimal Salt { get; set; }
 
-    public bool IsVegan { get; set; }
-    public bool IsVegetarian { get; set; }
-    public bool IsGlutenFree { get; set; }
-    public bool IsLactoseFree { get; set; }
+    public bool? IsVegan { get; set; }
+    public bool? IsVegetarian { get; set; }
+    public bool? IsGlutenFree { get; set; }
+    public bool? IsLactoseFree { get; set; }
+    public List<string> Allergens { get; set; } = new();
 
     public string? Barcode { get; set; }
     public string? ImageUrl { get; set; }
 
     public string? NutriScore { get; set; }
     public int? NovaClassification { get; set; }
+
+    public int Popularity { get; set; }
+    public DateTime? SourceUpdatedAt { get; set; }
 
     public virtual Unit DefaultUnit { get; set; } = null!;
     public virtual User Creator { get; set; } = null!;

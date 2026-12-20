@@ -205,13 +205,26 @@ namespace Pinula.API.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<List<string>>("Allergens")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allergens")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<string>("Barcode")
-                        .HasColumnType("text")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
                         .HasColumnName("barcode");
 
                     b.Property<Guid?>("BaseIngredientId")
                         .HasColumnType("uuid")
                         .HasColumnName("base_ingredient_id");
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("brand");
 
                     b.Property<decimal>("Calories")
                         .HasPrecision(10, 3)
@@ -271,28 +284,20 @@ namespace Pinula.API.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_deleted");
 
-                    b.Property<bool>("IsGlutenFree")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("IsGlutenFree")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false)
                         .HasColumnName("is_gluten_free");
 
-                    b.Property<bool>("IsLactoseFree")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("IsLactoseFree")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false)
                         .HasColumnName("is_lactose_free");
 
-                    b.Property<bool>("IsVegan")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("IsVegan")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false)
                         .HasColumnName("is_vegan");
 
-                    b.Property<bool>("IsVegetarian")
-                        .ValueGeneratedOnAdd()
+                    b.Property<bool?>("IsVegetarian")
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false)
                         .HasColumnName("is_vegetarian");
 
                     b.Property<Dictionary<string, string>>("Names")
@@ -311,6 +316,10 @@ namespace Pinula.API.Migrations
                     b.Property<string>("OffCategoryTag")
                         .HasColumnType("text")
                         .HasColumnName("off_category_tag");
+
+                    b.Property<int>("Popularity")
+                        .HasColumnType("integer")
+                        .HasColumnName("popularity");
 
                     b.Property<decimal>("Proteins")
                         .HasPrecision(10, 3)
@@ -331,10 +340,23 @@ namespace Pinula.API.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("shopping_category_id");
 
+                    b.Property<int>("Source")
+                        .HasColumnType("integer")
+                        .HasColumnName("source");
+
+                    b.Property<DateTime?>("SourceUpdatedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("timestamp(0) with time zone")
+                        .HasColumnName("source_updated_at");
+
                     b.Property<decimal>("Sugars")
                         .HasPrecision(10, 3)
                         .HasColumnType("numeric(10,3)")
                         .HasColumnName("sugars");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -342,6 +364,11 @@ namespace Pinula.API.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_ingredients");
+
+                    b.HasIndex("Barcode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ingredients_barcode")
+                        .HasFilter("barcode IS NOT NULL");
 
                     b.HasIndex("BaseIngredientId")
                         .HasDatabaseName("ix_ingredients_base_ingredient_id");
@@ -352,10 +379,16 @@ namespace Pinula.API.Migrations
                     b.HasIndex("ShoppingCategoryId")
                         .HasDatabaseName("ix_ingredients_shopping_category_id");
 
+                    b.HasIndex("Type")
+                        .HasDatabaseName("ix_ingredients_type");
+
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_ingredients_user_id");
 
-                    b.ToTable("ingredients", (string)null);
+                    b.ToTable("ingredients", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_ingredients_base_has_no_parent", "type <> 0 OR base_ingredient_id IS NULL");
+                        });
                 });
 
             modelBuilder.Entity("Pinula.API.Models.IngredientUnit", b =>

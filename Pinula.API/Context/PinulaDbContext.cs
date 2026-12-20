@@ -81,6 +81,20 @@ public partial class PinulaDbContext : DbContext
         modelBuilder.Entity<Ingredient>(entity =>
         {
             entity.Property(e => e.Names).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Brand).HasMaxLength(200);
+            entity.Property(e => e.Barcode).HasMaxLength(32);
+            entity.Property(e => e.SourceUpdatedAt).HasPrecision(0);
+
+            entity.HasIndex(e => e.Barcode).IsUnique();
+            entity.HasIndex(e => e.Type);
+
+            if (Database.IsNpgsql())
+            {
+                entity.Property(e => e.Allergens).HasDefaultValueSql("'{}'::text[]");
+                entity.HasIndex(e => e.Barcode).IsUnique().HasFilter("barcode IS NOT NULL");
+
+                entity.ToTable(t => t.HasCheckConstraint("ck_ingredients_base_has_no_parent", "type <> 0 OR base_ingredient_id IS NULL"));
+            }
 
             entity.Property(e => e.IsDeleted).HasDefaultValue(false);
             entity.Property(e => e.IsApproved).HasDefaultValue(true);
@@ -97,11 +111,6 @@ public partial class PinulaDbContext : DbContext
             entity.Property(e => e.Proteins).HasPrecision(10, 3);
             entity.Property(e => e.Fiber).HasPrecision(10, 3);
             entity.Property(e => e.Salt).HasPrecision(10, 3);
-
-            entity.Property(e => e.IsVegan).HasDefaultValue(false);
-            entity.Property(e => e.IsVegetarian).HasDefaultValue(false);
-            entity.Property(e => e.IsGlutenFree).HasDefaultValue(false);
-            entity.Property(e => e.IsLactoseFree).HasDefaultValue(false);
 
             entity.HasOne(d => d.DefaultUnit).WithMany(p => p.Ingredients).HasForeignKey(d => d.DefaultUnitId).OnDelete(DeleteBehavior.ClientSetNull);
             entity.HasOne(d => d.BaseIngredient).WithMany(p => p.BrandedProducts).HasForeignKey(d => d.BaseIngredientId).OnDelete(DeleteBehavior.ClientSetNull);

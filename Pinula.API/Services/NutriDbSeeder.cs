@@ -1,3 +1,4 @@
+using Pinula.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 
 using Pinula.API.Context;
@@ -155,6 +156,8 @@ namespace Pinula.API.Services
                     DefaultUnitId = gramUnit.Id,
                     ShoppingCategoryId = defaultCategoryId,
                     BaseIngredient = null,
+                    Type = IngredientType.Base,
+                    Source = IngredientSource.NutriDb,
 
                     BaseIngredientId = null,
                     OffCategoryTag = null,
