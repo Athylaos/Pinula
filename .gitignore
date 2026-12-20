@@ -10,6 +10,10 @@
 *.userosscache
 *.sln.docstates
 
+.idea/
+.continue/
+*.DotSettings
+
 # Hesla a lokální nastavení
 appsettings.json
 appsettings.Development.json
@@ -23,6 +27,9 @@ tools/**/.venv/
 tools/**/__pycache__/
 tools/**/temp_images/
 tools/**/dictionaries/**
+tools/**/data/
+tools/**/processed_*.txt
+pinula_before_*.sql
 
 # Kompilace a binárky
 bin/
