@@ -71,3 +71,5 @@ typing_extensions==4.16.0
 urllib3==2.8.0
 websockets==16.1.1
 zipp==4.1.1
+duckdb>=1.4
+pyarrow>=21
