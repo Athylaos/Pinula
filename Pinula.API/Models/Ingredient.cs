@@ -58,4 +58,5 @@ public partial class Ingredient
     public virtual ICollection<MealPlanIngredient> MealPlanIngredients { get; set; } = new List<MealPlanIngredient>();
     public virtual ICollection<InventoryItem> InventoryItems { get; set; } = new List<InventoryItem>();
     public virtual ICollection<ShoppingListItem> ShoppingListItems { get; set; } = new List<ShoppingListItem>();
+    public virtual ICollection<OffCategoryMapping> OffCategoryMappings { get; set; } = new List<OffCategoryMapping>();
 }

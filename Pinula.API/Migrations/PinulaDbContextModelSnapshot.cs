@@ -593,6 +593,39 @@ namespace Pinula.API.Migrations
                     b.ToTable("meal_plan_ingredients", (string)null);
                 });
 
+            modelBuilder.Entity("Pinula.API.Models.OffCategoryMapping", b =>
+                {
+                    b.Property<string>("OffCategoryTag")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("off_category_tag");
+
+                    b.Property<Guid>("BaseIngredientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_ingredient_id");
+
+                    b.Property<bool>("IsManual")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_manual");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("timestamp(0) with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("OffCategoryTag")
+                        .HasName("pk_off_category_mappings");
+
+                    b.HasIndex("BaseIngredientId")
+                        .HasDatabaseName("ix_off_category_mappings_base_ingredient_id");
+
+                    b.ToTable("off_category_mappings", (string)null);
+                });
+
             modelBuilder.Entity("Pinula.API.Models.Recipe", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1310,6 +1343,18 @@ namespace Pinula.API.Migrations
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("Pinula.API.Models.OffCategoryMapping", b =>
+                {
+                    b.HasOne("Pinula.API.Models.Ingredient", "BaseIngredient")
+                        .WithMany("OffCategoryMappings")
+                        .HasForeignKey("BaseIngredientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_off_category_mappings_ingredients_base_ingredient_id");
+
+                    b.Navigation("BaseIngredient");
+                });
+
             modelBuilder.Entity("Pinula.API.Models.Recipe", b =>
                 {
                     b.HasOne("Pinula.API.Models.Unit", "ServingUnit")
@@ -1482,6 +1527,8 @@ namespace Pinula.API.Migrations
                     b.Navigation("InventoryItems");
 
                     b.Navigation("MealPlanIngredients");
+
+                    b.Navigation("OffCategoryMappings");
 
                     b.Navigation("RecipeIngredients");
 

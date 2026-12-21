@@ -28,6 +28,8 @@ public partial class PinulaDbContext : DbContext
 
     public virtual DbSet<IngredientUnit> IngredientUnits { get; set; }
 
+    public virtual DbSet<OffCategoryMapping> OffCategoryMappings { get; set; }
+
     public virtual DbSet<ShoppingCategory> ShoppingCategories { get; set; }
 
     public virtual DbSet<Recipe> Recipes { get; set; }
@@ -125,6 +127,16 @@ public partial class PinulaDbContext : DbContext
 
             entity.HasOne(d => d.Ingredient).WithMany(p => p.IngredientUnits).HasForeignKey(d => d.IngredientId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(d => d.Unit).WithMany(p => p.IngredientUnits).HasForeignKey(d => d.UnitId).OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<OffCategoryMapping>(entity =>
+        {
+            entity.HasKey(e => e.OffCategoryTag);
+            entity.Property(e => e.OffCategoryTag).HasMaxLength(200);
+            entity.Property(e => e.IsManual).HasDefaultValue(false);
+            entity.Property(e => e.UpdatedAt).HasPrecision(0).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasOne(d => d.BaseIngredient).WithMany(p => p.OffCategoryMappings).HasForeignKey(d => d.BaseIngredientId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ShoppingCategory>(entity =>
