@@ -60,6 +60,12 @@ public partial class PinulaDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        if (Database.IsNpgsql())
+        {
+            modelBuilder.HasPostgresExtension("pg_trgm");
+            modelBuilder.HasPostgresExtension("unaccent");
+        }
+
         modelBuilder.Entity<Category>(entity =>
         {
             entity.Property(e => e.Names).HasColumnType("jsonb").IsRequired();
@@ -96,6 +102,13 @@ public partial class PinulaDbContext : DbContext
                 entity.HasIndex(e => e.Barcode).IsUnique().HasFilter("barcode IS NOT NULL");
 
                 entity.ToTable(t => t.HasCheckConstraint("ck_ingredients_base_has_no_parent", "type <> 0 OR base_ingredient_id IS NULL"));
+
+                entity.Property(e => e.SearchCs).HasComputedColumnSql(
+                    "search_normalize(coalesce(names ->> 'cs', '') || ' ' || coalesce(names ->> 'cs_alt', '') || ' ' || coalesce(brand, ''))", stored: true);
+                entity.Property(e => e.SearchEn).HasComputedColumnSql(
+                    "search_normalize(coalesce(names ->> 'en', '') || ' ' || coalesce(brand, ''))", stored: true);
+                entity.HasIndex(e => e.SearchCs).HasMethod("gin").HasOperators("gin_trgm_ops");
+                entity.HasIndex(e => e.SearchEn).HasMethod("gin").HasOperators("gin_trgm_ops");
             }
 
             entity.Property(e => e.IsDeleted).HasDefaultValue(false);

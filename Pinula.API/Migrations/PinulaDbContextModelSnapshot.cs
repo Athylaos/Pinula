@@ -21,6 +21,8 @@ namespace Pinula.API.Migrations
                 .HasAnnotation("ProductVersion", "10.0.9")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("CategoryRecipe", b =>
@@ -336,6 +338,18 @@ namespace Pinula.API.Migrations
                         .HasColumnType("numeric(10,3)")
                         .HasColumnName("saturated_fats");
 
+                    b.Property<string>("SearchCs")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("search_cs")
+                        .HasComputedColumnSql("search_normalize(coalesce(names ->> 'cs', '') || ' ' || coalesce(names ->> 'cs_alt', '') || ' ' || coalesce(brand, ''))", true);
+
+                    b.Property<string>("SearchEn")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("search_en")
+                        .HasComputedColumnSql("search_normalize(coalesce(names ->> 'en', '') || ' ' || coalesce(brand, ''))", true);
+
                     b.Property<Guid>("ShoppingCategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("shopping_category_id");
@@ -375,6 +389,18 @@ namespace Pinula.API.Migrations
 
                     b.HasIndex("DefaultUnitId")
                         .HasDatabaseName("ix_ingredients_default_unit_id");
+
+                    b.HasIndex("SearchCs")
+                        .HasDatabaseName("ix_ingredients_search_cs");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchCs"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SearchCs"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("SearchEn")
+                        .HasDatabaseName("ix_ingredients_search_en");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchEn"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SearchEn"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("ShoppingCategoryId")
                         .HasDatabaseName("ix_ingredients_shopping_category_id");

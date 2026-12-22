@@ -46,6 +46,8 @@ public partial class Ingredient
     public int? NovaClassification { get; set; }
 
     public int Popularity { get; set; }
+    public string? SearchCs { get; private set; }
+    public string? SearchEn { get; private set; }
     public DateTime? SourceUpdatedAt { get; set; }
 
     public virtual Unit DefaultUnit { get; set; } = null!;
