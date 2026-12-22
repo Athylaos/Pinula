@@ -247,6 +247,13 @@ def unit_statements(units: dict[str, dict[str, float]]) -> list[str]:
     return statements
 
 
+def base_popularity_statement() -> str:
+    return ("UPDATE ingredients b SET popularity = p.total\n"
+            "FROM (SELECT base_ingredient_id, sum(popularity) AS total FROM ingredients\n"
+            f"      WHERE type = {TYPE_PRODUCT} AND base_ingredient_id IS NOT NULL GROUP BY base_ingredient_id) p\n"
+            f"WHERE b.id = p.base_ingredient_id AND b.type = {TYPE_BASE};")
+
+
 def category_mapping(records: list[dict], products: dict[str, dict]) -> list[dict]:
     by_tag = defaultdict(Counter)
     for record in records:
@@ -300,6 +307,7 @@ def run(args):
         [product_sql_row(r, products[r["barcode"]], units[product_id(r["barcode"])], args.user_id) for r in records],
         "ON CONFLICT (barcode) WHERE barcode IS NOT NULL")
     statements += unit_statements(units)
+    statements.append(base_popularity_statement())
 
     if args.mapping_csv:
         mapping = read_mapping_csv()
