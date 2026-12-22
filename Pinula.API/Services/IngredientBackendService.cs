@@ -235,7 +235,7 @@ public class IngredientBackendService : IIngredientBackendService
             IngredientCreated = i.IngredientCreated,
             Checked = i.Checked,
             Names = i.Names,
-            ImageUrl = $"{baseUrl}{(string.IsNullOrWhiteSpace(i.ImageUrl) ? ImageConstants.DefaultIngredient : i.ImageUrl)}",
+            ImageUrl = HelperFunctions.GetIngredientImageUrl(baseUrl, i.ImageUrl),
         }).ToListAsync();
 
         return list;

@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 
 using Pinula.API.Models;
-using Pinula.Shared.Constants;
+using Pinula.API.Services;
 using Pinula.Shared.DTOs;
 
 namespace Pinula.API.Projections;
@@ -16,7 +16,7 @@ public class IngredientProjections
             Name = (i.Names.ContainsKey(lang) && !string.IsNullOrEmpty(i.Names[lang]))
                 ? i.Names[lang]
                 : (i.Names.ContainsKey("en") && !string.IsNullOrEmpty(i.Names["en"])) ? i.Names["en"] : "Ingredient",
-            ImageUrl = $"{baseUrl}{(string.IsNullOrWhiteSpace(i.ImageUrl) ? ImageConstants.DefaultIngredient : i.ImageUrl)}",
+            ImageUrl = HelperFunctions.GetIngredientImageUrl(baseUrl, i.ImageUrl),
             DefaultUnit = new UnitPreviewDto
             {
                 Id = i.DefaultUnit.Id,

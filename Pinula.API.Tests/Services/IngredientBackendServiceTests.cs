@@ -386,6 +386,27 @@ public class IngredientBackendServiceTests : IDisposable
         anonymous.Select(i => i.Name).Should().BeEquivalentTo("egg approved");
     }
 
+    [Theory]
+    [InlineData("egg.webp", "https://api.test/images/ingredients/egg.webp")]
+    [InlineData(null, "https://api.test/images/ingredients/default_ingredient.png")]
+    [InlineData("https://images.openfoodfacts.org/egg.jpg", "https://images.openfoodfacts.org/egg.jpg")]
+    public async Task ImageUrl_PrefixesOnlyLocalFiles(string? storedUrl, string expectedUrl)
+    {
+        AddExistingIngredient();
+        _db.Ingredients.Single(i => i.Id == _existingId).ImageUrl = storedUrl;
+        _db.SaveChanges();
+
+        await using var db = NewContext();
+        var service = CreateService(db);
+        const string baseUrl = "https://api.test/images/ingredients/";
+        var search = await service.GetFilteredPreviews(new IngredientFilterParameters { SearchTerm = "egg", Amount = 20 }, _userId, baseUrl, "en");
+        var admin = await service.AdminGetPreviews(20, 0, baseUrl);
+
+        search.Should().ContainSingle().Which.ImageUrl.Should().Be(expectedUrl);
+        admin.Should().ContainSingle().Which.ImageUrl.Should().Be(expectedUrl);
+        HelperFunctions.GetImageUrl("https://api.test", HelperFunctions.ImageCategory.Ingredients, storedUrl).Should().Be(expectedUrl);
+    }
+
     [Fact]
     public async Task Create_MissingName_IsRejected()
     {

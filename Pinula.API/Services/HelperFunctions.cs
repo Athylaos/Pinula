@@ -22,8 +22,22 @@ public static class HelperFunctions
         Users = 4
     }
 
+    public static bool IsExternalImage(string? imageUrl) =>
+        imageUrl is not null
+        && (imageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || imageUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+
+    public static string GetIngredientImageUrl(string baseUrl, string? imageUrl)
+    {
+        if (IsExternalImage(imageUrl)) return imageUrl!;
+
+        return $"{baseUrl}{(string.IsNullOrWhiteSpace(imageUrl) ? ImageConstants.DefaultIngredient : imageUrl)}";
+    }
+
     public static string GetImageUrl(string? baseUrl, ImageCategory imageCategory, string? imageUrl)
     {
+        if (IsExternalImage(imageUrl)) return imageUrl!;
+
         string imageDirectory = imageCategory switch
         {
             ImageCategory.Ingredients => "ingredients",

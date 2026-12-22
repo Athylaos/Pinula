@@ -79,9 +79,9 @@ namespace Pinula.API.Endpoints
             group.MapGet("/getAdmin/{ingredientId:guid}", async (Guid ingredientId, IPublicUrlProvider urls, IIngredientBackendService ingredientService) =>
             {
                 string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-                var imageBaseUrl = urls.Images("ingredients");
+                var baseUrl = urls.MediaBaseUrl;
 
-                var dto = await ingredientService.AdminGetDetails(ingredientId, imageBaseUrl, languageCode);
+                var dto = await ingredientService.AdminGetDetails(ingredientId, baseUrl, languageCode);
                 if (dto is null) return Results.Json(new GeneralResponse { StatusCode = 404, Message = "Ingredient not found.", ErrorCode = ApiErrors.Ingredient.NotFound }, statusCode: 404);
 
                 return Results.Ok(dto);
