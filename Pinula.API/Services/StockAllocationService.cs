@@ -86,9 +86,8 @@ public class StockAllocationService : IStockAllocationService
         var inventoryItems = await _db.InventoryItems
             .Include(ii => ii.Ingredient)
             .Include(ii => ii.Allocations)
-            .Where(ii => ii.GroupId == groupId && ii.Id != excludedInventoryItemId &&
-                         (ingredientIds.Contains(ii.IngredientId) ||
-                          (ii.Ingredient.BaseIngredientId.HasValue && ingredientIds.Contains(ii.Ingredient.BaseIngredientId.Value))))
+            .Where(ii => ii.GroupId == groupId && ii.Id != excludedInventoryItemId)
+            .WhereCoversAny(ingredientIds)
             .ToListAsync();
 
         var mealPlanIngredientIds = needs.Select(n => n.Ingredient.Id).ToList();
@@ -188,10 +187,7 @@ public class StockAllocationService : IStockAllocationService
             .Where(i => i.GroupId == groupId && inventoryItemIds.Contains(i.Id))
             .ToListAsync();
 
-        var coveredIngredientIds = inventoryItems.Select(i => i.IngredientId)
-            .Concat(inventoryItems.Select(i => i.Ingredient.BaseIngredientId).OfType<Guid>())
-            .Distinct()
-            .ToList();
+        var coveredIngredientIds = inventoryItems.SelectMany(i => i.CoveredIngredientIds()).Distinct().ToList();
         var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
 
         var shoppingItems = await _db.ShoppingListItems
@@ -229,5 +225,5 @@ public class StockAllocationService : IStockAllocationService
     }
 
     private static List<InventoryItem> MatchingStock(IEnumerable<InventoryItem> inventoryItems, Guid ingredientId) =>
-        inventoryItems.Where(i => i.IngredientId == ingredientId || i.Ingredient.BaseIngredientId == ingredientId).ToList();
+        inventoryItems.Where(i => i.Covers(ingredientId)).ToList();
 }

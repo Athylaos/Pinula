@@ -175,23 +175,11 @@ public class RecipeBackendService : IRecipeBackendService
             .AsNoTracking()
             .Include(i => i.Ingredient)
             .Include(i => i.Allocations)
-            .Where(i => i.GroupId == userDb.GroupId && (ingredientIds.Contains(i.IngredientId) || (i.Ingredient.BaseIngredientId.HasValue && ingredientIds.Contains(i.Ingredient.BaseIngredientId.Value))))
+            .Where(i => i.GroupId == userDb.GroupId)
+            .WhereCoversAny(ingredientIds)
             .ToListAsync();
 
-        foreach (var ingredient in recipe.RecipeIngredients)
-        {
-            var inventoryIngredients = inventoryItemsDb.Where(i => i.IngredientId == ingredient.IngredientId || i.Ingredient.BaseIngredientId == ingredient.IngredientId);
-
-            decimal totalFreeGrams = 0;
-            foreach (var invItem in inventoryIngredients)
-            {
-                var allocatedGrams = invItem.Allocations.Sum(a => a.AllocatedQuantityInGrams);
-                var freeGrams = invItem.QuantityInGrams - allocatedGrams;
-                if (freeGrams > 0) totalFreeGrams += freeGrams;
-            }
-
-            ingredient.QuantityInInventory = totalFreeGrams > 0 && ingredient.ConversionFactor > 0 ? totalFreeGrams / ingredient.ConversionFactor : 0;
-        }
+        recipe.RecipeIngredients.FillQuantityInInventory(inventoryItemsDb);
 
         return recipe;
     }
