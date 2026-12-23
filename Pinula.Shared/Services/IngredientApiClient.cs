@@ -36,6 +36,9 @@ namespace Pinula.Shared.Services
 
             var queryParams = new List<string>();
 
+            if (filter.Id is not null)
+                queryParams.Add($"id={filter.Id}");
+
             if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
                 queryParams.Add($"searchTerm={Uri.EscapeDataString(filter.SearchTerm)}");
 

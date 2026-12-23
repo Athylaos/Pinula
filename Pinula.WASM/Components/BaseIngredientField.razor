@@ -1,0 +1,62 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
+@using Pinula.Shared.Interface
+@inject IIngredientApiClient IngredientApiClient
+@inject IStringLocalizer<App> Localizer
+
+@if (Value is not null)
+{
+    <div class="base-field-selected">
+        <img src="@Value.ImageUrl" alt="" onerror="this.onerror=null;this.src='images/icons/food-ingredient.png'" />
+        <span>@Value.Name</span>
+        <button type="button" @onclick="() => ValueChanged.InvokeAsync(null)">@Localizer["Change"]</button>
+    </div>
+}
+else
+{
+    <input type="search" autocomplete="off" placeholder="@Localizer["SearchInventoryIngredients"]"
+           aria-label="@Localizer["BelongsToIngredient"]" value="@searchText" @oninput="SearchAsync" />
+    @if (results.Count > 0)
+    {
+        <div class="base-field-results">
+            @foreach (var ingredient in results)
+            {
+                <button type="button" @key="ingredient.Id" @onclick="() => SelectAsync(ingredient)">@ingredient.Name</button>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public IngredientPreviewDto? Value { get; set; }
+    [Parameter] public EventCallback<IngredientPreviewDto?> ValueChanged { get; set; }
+
+    private const int SearchDelayMs = 300;
+
+    private string searchText = string.Empty;
+    private int searchVersion;
+    private List<IngredientPreviewDto> results = [];
+
+    private async Task SearchAsync(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+        var version = ++searchVersion;
+
+        await Task.Delay(SearchDelayMs);
+        if (version != searchVersion) return;
+
+        var found = string.IsNullOrWhiteSpace(searchText)
+            ? []
+            : await IngredientApiClient.GetFilteredIngredientPreviewsAsync(new IngredientFilterParameters { SearchTerm = searchText });
+        if (version == searchVersion) results = found.Where(i => i.Type == IngredientType.Base).ToList();
+    }
+
+    private Task SelectAsync(IngredientPreviewDto ingredient)
+    {
+        searchVersion++;
+        searchText = string.Empty;
+        results = [];
+        return ValueChanged.InvokeAsync(ingredient);
+    }
+}

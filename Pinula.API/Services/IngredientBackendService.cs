@@ -37,7 +37,11 @@ public class IngredientBackendService : IIngredientBackendService
         var query = _db.Ingredients.AsNoTracking().Where(i => !i.IsDeleted && (i.IsApproved || i.UserId == currentUserId));
 
         List<Guid> ids;
-        if (!string.IsNullOrWhiteSpace(filter.Barcode))
+        if (filter.Id is not null)
+        {
+            ids = await query.Where(i => i.Id == filter.Id).Select(i => i.Id).ToListAsync();
+        }
+        else if (!string.IsNullOrWhiteSpace(filter.Barcode))
         {
             ids = await query.Where(i => i.Barcode == filter.Barcode).Select(i => i.Id).Take(filter.Amount).ToListAsync();
         }
@@ -73,6 +77,8 @@ public class IngredientBackendService : IIngredientBackendService
     {
         var mainName = createDto.Names.GetValueOrDefault(lang);
         if (string.IsNullOrWhiteSpace(mainName)) return InvalidDataResponse("Missing ingredient name.");
+
+        if (!ValidationRules.IsNutritionPlausible(createDto)) return InvalidDataResponse("Nutrition values are not plausible.");
 
         var (gramsByUnit, unitsError) = await BuildUnitConversionsAsync(createDto.DefaultUnitId, createDto.AdditionalUnits);
         if (unitsError is not null)
@@ -407,7 +413,7 @@ public class IngredientBackendService : IIngredientBackendService
     private async Task<GeneralResponse?> ValidateDetailsAsync(IngredientCreateDto dto, Ingredient current)
     {
         dto.Brand = string.IsNullOrWhiteSpace(dto.Brand) ? null : dto.Brand.Trim();
-        dto.Barcode = string.IsNullOrWhiteSpace(dto.Barcode) ? null : dto.Barcode.Trim();
+        dto.Barcode = string.IsNullOrWhiteSpace(dto.Barcode) ? null : ValidationRules.NormalizeBarcode(dto.Barcode);
         dto.Allergens = dto.Allergens.Distinct().ToList();
 
         if (dto.Brand?.Length > MaxBrandLength) return InvalidDataResponse("Brand is too long.");

@@ -21,7 +21,7 @@ public class BarcodeLookupService(PinulaDbContext db, IOpenFoodFactsClient openF
 
     public async Task<BarcodeLookupResponse> LookupAsync(string barcode, Guid userId, string imageBaseUrl, string lang)
     {
-        barcode = barcode.Trim();
+        barcode = ValidationRules.NormalizeBarcode(barcode);
         if (!ValidationRules.IsBarcode(barcode)) return Failure(400, "Barcode is not valid.", ApiErrors.Ingredient.InvalidData);
 
         var existing = await IngredientsWithUnits().FirstOrDefaultAsync(i => i.Barcode == barcode);

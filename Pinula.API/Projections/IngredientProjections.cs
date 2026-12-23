@@ -18,6 +18,7 @@ public class IngredientProjections
                 : (i.Names.ContainsKey("en") && !string.IsNullOrEmpty(i.Names["en"])) ? i.Names["en"] : "Ingredient",
             Brand = i.Brand,
             Type = i.Type,
+            BaseIngredientId = i.BaseIngredientId,
             ImageUrl = HelperFunctions.GetIngredientImageUrl(baseUrl, i.ImageUrl),
             DefaultUnit = new UnitPreviewDto
             {

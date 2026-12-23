@@ -18,8 +18,7 @@
                 <div class="d-flex flex-row gap-2 mt-1">
                     <img class="pin-card-img" 
                          src="@(string.IsNullOrWhiteSpace(Item.Ingredient?.ImageUrl) ? "images/icons/food-ingredient.png" : Item.Ingredient.ImageUrl)" 
-                         alt="Ingredient image"
-                         style="filter: @(Item.Ingredient.ImageUrl.EndsWith(".png") ?  "invert(70%)" : "")"/>
+                         alt="" />
                     <h4 class="pin-ingredient-name m-0 align-self-start">@Item.Ingredient?.Name</h4>
                 </div>
             </div>

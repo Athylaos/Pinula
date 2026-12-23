@@ -12,6 +12,8 @@ namespace Pinula.Shared.DTOs
 
         public IngredientType Type { get; set; }
 
+        public Guid? BaseIngredientId { get; set; }
+
         public string? ImageUrl { get; set; }
 
         public UnitPreviewDto DefaultUnit { get; set; } = new();

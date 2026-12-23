@@ -1,0 +1,143 @@
+@using Microsoft.Extensions.Localization
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["ScanBarcode"]" OnClose="OnClose">
+    <ChildContent>
+        <div class="scanner-view" hidden="@(cameraMessage is not null)">
+            <video @ref="video" class="@(isChecking ? "is-loading" : "")" muted playsinline></video>
+            <div class="scanner-frame"></div>
+            @if (!isReady || isChecking)
+            {
+                <span class="scanner-spinner" role="status" aria-label="@Localizer["Loading"]"></span>
+            }
+            @if (hasTorch && !isChecking)
+            {
+                <button type="button" class="scanner-torch @(torchOn ? "active" : "")" aria-label="@Localizer["Torch"]" aria-pressed="@(torchOn ? "true" : "false")" @onclick="ToggleTorchAsync">
+                    <i class="bi bi-lightning-charge-fill"></i>
+                </button>
+            }
+        </div>
+        <p class="@(cameraMessage is null ? "scanner-hint" : "dialog-notice")" role="status">@(cameraMessage ?? Localizer["ScanHint"])</p>
+        @if (errorMessage is not null)
+        {
+            <p class="dialog-warning" role="alert">@errorMessage</p>
+            <button type="button" class="dialog-secondary scanner-again" @onclick="RestartAsync">@Localizer["ScanAgain"]</button>
+        }
+    </ChildContent>
+    <Footer>
+        <form class="dialog-field" novalidate @onsubmit="SubmitManualAsync">
+            <label for="scanner-code">@Localizer["EnterBarcodeManually"]</label>
+            <div class="dialog-field-row">
+                <input id="scanner-code" type="text" inputmode="numeric" autocomplete="off" maxlength="20" @bind="manualCode" @bind:event="oninput" />
+                <button type="submit" class="dialog-secondary" disabled="@(isChecking || string.IsNullOrWhiteSpace(manualCode))">@Localizer["Search"]</button>
+            </div>
+            @if (invalidCode)
+            {
+                <small role="alert">@Localizer["InvalidBarcode"]</small>
+            }
+        </form>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public Func<string, Task<string?>> OnScanned { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference video;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<BarcodeScannerDialog>? reference;
+    private string manualCode = string.Empty;
+    private string? cameraMessage;
+    private string? errorMessage;
+    private bool isReady;
+    private bool hasTorch;
+    private bool torchOn;
+    private bool isChecking;
+    private bool invalidCode;
+    private bool isDisposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        reference = DotNetObjectReference.Create(this);
+        var loaded = await JS.InvokeAsync<IJSObjectReference>("import", "./js/barcodeScanner.js");
+        if (isDisposed)
+        {
+            await loaded.DisposeAsync();
+            return;
+        }
+
+        module = loaded;
+        await StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        isReady = hasTorch = torchOn = false;
+        var status = await module!.InvokeAsync<string>("start", video, reference);
+        if (isDisposed) return;
+
+        isReady = true;
+        cameraMessage = status switch
+        {
+            "denied" => Localizer["CameraDenied"],
+            "unavailable" => Localizer["CameraUnavailable"],
+            _ => null
+        };
+        StateHasChanged();
+        if (status != "ready") return;
+
+        var torchFound = await module.InvokeAsync<bool>("prepareCamera", video);
+        if (isDisposed || isChecking) return;
+
+        hasTorch = torchFound;
+        StateHasChanged();
+    }
+
+    private async Task ToggleTorchAsync() => torchOn = await module!.InvokeAsync<bool>("setTorch", !torchOn);
+
+    private Task RestartAsync()
+    {
+        errorMessage = null;
+        return StartAsync();
+    }
+
+    [JSInvokable]
+    public Task OnBarcodeRead(string code) => InvokeAsync(() => CheckAsync(code));
+
+    private async Task SubmitManualAsync()
+    {
+        var code = ValidationRules.NormalizeBarcode(manualCode);
+        invalidCode = !ValidationRules.IsBarcode(code);
+        if (invalidCode || isChecking) return;
+
+        if (module is not null) await module.InvokeVoidAsync("stop");
+        await CheckAsync(code);
+    }
+
+    private async Task CheckAsync(string code)
+    {
+        if (isChecking) return;
+
+        isChecking = true;
+        errorMessage = null;
+        StateHasChanged();
+        errorMessage = await OnScanned(ValidationRules.NormalizeBarcode(code));
+        isChecking = false;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        isDisposed = true;
+        if (module is not null)
+        {
+            await module.InvokeVoidAsync("stop");
+            await module.DisposeAsync();
+        }
+        reference?.Dispose();
+    }
+}

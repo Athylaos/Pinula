@@ -1,397 +1,423 @@
+@using System.Globalization
 @using Microsoft.Extensions.Localization
 @using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
 @using Pinula.Shared.Interface
 @inject IIngredientApiClient IngredientApiClient
 @inject IUnitApiClient UnitApiClient
-@inject ILocalStorage LocalStorage
 @inject IStringLocalizer<App> Localizer
 
-@if (IsVisible)
-{
-    <Dialog Title="@Localizer["CreateIngredient"]" OnClose="CloseAsync">
-        <ChildContent>
-            <div class="mb-1">
-                <label class="value-text">@(cultureCode.Contains("en") ? "*" : "") @Localizer["EnglishName"]</label>
-                <input type="text" class="custom-input" @bind="nameEn"/>
-            </div>
-            <div class="mb-1">
-                <label class="value-text">@(cultureCode.Contains("cs") ? "*" : "") @Localizer["CzechName"]</label>
-                <input type="text" class="custom-input" @bind="nameCs"/>
-            </div>
-            <div class="mb-1">
-                <label class="value-text">* @Localizer["PreferredUnit"]</label>
-                <select class="custom-select" @onchange="HandleMainUnitChange">
-                    <option value="">@Localizer["SelectUnit"]</option>
-                    @foreach (var unit in allUnits)
-                    {
-                        <option value="@unit.Id">@unit.Name</option>
-                    }
-                </select>
-            </div>
-            <div class="mb-3">
-                <label class="value-text">* @Localizer["Category"]</label>
-                <select class="custom-select" @bind="shoppingCategoryId">
-                    <option value="">@Localizer["SelectCategory"]</option>
-                    @foreach (var category in shoppingCategories)
-                    {
-                        <option value="@category.Id">@category.Name</option>
-                    }
-                </select>
-            </div>
-            <label class="value-text">@Localizer["Photo"]</label>
-            <div class="w-100 mb-2" style="display: flex; justify-content: center; align-items: center;">
-                <div class="image-upload" style="display: flex; justify-content: center; align-items: center; width: 100%;">
-                    <div class="image-preview" style="display: flex; flex-direction: column; justify-content: center; align-items: center; margin: 0 auto; height: 200px">
-                        @if (!string.IsNullOrEmpty(SelectedImagePreview))
-                        {
-                            <img src="@SelectedImagePreview" alt="Recipe preview" style="max-width: 100%; display: block; margin: 0 auto; " />
-                        }
-                        else
-                        {
-                            <span style="text-align: center; display: block; width: 100%;">@Localizer["NoImageSelected"]</span>
-                        }
-                    </div>
-                </div>
-            </div>
-            <div class="custom-file-upload mb-3">
-                <label class="btn-apply">
-                    @Localizer["SelectImage"]
-                    <InputFile OnChange="LoadPhoto" style="display: none;" />
-                </label>
+<Dialog Title="@Localizer["CreateIngredient"]" OnClose="OnClose">
+    <ChildContent>
+        <form id="@FormId" class="dialog-form" novalidate @onsubmit="SaveAsync">
+            @if (isPrefilled)
+            {
+                <p class="dialog-notice">@Localizer["PrefilledFromOff"]</p>
+            }
+
+            <div class="choice-group choice-group-wide" role="group" aria-label="@Localizer["IngredientKind"]">
+                @foreach (var type in Enum.GetValues<IngredientType>())
+                {
+                    <button type="button" class="@(ingredient.Type == type ? "selected" : "")" aria-pressed="@(ingredient.Type == type ? "true" : "false")"
+                            @onclick="() => ingredient.Type = type">
+                        <strong>@Localizer[$"IngredientType.{type}"]</strong>
+                        <small>@Localizer[$"IngredientType.{type}.Hint"]</small>
+                    </button>
+                }
             </div>
 
-
-            <h5 class="value fs-4">* Nutrients for 100g</h5>
-            <div class="row g-2 mb-3">
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Calories"] (kcal)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Calories" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Protein"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Proteins" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Fat"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Fats" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["SaturatedFat"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.SaturatedFats" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Carbs"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Carbohydrates" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Sugar"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Sugars" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Fiber"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Fiber" />
-                </div>
-                <div class="col-6">
-                    <label class="value-text">@Localizer["Salt"] (g)</label>
-                    <input type="number" class="custom-select" @bind="newIngDto.Salt" />
-                </div>
-            </div>
-
-            <h5 class="value fs-4">* @Localizer["Diets"]</h5>
-            <div class="row g-2 mb-3">
-                <div class="col-6 flex-row" style="padding-right: 30px;">
-                    <label class="value-text">@Localizer["Vegan"]</label>
-                    <div class="flex-spacer"></div>
-                    <input type="checkbox" class="custom-checkbox text-center" @bind="newIngDto.IsVegan" />
-                </div>
-                <div class="col-6 flex-row" style="padding-right: 30px;">
-                    <label class="value-text">@Localizer["Vegetarian"]</label>
-                    <div class="flex-spacer"></div>
-                    <input type="checkbox" class="custom-checkbox text-center" @bind="newIngDto.IsVegetarian" />
-                </div>
-                <div class="col-6 flex-row" style="padding-right: 30px;">
-                    <label class="value-text">@Localizer["GlutenFree"]</label>
-                    <div class="flex-spacer"></div>
-                    <input type="checkbox" class="custom-checkbox text-center" @bind="newIngDto.IsGlutenFree" />
-                </div>
-                <div class="col-6 flex-row" style="padding-right: 30px;">
-                    <label class="value-text">@Localizer["LactoseFree"]</label>
-                    <div class="flex-spacer"></div>
-                    <input type="checkbox" class="custom-checkbox text-center" @bind="newIngDto.IsLactoseFree" />
-                </div>
-            </div>
-
-            <div class="row g-3">
-                <div class="col-12 mt-4">
-                    <h5 class="value fs-4">@Localizer["AdditionalUnits"]</h5>
-                    <p class="value-text text-start">@Localizer["AdditionalUnitsDesc"]</p>
-
-                    @foreach (var opt in additionalUnits)
-                    {
-                        <div class="ingredient-modal w-100 mb-2 flex-column justify-content-between align-content-between">
-                            <div class="d-flex align-items-center gap-3">
-                                <strong class="value fs-5" style="min-width: 150px">1x @(opt.Unit.Name) =</strong>
-                                <div class="flex-spacer"></div>
-                                <div class="d-flex gap-2 align-items-center">
-                                    <input type="number" class="custom-input"
-                                           @bind="opt.AmountInGrams"
-                                           placeholder="@Localizer["Weight"]"
-                                           style="max-width: 80px"/>
-                                    <p class="value fs-5 mb-0">g</p>
-                                    @if (opt.Unit.Id != selectedMainUnitId)
-                                    {
-                                        <button type="button" class="btn-delete" @onclick="() => RemoveUnit(opt)">✕</button>
-                                    }
-                                    else
-                                    {
-                                        <div style="width: 30px"></div>
-                                    }
-                                </div>
-                            </div>
-                        </div>
-                    }
-
-                    <div class="d-flex gap-2 mt-2 mb-3 align-items-center">
-                        <select class="custom-select w-50" @bind="unitToAddId">
-                            <option value="@Guid.Empty">@Localizer["SelectUnitToAdd"]</option>
-                            @foreach (var u in availableUnits)
-                            {
-                                <option value="@u.Id">@u.Name</option>
-                            }
-                        </select>
-
-                        <button class="btn-apply w-50"
-                                @onclick="AddUnitFromSelect"
-                                disabled="@(unitToAddId == Guid.Empty)">
-                            @Localizer["AddUnit"]
+            @if (IsProduct)
+            {
+                <div class="dialog-field">
+                    <label for="ci-barcode">@Localizer["Barcode"]</label>
+                    <div class="dialog-field-row">
+                        <input id="ci-barcode" type="text" inputmode="numeric" autocomplete="off" maxlength="14" @bind="ingredient.Barcode" @bind:event="oninput" />
+                        <button type="button" class="dialog-secondary dialog-scan" aria-label="@Localizer["ScanBarcode"]" @onclick="() => scannerVisible = true">
+                            <i class="bi bi-upc-scan"></i>
+                        </button>
+                        <button type="button" class="dialog-secondary" disabled="@(isLookingUp || string.IsNullOrWhiteSpace(ingredient.Barcode))" @onclick="LookupAsync">
+                            @Localizer["PrefillFromBarcode"]
                         </button>
                     </div>
+                    @if (barcodeMessage is not null)
+                    {
+                        <small role="status">@barcodeMessage</small>
+                    }
+                </div>
+            }
+
+            <div class="dialog-photo-row">
+                <label class="dialog-photo">
+                    @if (PhotoUrl is null)
+                    {
+                        <i class="bi bi-camera"></i>
+                        <span>@Localizer["Photo"]</span>
+                    }
+                    else
+                    {
+                        <img src="@PhotoUrl" alt="@Localizer["Photo"]" />
+                    }
+                    <InputFile OnChange="LoadPhotoAsync" accept="image/*" />
+                </label>
+                <div>
+                    <div class="dialog-field">
+                        <label for="ci-name">@Localizer[Language == "cs" ? "CzechName" : "EnglishName"] *</label>
+                        <input id="ci-name" type="text" @bind="name" />
+                    </div>
+                    @if (IsProduct)
+                    {
+                        <div class="dialog-field">
+                            <label for="ci-brand">@Localizer["Brand"]</label>
+                            <input id="ci-brand" type="text" maxlength="200" @bind="ingredient.Brand" />
+                        </div>
+                    }
                 </div>
             </div>
-        </ChildContent>
-        <Footer>
-            @if (!string.IsNullOrEmpty(warningText))
+
+            <div class="dialog-field">
+                <label for="ci-other-name">@Localizer[Language == "cs" ? "EnglishName" : "CzechName"]</label>
+                <input id="ci-other-name" type="text" placeholder="@Localizer["TranslatedAutomatically"]" @bind="otherName" />
+            </div>
+
+            @if (IsProduct)
             {
-                <div class="text-danger small mt-1 mb-2 text-center w-100">@warningText</div>
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["BelongsToIngredient"]</span>
+                    <BaseIngredientField Value="baseIngredient" ValueChanged="SelectBase" />
+                    <small>@Localizer["BelongsToIngredientHint"]</small>
+                </div>
             }
-            <button class="btn-apply w-100 text-center" @onclick="SaveNewIngredient">@Localizer["ConfirmAndCreate"]</button>
-            <button class="btn btn-link text-gray w-100" @onclick="CloseAsync">@Localizer["BackToSearch"]</button>
-        </Footer>
-    </Dialog>
+
+            <div class="dialog-columns">
+                <div class="dialog-field">
+                    <label for="ci-category">@Localizer["Category"] *</label>
+                    <select id="ci-category" @bind="ingredient.ShoppingCategoryId">
+                        <option value="">@Localizer["SelectCategory"]</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="dialog-field">
+                    <label for="ci-unit">@Localizer["PreferredUnit"] *</label>
+                    <select id="ci-unit" @bind:get="defaultUnitId" @bind:set="SetDefaultUnit">
+                        @foreach (var unit in units)
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            @if (DefaultRow is not null)
+            {
+                @UnitWeight(DefaultRow)
+            }
+
+            <details class="dialog-section" open="@(!isPrefilled)">
+                <summary>@Localizer["NutritionPer100g"] <span>@ingredient.Calories.ToString("0.#") kcal</span></summary>
+                <div class="dialog-columns">
+                    @foreach (var nutrient in nutrients)
+                    {
+                        <div class="dialog-field" @key="nutrient.Label">
+                            <label for="ci-@nutrient.Label">@Localizer[nutrient.Label] (@(nutrient.Label == "Calories" ? "kcal" : "g"))</label>
+                            <input id="ci-@nutrient.Label" type="number" min="0" step="any" inputmode="decimal"
+                                   @bind:get="nutrient.Get(ingredient)" @bind:set="value => nutrient.Set(ingredient, value)" />
+                        </div>
+                    }
+                </div>
+            </details>
+
+            <details class="dialog-section">
+                <summary>@Localizer["Allergens"] <span>@AllergenSummary</span></summary>
+                <div class="dialog-chips">
+                    @foreach (var allergen in Allergens.All)
+                    {
+                        var isSelected = ingredient.Allergens.Contains(allergen);
+                        <button type="button" class="@(isSelected ? "selected" : "")" aria-pressed="@(isSelected ? "true" : "false")"
+                                @onclick="() => ToggleAllergen(allergen)">@Localizer[$"Allergen.{allergen}"]</button>
+                    }
+                </div>
+            </details>
+
+            <details class="dialog-section">
+                <summary>@Localizer["Diets"]</summary>
+                @foreach (var diet in diets)
+                {
+                    <div class="dialog-diet" role="group" aria-label="@Localizer[diet.Label]">
+                        <span>@Localizer[diet.Label]</span>
+                        <div class="choice-group">
+                            @foreach (var (value, label) in dietValues)
+                            {
+                                var isSelected = diet.Get(ingredient) == value;
+                                <button type="button" class="@(isSelected ? "selected" : "")" aria-pressed="@(isSelected ? "true" : "false")"
+                                        @onclick="() => diet.Set(ingredient, value)">@Localizer[label]</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </details>
+
+            <details class="dialog-section">
+                <summary>@Localizer["AdditionalUnits"] <span>@string.Join(", ", OtherRows.Select(r => r.Unit.Name))</span></summary>
+                @foreach (var row in OtherRows)
+                {
+                    <div class="dialog-unit-row" @key="row.Unit.Id">
+                        @UnitWeight(row)
+                        <button type="button" class="dialog-icon-button" aria-label="@Localizer["Remove"] @row.Unit.Name" @onclick="() => unitRows.Remove(row)">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                }
+                <div class="dialog-field">
+                    <select aria-label="@Localizer["AddUnit"]" @bind:get="Guid.Empty" @bind:set="AddUnit">
+                        <option value="@Guid.Empty">@Localizer["SelectUnitToAdd"]</option>
+                        @foreach (var unit in units.Where(u => !IsWeightUnit(u) && unitRows.All(r => r.Unit.Id != u.Id)))
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
+                </div>
+            </details>
+        </form>
+    </ChildContent>
+    <Footer>
+        @if (warning is not null)
+        {
+            <p class="dialog-warning" role="alert">@warning</p>
+        }
+        <button type="submit" form="@FormId" class="dialog-submit" disabled="@isSaving">@Localizer["ConfirmAndCreate"]</button>
+    </Footer>
+</Dialog>
+
+@if (scannerVisible)
+{
+    <BarcodeScannerDialog OnScanned="UseScannedAsync" OnClose="() => scannerVisible = false" />
 }
 
 @code {
-    [Parameter] public bool IsVisible { get; set; }
-    [Parameter] public EventCallback<bool> IsVisibleChanged { get; set; }
+    [Parameter] public BarcodeLookupResponse? Prefill { get; set; }
+    [Parameter] public string? Barcode { get; set; }
+    [Parameter] public string? InitialName { get; set; }
+    [Parameter] public EventCallback<Guid> OnCreated { get; set; }
+    [Parameter] public EventCallback<IngredientPreviewDto> OnFound { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
 
-    private Task CloseAsync()
+    private const string FormId = "create-ingredient-form";
+
+    private sealed class UnitRow(UnitPreviewDto unit, decimal? grams)
     {
-        IsVisible = false;
-        return IsVisibleChanged.InvokeAsync(false);
+        public UnitPreviewDto Unit { get; } = unit;
+        public decimal? Grams { get; set; } = grams;
     }
 
-    private IngredientCreateDto newIngDto = new();
-    private List<IngredientUnitPreviewDto> additionalUnits = new();
-    private List<ShoppingCategoryDisplayDto> shoppingCategories = new();
-    private Guid? selectedMainUnitId;
-    private List<UnitPreviewDto> availableUnits = new();
-    private Guid unitToAddId = Guid.Empty;
-    private List<UnitPreviewDto> allUnits = new();
-    private IngredientPreviewDto? selectedIngredient;
-    private Guid? selectedUnitId;
-    private string cultureCode;
-    private string _warningText = "";
-    private CancellationTokenSource? _warningTokenSource;
-    private string warningText
-    {
-        get => _warningText;
-        set
-        {
-            if (_warningText == value) return;
-            _warningText = value;
+    private sealed record Nutrient(string Label, Func<IngredientCreateDto, decimal> Get, Action<IngredientCreateDto, decimal> Set);
 
-            _warningTokenSource?.Cancel();
-            _warningTokenSource?.Dispose();
+    private sealed record Diet(string Label, Func<IngredientCreateDto, bool?> Get, Action<IngredientCreateDto, bool?> Set);
 
-            if (!string.IsNullOrEmpty(_warningText))
-            {
-                _warningTokenSource = new CancellationTokenSource();
-                var token = _warningTokenSource.Token;
+    private static readonly Nutrient[] nutrients =
+    [
+        new("Calories", i => i.Calories, (i, v) => i.Calories = v),
+        new("Protein", i => i.Proteins, (i, v) => i.Proteins = v),
+        new("Fat", i => i.Fats, (i, v) => i.Fats = v),
+        new("SaturatedFat", i => i.SaturatedFats, (i, v) => i.SaturatedFats = v),
+        new("Carbs", i => i.Carbohydrates, (i, v) => i.Carbohydrates = v),
+        new("Sugar", i => i.Sugars, (i, v) => i.Sugars = v),
+        new("Fiber", i => i.Fiber, (i, v) => i.Fiber = v),
+        new("Salt", i => i.Salt, (i, v) => i.Salt = v)
+    ];
 
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await Task.Delay(2000, token);
+    private static readonly Diet[] diets =
+    [
+        new("Vegan", i => i.IsVegan, (i, v) => i.IsVegan = v),
+        new("Vegetarian", i => i.IsVegetarian, (i, v) => i.IsVegetarian = v),
+        new("GlutenFree", i => i.IsGlutenFree, (i, v) => i.IsGlutenFree = v),
+        new("LactoseFree", i => i.IsLactoseFree, (i, v) => i.IsLactoseFree = v)
+    ];
 
-                        _warningText = "";
-                        await InvokeAsync(StateHasChanged);
-                    }
-                    catch (TaskCanceledException)
-                    {
-                    }
-                }, token);
-            }
-        }
-    }
-    private string nameCs;
-    private string nameEn;
-    private string SelectedImagePreview { get; set; } = string.Empty;
-    private IBrowserFile? _selectedPhoto;
-    private Guid? shoppingCategoryId;
+    private static readonly (bool? Value, string Label)[] dietValues = [(true, "Yes"), (false, "No"), (null, "Unknown")];
+
+    private IngredientCreateDto ingredient = new();
+    private string? name;
+    private string? otherName;
+    private IngredientPreviewDto? baseIngredient;
+    private Guid defaultUnitId;
+    private List<UnitRow> unitRows = [];
+    private List<UnitPreviewDto> units = [];
+    private List<ShoppingCategoryDisplayDto> categories = [];
+    private IBrowserFile? photo;
+    private string? photoPreview;
+    private string? barcodeMessage;
+    private string? warning;
+    private bool isPrefilled;
+    private bool isLookingUp;
+    private bool isSaving;
+    private bool scannerVisible;
+    private bool emptyNutritionConfirmed;
+
+    private static string Language => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "cs" ? "cs" : "en";
+    private static string OtherLanguage => Language == "cs" ? "en" : "cs";
+    private bool IsProduct => ingredient.Type == IngredientType.Product;
+    private string? PhotoUrl => photoPreview ?? ingredient.ImageUrl;
+    private UnitRow? DefaultRow => unitRows.FirstOrDefault(r => r.Unit.Id == defaultUnitId);
+    private IEnumerable<UnitRow> OtherRows => unitRows.Where(r => r.Unit.Id != defaultUnitId);
+    private string AllergenSummary => string.Join(", ", ingredient.Allergens.Select(a => Localizer[$"Allergen.{a}"].Value));
+
+    private RenderFragment UnitWeight(UnitRow row) =>
+        @<label class="dialog-unit-weight">
+            <span>1 @row.Unit.Name =</span>
+            <input type="number" min="0" step="any" inputmode="decimal" @bind="row.Grams" />
+            <span>g</span>
+        </label>;
 
     protected override async Task OnInitializedAsync()
     {
-        cultureCode = await LocalStorage.GetStringAsync("culture") ?? string.Empty;
-        allUnits = await UnitApiClient.GetAllUnitsAsync();
-        availableUnits = allUnits;
-        shoppingCategories = await IngredientApiClient.GetAllShoppingCategories();
-    }
-
-
-    private async Task HandleMainUnitChange(ChangeEventArgs e)
-    {
-        if (Guid.TryParse(e.Value?.ToString(), out var unitId))
+        name = InitialName;
+        if (Barcode is not null)
         {
-            selectedMainUnitId = unitId;
-            var unit = allUnits.FirstOrDefault(u => u.Id == unitId);
-
-            if (unit != null)
-            {
-                if (!additionalUnits.Any(a => a.Unit.Id == unitId) && unit.Code != "g" && unit.Code != "kg")
-                {
-                    additionalUnits.Add(new IngredientUnitPreviewDto
-                    {
-                        Ingredient = selectedIngredient??new(),
-                        Unit = unit,
-                        AmountInGrams = unit.Code.ToLower() == "g" ? 1 : 0
-                    });
-                }
-            }
-            UpdateAvailableUnits();
+            ingredient.Type = IngredientType.Product;
+            ingredient.Barcode = Barcode;
         }
+
+        units = await UnitApiClient.GetAllUnitsAsync();
+        categories = await IngredientApiClient.GetAllShoppingCategories();
+        defaultUnitId = units.FirstOrDefault(u => u.Code == "g")?.Id ?? Guid.Empty;
+
+        if (Prefill?.Draft is not null) ApplyPrefill(Prefill);
     }
 
-    private void UpdateAvailableUnits()
+    private void ApplyPrefill(BarcodeLookupResponse lookup)
     {
-        var usedIds = additionalUnits.Select(a => a.Unit.Id).ToList();
-        availableUnits = allUnits
-            .Where(u => !usedIds.Contains(u.Id) && u.Code!="g")
-            .OrderBy(u => u.Name)
+        ingredient = lookup.Draft!;
+        baseIngredient = lookup.SuggestedBase;
+        name = ingredient.Names.GetValueOrDefault(Language) ?? ingredient.Names.GetValueOrDefault(OtherLanguage);
+        otherName = ingredient.Names.ContainsKey(Language) ? ingredient.Names.GetValueOrDefault(OtherLanguage) : null;
+        unitRows = ingredient.AdditionalUnits
+            .Join(units.Where(u => !IsWeightUnit(u)), a => a.UnitId, u => u.Id, (a, u) => new UnitRow(u, decimal.Round(a.ToDefaultUnit, 3) / 1.000m))
             .ToList();
+        SetDefaultUnit(ingredient.DefaultUnitId);
+        isPrefilled = true;
     }
 
-    private void AddUnitFromSelect()
+    private async Task<string?> UseScannedAsync(string code)
     {
-        if (unitToAddId == Guid.Empty) return;
-
-        var unit = allUnits.FirstOrDefault(u => u.Id == unitToAddId);
-        if (unit != null)
-        {
-            additionalUnits.Add(new IngredientUnitPreviewDto
-            {
-                Unit = unit,
-                AmountInGrams = unit.Code.ToLower() == "g" ? 1 : 0
-            });
-
-            unitToAddId = Guid.Empty;
-            UpdateAvailableUnits();
-        }
+        ingredient.Barcode = code;
+        await LookupAsync();
+        scannerVisible = false;
+        StateHasChanged();
+        return null;
     }
 
-    private void RemoveUnit(IngredientUnitPreviewDto opt)
+    private async Task LookupAsync()
     {
-        additionalUnits.Remove(opt);
-        UpdateAvailableUnits();
+        ingredient.Barcode = ValidationRules.NormalizeBarcode(ingredient.Barcode!);
+        if (!ValidationRules.IsBarcode(ingredient.Barcode))
+        {
+            barcodeMessage = Localizer["InvalidBarcode"];
+            return;
+        }
+
+        isLookingUp = true;
+        barcodeMessage = null;
+        var lookup = await IngredientApiClient.LookupBarcodeAsync(ingredient.Barcode!);
+        isLookingUp = false;
+
+        if (!lookup.Successful) barcodeMessage = Localizer.Error(ApiError.FromResponse(lookup));
+        else if (lookup.Ingredient is not null) await OnFound.InvokeAsync(lookup.Ingredient);
+        else if (lookup.Draft is not null) ApplyPrefill(lookup);
+        else barcodeMessage = Localizer["UnknownBarcode"];
     }
 
-    private async Task LoadPhoto(InputFileChangeEventArgs e)
+    private void SelectBase(IngredientPreviewDto? selected)
     {
-
-        _selectedPhoto = e.File;
-
-
-        var buffer = new byte[_selectedPhoto.Size];
-        using var stream = _selectedPhoto.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
-        await stream.ReadAsync(buffer);
-
-        SelectedImagePreview = $"data:{_selectedPhoto.ContentType};base64,{Convert.ToBase64String(buffer)}";
+        baseIngredient = selected;
+        ingredient.BaseIngredientId = selected?.Id;
     }
 
+    private static bool IsWeightUnit(UnitPreviewDto unit) => unit.Code is "g" or "kg";
 
-    private async Task SaveNewIngredient()
+    private void SetDefaultUnit(Guid unitId)
     {
-        if(cultureCode == "cs" && string.IsNullOrWhiteSpace(nameCs)){ warningText = Localizer["CIWarningNameCs"]; return; }
-        if(cultureCode == "en" && string.IsNullOrWhiteSpace(nameEn)){ warningText = Localizer["CIWarningNameEn"]; return; }
-        if (selectedMainUnitId is null) { warningText = Localizer["CIWarningUnit"]; return; }
-        if (shoppingCategoryId is null) { warningText = Localizer["CIWarningCategory"]; return; }
+        defaultUnitId = unitId;
+        AddUnit(unitId);
+    }
 
-        if (newIngDto.Calories < 0) { warningText = Localizer["CIWarningNegative", Localizer["Calories"]]; return; }
-        if (newIngDto.Proteins < 0) { warningText = Localizer["CIWarningNegative", Localizer["Protein"]]; return; }
-        if (newIngDto.Fats < 0) { warningText = Localizer["CIWarningNegative", Localizer["Fat"]]; return; }
-        if (newIngDto.SaturatedFats < 0) { warningText = Localizer["CIWarningNegative", Localizer["SaturatedFat"]]; return; }
-        if (newIngDto.Carbohydrates < 0) { warningText = Localizer["CIWarningNegative", Localizer["Carbs"]]; return; }
-        if (newIngDto.Sugars < 0) { warningText = Localizer["CIWarningNegative", Localizer["Sugar"]]; return; }
-        if (newIngDto.Fiber < 0) { warningText = Localizer["CIWarningNegative", Localizer["Fiber"]]; return; }
-        if (newIngDto.Salt < 0) { warningText = Localizer["CIWarningNegative", Localizer["Salt"]]; return; }
+    private void AddUnit(Guid unitId)
+    {
+        var unit = units.FirstOrDefault(u => u.Id == unitId);
+        if (unit is null || IsWeightUnit(unit) || unitRows.Any(r => r.Unit.Id == unitId)) return;
 
+        unitRows.Add(new UnitRow(unit, unit.Code switch { "ml" => 1, "l" => 1000, _ => null }));
+    }
 
+    private void ToggleAllergen(string allergen)
+    {
+        if (ingredient.Allergens.Remove(allergen)) return;
 
-        foreach (var opt in additionalUnits)
+        ingredient.Allergens.Add(allergen);
+        if (allergen == "gluten") ingredient.IsGlutenFree = false;
+        if (allergen is "milk" or "eggs" or "fish" or "crustaceans" or "molluscs") ingredient.IsVegan = false;
+        if (allergen is "fish" or "crustaceans" or "molluscs") ingredient.IsVegetarian = false;
+    }
+
+    private async Task LoadPhotoAsync(InputFileChangeEventArgs e)
+    {
+        warning = null;
+        if (e.File.Size > ImageUploadLimits.MaxFileSizeBytes)
         {
-            if (opt.AmountInGrams <= 0)
-            {
-                warningText = $"{opt.Unit.Name} doesn't have proper conversion!";
-                return;
-            }
+            warning = Localizer[ApiErrors.Image.TooLarge];
+            return;
         }
 
-        newIngDto.DefaultUnitId = selectedMainUnitId.Value;
-        newIngDto.ShoppingCategoryId = shoppingCategoryId.Value;
-        newIngDto.Names = new Dictionary<string, string>() { { "en", nameEn }, { "cs", nameCs } };
+        photo = e.File;
+        var buffer = new byte[photo.Size];
+        await using var stream = photo.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
+        await stream.ReadExactlyAsync(buffer);
+        photoPreview = $"data:{photo.ContentType};base64,{Convert.ToBase64String(buffer)}";
+    }
 
-        newIngDto.AdditionalUnits = new();
-        foreach(var unit in additionalUnits)
+    private string? Validate()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return Localizer[Language == "cs" ? "CIWarningNameCs" : "CIWarningNameEn"];
+        if (IsProduct && !string.IsNullOrWhiteSpace(ingredient.Barcode) && !ValidationRules.IsBarcode(ValidationRules.NormalizeBarcode(ingredient.Barcode)))
+            return Localizer["InvalidBarcode"];
+        if (ingredient.ShoppingCategoryId is null) return Localizer["CIWarningCategory"];
+        if (defaultUnitId == Guid.Empty) return Localizer["CIWarningUnit"];
+        if (nutrients.FirstOrDefault(n => n.Get(ingredient) < 0) is { } negative) return Localizer["CIWarningNegative", Localizer[negative.Label]];
+        if (unitRows.FirstOrDefault(r => r.Grams is not > 0) is { } missing) return Localizer["UnitWeightMissing", missing.Unit.Name];
+        if (!ValidationRules.IsNutritionPlausible(ingredient)) return Localizer["NutritionNotPlausible"];
+        if (!emptyNutritionConfirmed && nutrients.All(n => n.Get(ingredient) == 0))
         {
-            newIngDto.AdditionalUnits.Add(new() { UnitId = unit.Unit.Id, ToDefaultUnit = unit.AmountInGrams });
-        }
-        if(additionalUnits.FirstOrDefault(u => u.Unit.Code == "g") is null)
-        {
-            var g = allUnits.FirstOrDefault(u => u.Code == "g");
-            newIngDto.AdditionalUnits.Add(new() { UnitId = g.Id, ToDefaultUnit = 1 });
-        }
-
-        if (_selectedPhoto is null)
-        {
-            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, null, null, null);
-            if (result.Successful)
-            {
-                newIngDto = new();
-                additionalUnits.Clear();
-                selectedMainUnitId = null;
-                await CloseAsync();
-            }
-            else
-            {
-                warningText = Localizer.Error(ApiError.FromResponse(result));
-            }
-        }
-        else
-        {
-            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, _selectedPhoto.OpenReadStream(), _selectedPhoto.Name, _selectedPhoto.ContentType);
-            if (result.Successful)
-            {
-                newIngDto = new();
-                additionalUnits.Clear();
-                selectedMainUnitId = null;
-                await CloseAsync();
-            }
-            else
-            {
-                warningText = Localizer.Error(ApiError.FromResponse(result));
-            }
+            emptyNutritionConfirmed = true;
+            return Localizer["NutritionEmpty"];
         }
 
+        return null;
+    }
 
+    private async Task SaveAsync()
+    {
+        if (isSaving) return;
+        warning = Validate();
+        if (warning is not null) return;
+
+        ingredient.Names = new Dictionary<string, string> { [Language] = name!.Trim() };
+        if (!string.IsNullOrWhiteSpace(otherName)) ingredient.Names[OtherLanguage] = otherName.Trim();
+        ingredient.DefaultUnitId = defaultUnitId;
+        ingredient.AdditionalUnits = unitRows.Select(r => new CreateIngredientUnitDto { UnitId = r.Unit.Id, ToDefaultUnit = r.Grams!.Value }).ToList();
+        if (!IsProduct)
+        {
+            ingredient.BaseIngredientId = null;
+            ingredient.Barcode = null;
+            ingredient.Brand = null;
+        }
+
+        isSaving = true;
+        await using var photoStream = photo?.OpenReadStream(ImageUploadLimits.MaxFileSizeBytes);
+        var result = await IngredientApiClient.CreateIngredientAsync(ingredient, photoStream, photo?.Name, photo?.ContentType);
+        isSaving = false;
+
+        if (result is { Successful: true, Id: { } id }) await OnCreated.InvokeAsync(id);
+        else warning = Localizer.Error(ApiError.FromResponse(result));
     }
 }

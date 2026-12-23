@@ -1332,4 +1332,163 @@
   <data name="EnterQuantity" xml:space="preserve">
     <value>Enter a quantity greater than 0.</value>
   </data>
+  <data name="IngredientKind" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="IngredientType.Base" xml:space="preserve">
+    <value>Ingredient</value>
+  </data>
+  <data name="IngredientType.Base.Hint" xml:space="preserve">
+    <value>Generic food, such as flour</value>
+  </data>
+  <data name="IngredientType.Product" xml:space="preserve">
+    <value>Product</value>
+  </data>
+  <data name="IngredientType.Product.Hint" xml:space="preserve">
+    <value>A specific item from the shop</value>
+  </data>
+  <data name="Barcode" xml:space="preserve">
+    <value>Barcode</value>
+  </data>
+  <data name="PrefillFromBarcode" xml:space="preserve">
+    <value>Fill in</value>
+  </data>
+  <data name="UnknownBarcode" xml:space="preserve">
+    <value>We do not know this code. Fill in the details yourself.</value>
+  </data>
+  <data name="PrefilledFromOff" xml:space="preserve">
+    <value>The details come from Open Food Facts and may be incomplete. Check them against the package, especially the allergens.</value>
+  </data>
+  <data name="Brand" xml:space="preserve">
+    <value>Brand</value>
+  </data>
+  <data name="TranslatedAutomatically" xml:space="preserve">
+    <value>Translated for you if left empty</value>
+  </data>
+  <data name="BelongsToIngredient" xml:space="preserve">
+    <value>Belongs to ingredient</value>
+  </data>
+  <data name="BelongsToIngredientHint" xml:space="preserve">
+    <value>The product can then be used in recipes that ask for this ingredient.</value>
+  </data>
+  <data name="Change" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="NutritionPer100g" xml:space="preserve">
+    <value>Nutrition per 100 g</value>
+  </data>
+  <data name="Allergens" xml:space="preserve">
+    <value>Allergens</value>
+  </data>
+  <data name="Unknown" xml:space="preserve">
+    <value>Not sure</value>
+  </data>
+  <data name="UnitWeightMissing" xml:space="preserve">
+    <value>Enter how many grams one {0} weighs.</value>
+  </data>
+  <data name="Allergen.celery" xml:space="preserve">
+    <value>Celery</value>
+  </data>
+  <data name="Allergen.crustaceans" xml:space="preserve">
+    <value>Crustaceans</value>
+  </data>
+  <data name="Allergen.eggs" xml:space="preserve">
+    <value>Eggs</value>
+  </data>
+  <data name="Allergen.fish" xml:space="preserve">
+    <value>Fish</value>
+  </data>
+  <data name="Allergen.gluten" xml:space="preserve">
+    <value>Gluten</value>
+  </data>
+  <data name="Allergen.lupin" xml:space="preserve">
+    <value>Lupin</value>
+  </data>
+  <data name="Allergen.milk" xml:space="preserve">
+    <value>Milk</value>
+  </data>
+  <data name="Allergen.molluscs" xml:space="preserve">
+    <value>Molluscs</value>
+  </data>
+  <data name="Allergen.mustard" xml:space="preserve">
+    <value>Mustard</value>
+  </data>
+  <data name="Allergen.nuts" xml:space="preserve">
+    <value>Tree nuts</value>
+  </data>
+  <data name="Allergen.peanuts" xml:space="preserve">
+    <value>Peanuts</value>
+  </data>
+  <data name="Allergen.sesame-seeds" xml:space="preserve">
+    <value>Sesame</value>
+  </data>
+  <data name="Allergen.soybeans" xml:space="preserve">
+    <value>Soybeans</value>
+  </data>
+  <data name="Allergen.sulphur-dioxide-and-sulphites" xml:space="preserve">
+    <value>Sulphites</value>
+  </data>
+  <data name="ScanBarcode" xml:space="preserve">
+    <value>Scan barcode</value>
+  </data>
+  <data name="ScanHint" xml:space="preserve">
+    <value>Point the camera at the barcode.</value>
+  </data>
+  <data name="ScanAgain" xml:space="preserve">
+    <value>Scan again</value>
+  </data>
+  <data name="EnterBarcodeManually" xml:space="preserve">
+    <value>Or enter the code manually</value>
+  </data>
+  <data name="InvalidBarcode" xml:space="preserve">
+    <value>A barcode must have 8 to 14 digits.</value>
+  </data>
+  <data name="CameraDenied" xml:space="preserve">
+    <value>The app cannot use the camera. Allow it in your browser settings, or enter the code manually.</value>
+  </data>
+  <data name="CameraUnavailable" xml:space="preserve">
+    <value>The camera could not be started. Enter the code manually.</value>
+  </data>
+  <data name="UnknownProduct" xml:space="preserve">
+    <value>We don’t have this product yet</value>
+  </data>
+  <data name="UnknownProductFound" xml:space="preserve">
+    <value>We found it in Open Food Facts. We will prefill its details when you create it.</value>
+  </data>
+  <data name="UnknownProductMissing" xml:space="preserve">
+    <value>We don’t know the code {0}. You can create the product or search for something else.</value>
+  </data>
+  <data name="CreateProduct" xml:space="preserve">
+    <value>Create product</value>
+  </data>
+  <data name="UseOnlyBase" xml:space="preserve">
+    <value>Use just “{0}”</value>
+  </data>
+  <data name="SearchSomethingElse" xml:space="preserve">
+    <value>Search for something else</value>
+  </data>
+  <data name="WhatToAdd" xml:space="preserve">
+    <value>What to add</value>
+  </data>
+  <data name="AnyProduct" xml:space="preserve">
+    <value>Any product</value>
+  </data>
+  <data name="OnlyThisProduct" xml:space="preserve">
+    <value>Only this product</value>
+  </data>
+  <data name="NutritionNotPlausible" xml:space="preserve">
+    <value>The nutrition values don’t add up. Sugar can’t exceed carbs, saturated fat can’t exceed fat, and the total can’t exceed 100 g.</value>
+  </data>
+  <data name="NutritionEmpty" xml:space="preserve">
+    <value>Nutrition is empty. If the ingredient really has 0 kcal, confirm again.</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Loading</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="Torch" xml:space="preserve">
+    <value>Flashlight</value>
+  </data>
 </root>

@@ -10,7 +10,7 @@
     <Toolbar>
         <div class="ingredient-search">
             <i class="bi bi-search ingredient-search-icon"></i>
-            <input type="search" autocomplete="off" enterkeyhint="search"
+            <input type="search" @ref="searchInput" autocomplete="off" enterkeyhint="search"
                    placeholder="@Localizer["SearchIngredientOrBrand"]"
                    aria-label="@Localizer["SearchIngredientOrBrand"]"
                    value="@searchText" @oninput="HandleSearchAsync" />
@@ -18,6 +18,9 @@
             {
                 <span class="ingredient-search-spinner" role="status" aria-label="@Localizer["SearchingForIngredients"]"></span>
             }
+            <button type="button" class="ingredient-scan" aria-label="@Localizer["ScanBarcode"]" @onclick="() => scannerVisible = true">
+                <i class="bi bi-upc-scan"></i>
+            </button>
         </div>
     </Toolbar>
     <ChildContent>
@@ -49,9 +52,9 @@
                         <div class="ingredient-options">
                             @foreach (var ingredient in group.Items)
                             {
-                                <button type="button" @key="ingredient.Id" @onclick="() => Select(ingredient)"
-                                        class="ingredient-option @(ingredient.Id == selected?.Id ? "selected" : "")"
-                                        aria-pressed="@(ingredient.Id == selected?.Id ? "true" : "false")">
+                                <button type="button" @key="ingredient.Id" @onclick="() => SelectAsync(ingredient, false)"
+                                        class="ingredient-option @(ingredient.Id == picked?.Id ? "selected" : "")"
+                                        aria-pressed="@(ingredient.Id == picked?.Id ? "true" : "false")">
                                     <img src="@ingredient.ImageUrl" alt="" loading="lazy"
                                          onerror="this.onerror=null;this.src='images/icons/food-ingredient.png'" />
                                     <span class="ingredient-option-text">
@@ -75,12 +78,35 @@
     </ChildContent>
 </Dialog>
 
-<CreateIngredientPopup @bind-IsVisible="createPopupVisible" />
+@if (createPopupVisible)
+{
+    <CreateIngredientPopup InitialName="@(scannedCode is null ? searchText : null)"
+                           Barcode="@scannedCode"
+                           Prefill="@scannedLookup"
+                           OnCreated="SelectCreatedAsync"
+                           OnFound="SelectScannedAsync"
+                           OnClose="CloseCreatePopup" />
+}
+else if (scannerVisible)
+{
+    <BarcodeScannerDialog OnScanned="LookupScannedAsync" OnClose="() => scannerVisible = false" />
+}
+else if (scannedLookup is not null)
+{
+    <UnknownProductDialog Barcode="@(scannedCode!)"
+                          Lookup="scannedLookup"
+                          OffersBase="OffersBase"
+                          OnCreate="() => createPopupVisible = true"
+                          OnUseBase="UseSuggestedBaseAsync"
+                          OnClose="SearchSomethingElseAsync" />
+}
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string ConfirmText { get; set; } = string.Empty;
     [Parameter] public bool ProductsFirst { get; set; }
+    [Parameter] public bool OffersBase { get; set; }
+    [Parameter] public bool ScansAsBase { get; set; }
     [Parameter] public RenderFragment? ExtraFields { get; set; }
     [Parameter] public EventCallback<RecipeIngredientDisplayDto> OnConfirm { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
@@ -93,13 +119,19 @@
 
     private string searchText = string.Empty;
     private List<IngredientPreviewDto>? results;
+    private IngredientPreviewDto? picked;
+    private IngredientPreviewDto? pickedBase;
     private IngredientPreviewDto? selected;
+    private ElementReference searchInput;
+    private string? scannedCode;
+    private BarcodeLookupResponse? scannedLookup;
     private Guid selectedUnitId;
     private decimal? quantity;
     private bool isLoading;
     private bool isSaving;
     private bool showQuantityWarning;
     private bool createPopupVisible;
+    private bool scannerVisible;
 
     private sealed record Section(string Title, List<IngredientPreviewDto> Items);
 
@@ -117,13 +149,31 @@
 
     private RenderFragment SelectionForm =>
         @<form @onsubmit="ConfirmAsync">
-            <p class="ingredient-selection">
-                <strong>@selected.Name</strong>
-                @if (!string.IsNullOrWhiteSpace(selected.Brand))
-                {
-                    <span>@selected.Brand</span>
-                }
-            </p>
+            @if (pickedBase is not null)
+            {
+                <div class="choice-group choice-group-wide" role="group" aria-label="@Localizer["WhatToAdd"]">
+                    <button type="button" class="@(selected == pickedBase ? "selected" : "")" aria-pressed="@(selected == pickedBase ? "true" : "false")"
+                            @onclick="() => Use(pickedBase)">
+                        <strong>@pickedBase.Name</strong>
+                        <small>@Localizer["AnyProduct"]</small>
+                    </button>
+                    <button type="button" class="@(selected == picked ? "selected" : "")" aria-pressed="@(selected == picked ? "true" : "false")"
+                            @onclick="() => Use(picked!)">
+                        <strong>@picked!.Name</strong>
+                        <small>@Localizer["OnlyThisProduct"]@(string.IsNullOrWhiteSpace(picked.Brand) ? "" : $", {picked.Brand}")</small>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <p class="ingredient-selection">
+                    <strong>@selected.Name</strong>
+                    @if (!string.IsNullOrWhiteSpace(selected.Brand))
+                    {
+                        <span>@selected.Brand</span>
+                    }
+                </p>
+            }
             <div class="ingredient-form">
                 <label>
                     @Localizer["Quantity"]
@@ -170,14 +220,100 @@
         isLoading = false;
     }
 
-    private void Select(IngredientPreviewDto ingredient)
+    private async Task SelectAsync(IngredientPreviewDto ingredient, bool asBase)
     {
+        var baseIngredient = asBase ? await FindBaseAsync(ingredient) : null;
+        picked = ingredient;
+        pickedBase = baseIngredient;
+        selected = null;
+        Use(baseIngredient ?? ingredient);
+        if (asBase) return;
+
+        baseIngredient = await FindBaseAsync(ingredient);
+        if (picked == ingredient) pickedBase = baseIngredient;
+    }
+
+    private async Task<IngredientPreviewDto?> FindBaseAsync(IngredientPreviewDto ingredient)
+    {
+        if (!OffersBase || ingredient.BaseIngredientId is null) return null;
+
+        var found = await IngredientApiClient.GetFilteredIngredientPreviewsAsync(new IngredientFilterParameters { Id = ingredient.BaseIngredientId });
+        return found.FirstOrDefault();
+    }
+
+    private void Use(IngredientPreviewDto ingredient)
+    {
+        var previousUnit = selected?.IngredientUnits.FirstOrDefault(u => u.Id == selectedUnitId);
         selected = ingredient;
         showQuantityWarning = false;
-        selectedUnitId = ingredient.IngredientUnits.Any(u => u.Id == ingredient.DefaultUnit.Id)
-            ? ingredient.DefaultUnit.Id
-            : ingredient.IngredientUnits.FirstOrDefault()?.Id ?? Guid.Empty;
+        if (previousUnit is not null && ingredient.IngredientUnits.Any(u => u.Id == previousUnit.Id)) return;
+
+        var unit = ingredient.IngredientUnits.FirstOrDefault(u => u.Id == ingredient.DefaultUnit.Id) ?? ingredient.IngredientUnits.FirstOrDefault();
+        selectedUnitId = unit?.Id ?? Guid.Empty;
+        if (previousUnit is not null && unit is { ConversionFactor: > 0 })
+            quantity = quantity is null ? null : decimal.Round(quantity.Value * previousUnit.ConversionFactor / unit.ConversionFactor, 2) / 1.00m;
     }
+
+    private async Task<string?> LookupScannedAsync(string code)
+    {
+        var lookup = await IngredientApiClient.LookupBarcodeAsync(code);
+        if (!lookup.Successful) return Localizer.Error(ApiError.FromResponse(lookup));
+
+        scannerVisible = false;
+        if (lookup.Ingredient is not null)
+        {
+            await SelectScannedAsync(lookup.Ingredient);
+        }
+        else
+        {
+            scannedCode = code;
+            scannedLookup = lookup;
+        }
+
+        StateHasChanged();
+        return null;
+    }
+
+    private Task SelectScannedAsync(IngredientPreviewDto ingredient)
+    {
+        CloseCreatePopup();
+        ShowFirst(ingredient);
+        return SelectAsync(ingredient, ScansAsBase);
+    }
+
+    private async Task SelectCreatedAsync(Guid id)
+    {
+        var asBase = ScansAsBase && scannedCode is not null;
+        var created = await IngredientApiClient.GetFilteredIngredientPreviewsAsync(new IngredientFilterParameters { Id = id });
+        CloseCreatePopup();
+        if (created.Count == 0) return;
+
+        ShowFirst(created[0]);
+        await SelectAsync(created[0], asBase);
+    }
+
+    private async Task UseSuggestedBaseAsync(IngredientPreviewDto ingredient)
+    {
+        CloseCreatePopup();
+        ShowFirst(ingredient);
+        await SelectAsync(ingredient, false);
+    }
+
+    private async Task SearchSomethingElseAsync()
+    {
+        CloseCreatePopup();
+        await searchInput.FocusAsync();
+    }
+
+    private void CloseCreatePopup()
+    {
+        createPopupVisible = false;
+        scannedCode = null;
+        scannedLookup = null;
+    }
+
+    private void ShowFirst(IngredientPreviewDto ingredient) =>
+        results = [ingredient, .. (results ?? []).Where(i => i.Id != ingredient.Id)];
 
     private async Task ConfirmAsync()
     {

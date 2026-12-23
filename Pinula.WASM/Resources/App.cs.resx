@@ -1332,4 +1332,163 @@
   <data name="EnterQuantity" xml:space="preserve">
     <value>Zadejte množství větší než 0.</value>
   </data>
+  <data name="IngredientKind" xml:space="preserve">
+    <value>Druh</value>
+  </data>
+  <data name="IngredientType.Base" xml:space="preserve">
+    <value>Surovina</value>
+  </data>
+  <data name="IngredientType.Base.Hint" xml:space="preserve">
+    <value>Obecná potravina, třeba mouka</value>
+  </data>
+  <data name="IngredientType.Product" xml:space="preserve">
+    <value>Produkt</value>
+  </data>
+  <data name="IngredientType.Product.Hint" xml:space="preserve">
+    <value>Konkrétní výrobek z obchodu</value>
+  </data>
+  <data name="Barcode" xml:space="preserve">
+    <value>Čárový kód</value>
+  </data>
+  <data name="PrefillFromBarcode" xml:space="preserve">
+    <value>Předvyplnit</value>
+  </data>
+  <data name="UnknownBarcode" xml:space="preserve">
+    <value>Tenhle kód neznáme. Vyplňte údaje ručně.</value>
+  </data>
+  <data name="PrefilledFromOff" xml:space="preserve">
+    <value>Údaje jsou z Open Food Facts a můžou být neúplné. Zkontrolujte je podle obalu, hlavně alergeny.</value>
+  </data>
+  <data name="Brand" xml:space="preserve">
+    <value>Značka</value>
+  </data>
+  <data name="TranslatedAutomatically" xml:space="preserve">
+    <value>Když ho nevyplníte, přeložíme ho</value>
+  </data>
+  <data name="BelongsToIngredient" xml:space="preserve">
+    <value>Patří pod surovinu</value>
+  </data>
+  <data name="BelongsToIngredientHint" xml:space="preserve">
+    <value>Produkt pak půjde použít v receptech, které tuhle surovinu chtějí.</value>
+  </data>
+  <data name="Change" xml:space="preserve">
+    <value>Změnit</value>
+  </data>
+  <data name="NutritionPer100g" xml:space="preserve">
+    <value>Výživa na 100 g</value>
+  </data>
+  <data name="Allergens" xml:space="preserve">
+    <value>Alergeny</value>
+  </data>
+  <data name="Unknown" xml:space="preserve">
+    <value>Nevím</value>
+  </data>
+  <data name="UnitWeightMissing" xml:space="preserve">
+    <value>Doplňte, kolik gramů váží jednotka {0}.</value>
+  </data>
+  <data name="Allergen.celery" xml:space="preserve">
+    <value>Celer</value>
+  </data>
+  <data name="Allergen.crustaceans" xml:space="preserve">
+    <value>Korýši</value>
+  </data>
+  <data name="Allergen.eggs" xml:space="preserve">
+    <value>Vejce</value>
+  </data>
+  <data name="Allergen.fish" xml:space="preserve">
+    <value>Ryby</value>
+  </data>
+  <data name="Allergen.gluten" xml:space="preserve">
+    <value>Lepek</value>
+  </data>
+  <data name="Allergen.lupin" xml:space="preserve">
+    <value>Vlčí bob</value>
+  </data>
+  <data name="Allergen.milk" xml:space="preserve">
+    <value>Mléko</value>
+  </data>
+  <data name="Allergen.molluscs" xml:space="preserve">
+    <value>Měkkýši</value>
+  </data>
+  <data name="Allergen.mustard" xml:space="preserve">
+    <value>Hořčice</value>
+  </data>
+  <data name="Allergen.nuts" xml:space="preserve">
+    <value>Skořápkové plody</value>
+  </data>
+  <data name="Allergen.peanuts" xml:space="preserve">
+    <value>Arašídy</value>
+  </data>
+  <data name="Allergen.sesame-seeds" xml:space="preserve">
+    <value>Sezam</value>
+  </data>
+  <data name="Allergen.soybeans" xml:space="preserve">
+    <value>Sója</value>
+  </data>
+  <data name="Allergen.sulphur-dioxide-and-sulphites" xml:space="preserve">
+    <value>Siřičitany</value>
+  </data>
+  <data name="ScanBarcode" xml:space="preserve">
+    <value>Naskenovat čárový kód</value>
+  </data>
+  <data name="ScanHint" xml:space="preserve">
+    <value>Namiřte kameru na čárový kód.</value>
+  </data>
+  <data name="ScanAgain" xml:space="preserve">
+    <value>Skenovat znovu</value>
+  </data>
+  <data name="EnterBarcodeManually" xml:space="preserve">
+    <value>Nebo zadejte kód ručně</value>
+  </data>
+  <data name="InvalidBarcode" xml:space="preserve">
+    <value>Čárový kód musí mít 8 až 14 číslic.</value>
+  </data>
+  <data name="CameraDenied" xml:space="preserve">
+    <value>Aplikace nemá přístup ke kameře. Povolte ho v nastavení prohlížeče, nebo zadejte kód ručně.</value>
+  </data>
+  <data name="CameraUnavailable" xml:space="preserve">
+    <value>Kameru se nepodařilo spustit. Zadejte kód ručně.</value>
+  </data>
+  <data name="UnknownProduct" xml:space="preserve">
+    <value>Produkt u nás ještě není</value>
+  </data>
+  <data name="UnknownProductFound" xml:space="preserve">
+    <value>Našli jsme ho v Open Food Facts. Při vytvoření údaje předvyplníme.</value>
+  </data>
+  <data name="UnknownProductMissing" xml:space="preserve">
+    <value>Kód {0} neznáme. Produkt můžete vytvořit, nebo vyhledat něco jiného.</value>
+  </data>
+  <data name="CreateProduct" xml:space="preserve">
+    <value>Vytvořit produkt</value>
+  </data>
+  <data name="UseOnlyBase" xml:space="preserve">
+    <value>Použít jen „{0}“</value>
+  </data>
+  <data name="SearchSomethingElse" xml:space="preserve">
+    <value>Vyhledat něco jiného</value>
+  </data>
+  <data name="WhatToAdd" xml:space="preserve">
+    <value>Co přidat</value>
+  </data>
+  <data name="AnyProduct" xml:space="preserve">
+    <value>Jakýkoli produkt</value>
+  </data>
+  <data name="OnlyThisProduct" xml:space="preserve">
+    <value>Jen tenhle produkt</value>
+  </data>
+  <data name="NutritionNotPlausible" xml:space="preserve">
+    <value>Hodnoty výživy nesedí. Cukry nemůžou převýšit sacharidy, nasycené tuky celkové tuky a součet živin 100 g.</value>
+  </data>
+  <data name="NutritionEmpty" xml:space="preserve">
+    <value>Výživa není vyplněná. Pokud má surovina opravdu 0 kcal, potvrďte vytvoření znovu.</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Načítání</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Vyhledat</value>
+  </data>
+  <data name="Torch" xml:space="preserve">
+    <value>Přisvítit</value>
+  </data>
 </root>

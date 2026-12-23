@@ -1,0 +1,49 @@
+@using System.Globalization
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["UnknownProduct"]" OnClose="OnClose">
+    <ChildContent>
+        @if (Lookup.Draft is { } draft)
+        {
+            <div class="scanned-product">
+                @if (draft.ImageUrl is not null)
+                {
+                    <img src="@draft.ImageUrl" alt="" />
+                }
+                <div>
+                    <strong>@(Name ?? Barcode)</strong>
+                    <span>@draft.Brand</span>
+                </div>
+            </div>
+            <p>@Localizer["UnknownProductFound"]</p>
+        }
+        else
+        {
+            <p>@Localizer["UnknownProductMissing", Barcode]</p>
+        }
+    </ChildContent>
+    <Footer>
+        <div class="dialog-actions">
+            <button type="button" class="dialog-submit" @onclick="OnCreate">@Localizer["CreateProduct"]</button>
+            @if (OffersBase && Lookup.SuggestedBase is { } suggested)
+            {
+                <button type="button" class="dialog-secondary" @onclick="() => OnUseBase.InvokeAsync(suggested)">@Localizer["UseOnlyBase", suggested.Name]</button>
+            }
+            <button type="button" class="dialog-secondary" @onclick="OnClose">@Localizer["SearchSomethingElse"]</button>
+        </div>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Barcode { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public BarcodeLookupResponse Lookup { get; set; } = null!;
+    [Parameter] public bool OffersBase { get; set; }
+    [Parameter] public EventCallback OnCreate { get; set; }
+    [Parameter] public EventCallback<IngredientPreviewDto> OnUseBase { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string? Name => Lookup.Draft?.Names.GetValueOrDefault(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                            ?? Lookup.Draft?.Names.Values.FirstOrDefault();
+}
