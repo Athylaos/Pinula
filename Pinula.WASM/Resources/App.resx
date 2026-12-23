@@ -561,17 +561,11 @@
   <data name="Copied" xml:space="preserve">
     <value>Copied!</value>
   </data>
-  <data name="Member" xml:space="preserve">
-    <value>Member</value>
-  </data>
   <data name="LeaveGroup" xml:space="preserve">
     <value>Leave group</value>
   </data>
   <data name="ConfirmAndCreate" xml:space="preserve">
     <value>Confirm &amp; create</value>
-  </data>
-  <data name="OR" xml:space="preserve">
-    <value>OR</value>
   </data>
   <data name="EnterInvitationKey" xml:space="preserve">
     <value>Enter invitation key</value>
@@ -1502,5 +1496,14 @@
   </data>
   <data name="RecipeNotLoaded" xml:space="preserve">
     <value>The recipe could not be loaded. Select it again.</value>
+  </data>
+  <data name="GroupMembers" xml:space="preserve">
+    <value>Group members</value>
+  </data>
+  <data name="LeaveGroupConfirm" xml:space="preserve">
+    <value>Really leave?</value>
+  </data>
+  <data name="NoPurchasedItems" xml:space="preserve">
+    <value>First mark what you have bought in the list.</value>
   </data>
 </root>

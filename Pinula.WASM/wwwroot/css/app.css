@@ -703,20 +703,6 @@ html, * {
     border-radius:50%;
 }
 
-.modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(5px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1100;
-}
-
 .filter-row {
     display: flex;
     justify-content: space-between;
@@ -800,18 +786,6 @@ html, * {
 
     .btn-clear:hover {
         color: white;
-    }
-
-.rating-stars {
-    display: flex;
-    gap: 10px;
-    margin-top: 10px;
-}
-
-    .rating-stars i {
-        font-size: 1.8rem;
-        cursor: pointer;
-        transition: all 0.2s;
     }
 
 .difficulty-grid {
@@ -3499,142 +3473,6 @@ select.custom-select {
     letter-spacing: 0.5px;
 }
 
-.inline-edit-box {
-    display: flex;
-    gap: 8px;
-}
-
-.btn-save-name {
-    background: var(--pine-teal);
-    border: none;
-    color: white;
-    padding: 0 16px;
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-.code-copy-panel {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #151515;
-    border: 1px dashed rgba(29, 73, 52, 0.6);
-    padding: 14px 20px;
-    border-radius: 10px;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-    .code-copy-panel:hover {
-        background: var(--evergreen);
-        border-color: var(--pine-teal);
-    }
-
-.invite-code-text {
-    font-family: monospace;
-    font-size: 1.2rem;
-    font-weight: bold;
-    color: #fff;
-    letter-spacing: 1px;
-}
-
-.copy-badge {
-    font-size: 0.8rem;
-    background: rgba(255,255,255,0.05);
-    padding: 7px 10px;
-    border-radius: 6px;
-    color: #aaa;
-    display: flex;
-    align-items: center;
-}
-
-.members-list-container {
-    max-height: 200px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.member-item-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    background: rgba(255,255,255,0.02);
-    padding: 10px;
-    border-radius: 8px;
-}
-
-.member-row-avatar {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.member-row-info {
-    display: flex;
-    flex-direction: column;
-}
-
-.member-row-name {
-    font-size: 0.95rem;
-    font-weight: 500;
-}
-
-.member-row-role {
-    font-size: 0.75rem;
-    color: #777;
-}
-
-.modal-footer-danger {
-    border-top: 1px solid rgba(255,255,255,0.05);
-    padding-top: 20px;
-    text-align: right;
-}
-
-.btn-leave-group {
-    background: transparent;
-    border: 1px solid #cc2e2e;
-    color: #cc2e2e;
-    padding: 8px 16px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: 0.2s;
-}
-
-    .btn-leave-group:hover {
-        background: #cc2e2e;
-        color: white;
-    }
-
-.modal-input-spaced {
-    width: 100%;
-    box-sizing: border-box;
-    margin-bottom: 12px;
-}
-
-.action-card-modal {
-    background: rgba(255,255,255,0.01);
-    border: 1px solid #333;
-    padding: 16px;
-    border-radius: 12px;
-}
-
-    .action-card-modal h3 {
-        margin-top: 0;
-        font-size: 1.1rem;
-        margin-bottom: 12px;
-    }
-
-.divider-text {
-    text-align: center;
-    color: #555;
-    font-size: 0.8rem;
-    font-weight: bold;
-    margin: 14px 0;
-}
-
 .w-100 {
     width: 100%;
 }
@@ -3900,7 +3738,7 @@ select.custom-select {
         max-width:170px;
     }
 
-    .input-group-custom input, .modal-input, .modal-input-spaced {
+    .input-group-custom input, .modal-input {
         flex: 1;
         background: #151515;
         border: 1px solid #333;
@@ -4360,59 +4198,6 @@ select.custom-select {
 
 /*---------- Shopping List ----------*/
 /* #region Shopping List */
-.transfer-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding-right: 5px;
-}
-
-.transfer-card {
-    align-items: center;
-    padding: 12px 16px;
-}
-
-.expiration-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    min-width: 140px;
-}
-
-.date-picker {
-    padding: 8px 12px;
-    font-size: 0.9rem;
-    color-scheme: dark;
-    cursor: pointer;
-}
-
-.date-picker::-webkit-calendar-picker-indicator {
-    cursor: pointer;
-    opacity: 0.6;
-    transition: 0.2s;
-}
-
-.date-picker::-webkit-calendar-picker-indicator:hover {
-    opacity: 1;
-}
-
-
-@media (max-width: 500px) {
-    .transfer-card {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 15px;
-    }
-
-    .expiration-wrapper {
-        width: 100%;
-        align-items: flex-start;
-    }
-
-    .date-picker {
-        width: 100%;
-    }
-}
 /* #endregion */
 
 /*---------- Cook page ----------*/
@@ -5861,6 +5646,186 @@ select.custom-select {
         background: rgba(244, 67, 54, 0.2);
         color: white;
     }
+
+.dialog-hint {
+    margin: 0 0 14px;
+    color: #c4c4c4;
+}
+
+.dialog button.dialog-fill {
+    flex: 1;
+}
+
+.filter-section {
+    margin-bottom: 26px;
+}
+
+.filter-label {
+    color: white;
+    font-family: 'Alegreya', serif;
+    font-size: 1.5rem;
+}
+
+.dialog .filter-row label {
+    flex: 1;
+    cursor: pointer;
+}
+
+.dialog .custom-checkbox {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+
+.dialog .custom-checkbox:checked {
+    background: var(--pine-teal) url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m5 10 3.5 3.5L15 7'/%3e%3c/svg%3e") center / contain no-repeat;
+}
+
+.dialog .slider-row input[type="range"] {
+    height: 8px;
+}
+
+    .dialog .slider-row input[type="range"]:focus {
+        background: #444;
+        filter: none;
+    }
+
+    .dialog .slider-row input[type="range"]::-webkit-slider-thumb {
+        width: 26px;
+        height: 26px;
+    }
+
+.dialog .value-text {
+    min-width: 82px;
+    color: white;
+    font-weight: 700;
+}
+
+.filter-stars {
+    display: flex;
+    flex: 0 1 210px;
+    min-width: 0;
+}
+
+    .dialog .filter-stars button {
+        flex: 0 1 42px;
+        min-width: 0;
+        padding: 0;
+        height: 44px;
+        border: none;
+        background: transparent;
+        color: #f4c542;
+        font-size: 1.6rem;
+        filter: none;
+    }
+
+.dialog .diff-btn {
+    min-height: 46px;
+    border: 1px solid transparent;
+    background: #2a2a2a;
+    color: #c4c4c4;
+    font-weight: 700;
+    filter: none;
+}
+
+    .dialog .diff-btn.active {
+        border-color: var(--pine-teal);
+        background: var(--pine-teal);
+        color: white;
+    }
+
+.transfer-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 170px;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #2a2a2a;
+}
+
+    .transfer-item input {
+        background-color: #212121;
+    }
+
+.transfer-item-name {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+    .transfer-item-name small {
+        color: var(--accent-green);
+        font-weight: 600;
+    }
+
+.dialog button.group-code {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding: 0 16px;
+    border: 2px dashed var(--pine-teal);
+    border-radius: 14px;
+    background: rgba(39, 112, 46, 0.15);
+    color: white;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    filter: none;
+}
+
+    .group-code small {
+        color: var(--accent-green);
+        letter-spacing: 0;
+    }
+
+.group-member {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+}
+
+    .group-member img {
+        width: 46px;
+        height: 46px;
+        border: 2px solid var(--pine-teal);
+        border-radius: 50%;
+        object-fit: cover;
+    }
+
+.group-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 16px;
+    background: #2a2a2a;
+}
+
+    .group-card h3 {
+        margin: 0;
+        font-family: 'Alegreya', serif;
+        font-size: 1.5rem;
+        font-weight: 700;
+    }
+
+    .group-card input {
+        background-color: #212121;
+    }
+
+@media (max-width: 400px) {
+    .transfer-item {
+        grid-template-columns: 1fr;
+    }
+}
 
 @media (min-width: 641px) {
     .dialog-narrow {

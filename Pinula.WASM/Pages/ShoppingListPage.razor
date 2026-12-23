@@ -197,8 +197,10 @@
     {
         var itemsToConvert = ShoppingItems.Where(si => si.IsPurchased).ToList();
 
+        statusMsg = string.Empty;
         if (!itemsToConvert.Any())
         {
+            statusMsg = Localizer["NoPurchasedItems"];
             return;
         }
 

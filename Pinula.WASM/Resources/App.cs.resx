@@ -561,17 +561,11 @@
   <data name="Copied" xml:space="preserve">
     <value>Zkopírováno!</value>
   </data>
-  <data name="Member" xml:space="preserve">
-    <value>Člen</value>
-  </data>
   <data name="LeaveGroup" xml:space="preserve">
     <value>Opustit skupinu</value>
   </data>
   <data name="ConfirmAndCreate" xml:space="preserve">
     <value>Potvrdit a vytvořit</value>
-  </data>
-  <data name="OR" xml:space="preserve">
-    <value>NEBO</value>
   </data>
   <data name="EnterInvitationKey" xml:space="preserve">
     <value>Zadejte zvací kód</value>
@@ -1502,5 +1496,14 @@
   </data>
   <data name="RecipeNotLoaded" xml:space="preserve">
     <value>Recept se nepodařilo načíst. Vyberte ho znovu.</value>
+  </data>
+  <data name="GroupMembers" xml:space="preserve">
+    <value>Členové skupiny</value>
+  </data>
+  <data name="LeaveGroupConfirm" xml:space="preserve">
+    <value>Opravdu opustit?</value>
+  </data>
+  <data name="NoPurchasedItems" xml:space="preserve">
+    <value>Nejdřív v seznamu označte, co jste koupili.</value>
   </data>
 </root>

@@ -1,0 +1,105 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["Filter"]" Icon="filter.png" Narrow="true" OnClose="OnClose">
+    <ChildContent>
+        <div class="filter-section">
+            <div class="filter-row">
+                <label for="filter-time">@Localizer["PrepTime"]</label>
+                <input id="filter-time" type="checkbox" class="custom-checkbox" @bind="cookingTimeOn" />
+            </div>
+            <div class="slider-row @(cookingTimeOn ? "" : "disabled")">
+                <input type="range" min="5" max="180" step="5" aria-label="@Localizer["PrepTime"]" disabled="@(!cookingTimeOn)" @bind="cookingTime" @bind:event="oninput" />
+                <span class="value-text">@cookingTime min</span>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <div class="filter-row">
+                <label for="filter-calories">@Localizer["Calories"]</label>
+                <input id="filter-calories" type="checkbox" class="custom-checkbox" @bind="caloriesOn" />
+            </div>
+            <div class="slider-row @(caloriesOn ? "" : "disabled")">
+                <input type="range" min="100" max="2500" step="50" aria-label="@Localizer["Calories"]" disabled="@(!caloriesOn)" @bind="calories" @bind:event="oninput" />
+                <span class="value-text">@calories kcal</span>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <div class="filter-row">
+                <span class="filter-label">@Localizer["Rating"]</span>
+                <div class="filter-stars">
+                    @for (var i = 1; i <= 5; i++)
+                    {
+                        var stars = i;
+                        <button type="button" aria-label="@stars / 5" aria-pressed="@(minRating == stars ? "true" : "false")" @onclick="() => minRating = minRating == stars ? null : stars">
+                            <i class="bi @(minRating >= stars ? "bi-star-fill" : "bi-star")"></i>
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="filter-section">
+            <span class="filter-label">@Localizer["Difficulty"]</span>
+            <div class="difficulty-grid">
+                @foreach (var difficulty in Enum.GetValues<DifficultyLevel>())
+                {
+                    var isSelected = maxDifficulty == (int)difficulty;
+                    <button type="button" class="diff-btn @(isSelected ? "active" : "")" aria-pressed="@(isSelected ? "true" : "false")"
+                            @onclick="() => maxDifficulty = isSelected ? null : (int)difficulty">@Localizer[difficulty.ToString()]</button>
+                }
+            </div>
+        </div>
+
+        <div class="filter-section filter-row">
+            <label for="filter-favorites">@Localizer["OnlyFavorite"]</label>
+            <input id="filter-favorites" type="checkbox" class="custom-checkbox" @bind="onlyFavorites" />
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="dialog-field-row">
+            <button type="button" class="dialog-secondary" @onclick="() => OnApply.InvokeAsync(new RecipeFilterParameters())">@Localizer["CancelFilters"]</button>
+            <button type="button" class="dialog-submit" @onclick="ApplyAsync">@Localizer["Apply"]</button>
+        </div>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public RecipeFilterParameters Filter { get; set; } = null!;
+    [Parameter] public EventCallback<RecipeFilterParameters> OnApply { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const int DefaultCookingTime = 20;
+    private const int DefaultCalories = 1000;
+
+    private bool cookingTimeOn;
+    private int cookingTime;
+    private bool caloriesOn;
+    private int calories;
+    private int? minRating;
+    private int? maxDifficulty;
+    private bool onlyFavorites;
+
+    protected override void OnInitialized()
+    {
+        cookingTimeOn = Filter.MaxCookingTime is not null;
+        cookingTime = Filter.MaxCookingTime ?? DefaultCookingTime;
+        caloriesOn = Filter.MaxCalories is not null;
+        calories = Filter.MaxCalories ?? DefaultCalories;
+        minRating = Filter.MinRating;
+        maxDifficulty = Filter.MaxDifficulty;
+        onlyFavorites = Filter.OnlyFavorites;
+    }
+
+    private Task ApplyAsync() => OnApply.InvokeAsync(new RecipeFilterParameters
+    {
+        MaxCookingTime = cookingTimeOn ? cookingTime : null,
+        MaxCalories = caloriesOn ? calories : null,
+        MinRating = minRating,
+        MaxDifficulty = maxDifficulty,
+        OnlyFavorites = onlyFavorites
+    });
+}

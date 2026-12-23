@@ -1,158 +1,79 @@
-@using Pinula.Shared.DTOs
 @using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
 @inject IStringLocalizer<App> Localizer
-@implements IDisposable
 
-@if (_isVisible)
+@if (isVisible)
 {
-    <div class="modal-overlay">
-        <div class="glass-modal" style="max-width: 600px;">
-            <div class="modal-header">
-                <div>
-                    <h2>@Localizer["MoveToPantry"]</h2>
-                    <p class="subtitle">@Localizer["SetExpirationDatesDescription"]</p>
+    <Dialog Title="@Localizer["MoveToPantry"]" Icon="fridge.png" Narrow="true" OnClose="Close">
+        <ChildContent>
+            <p class="dialog-hint">@Localizer["SetExpirationDatesDescription"]</p>
+            @foreach (var (source, item) in transferItems)
+            {
+                <div class="transfer-item" @key="source.Id">
+                    <div class="transfer-item-name">
+                        <strong>@source.Ingredient.Name</strong>
+                        @if (!string.IsNullOrWhiteSpace(source.Ingredient.Brand))
+                        {
+                            <small>@source.Ingredient.Brand</small>
+                        }
+                        <span class="item-qty-badge">
+                            @item.Quantity.ToString("0.##")
+                            <span class="unit">@source.Unit.Name</span>
+                        </span>
+                    </div>
+                    <div class="dialog-field">
+                        <label for="expiration-@source.Id">@Localizer["ExpirationDate"]</label>
+                        <input id="expiration-@source.Id" type="date" @bind="item.ExpirationDate" />
+                    </div>
                 </div>
-                <button class="close-modal-btn" @onclick="Close">&times;</button>
-            </div>
-            
-            <div class="modal-body">
-
-                
-                <div class="transfer-list">
-                    @foreach (var wrapper in _transferItems)
-                    {
-                        <div class="shopping-item-card transfer-card">
-                            <div class="item-left">
-                                <div class="item-details">
-                                    <span class="item-name">
-                                        @wrapper.SourceItem.Ingredient.Name
-                                        @if (wrapper.SourceItem.BaseIngredient != null)
-                                        {
-                                            <small class="base-name">(@wrapper.SourceItem.BaseIngredient.Name)</small>
-                                        }
-                                    </span>
-                                    <div class="item-qty-badge mt-1" style="width: fit-content;">
-                                        <span>@wrapper.CreateDto.Quantity.ToString("0.##")</span>
-                                        <span class="unit">@wrapper.SourceItem.Unit.Name</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="item-right expiration-wrapper">
-                                <label class="section-label" style="margin-bottom: 4px;">@Localizer["ExpirationDate"]</label>
-                                <input type="date" class="modal-input date-picker" @bind="wrapper.CreateDto.ExpirationDate" />
-                            </div>
-                        </div>
-                    }
-                </div>
-            </div>
-
-            <div class="modal-footer" style="justify-content: space-between;">
-                <div>
-                    @if (!string.IsNullOrEmpty(warningText))
-                    {
-                        <span class="text-danger small fw-bold">@warningText</span>
-                    }
-                </div>
-                <div style="display: flex; gap: 12px;">
-                    <button class="btn-cancel-mp" @onclick="Close">@Localizer["Cancel"]</button>
-                    <button class="btn-apply" style="width: auto; padding: 10px 24px;" @onclick="ConfirmSelection">@Localizer["ConfirmTransfer"]</button>
-                </div>
-            </div>
-        </div>
-    </div>
+            }
+        </ChildContent>
+        <Footer>
+            @if (warning is not null)
+            {
+                <p class="dialog-warning" role="alert">@warning</p>
+            }
+            <button type="button" class="dialog-submit" disabled="@isSaving" @onclick="ConfirmAsync">@Localizer["ConfirmTransfer"]</button>
+        </Footer>
+    </Dialog>
 }
 
 @code {
     [Parameter] public EventCallback<List<InventoryItemCreateDto>> ItemsCreated { get; set; }
 
-    private bool _isVisible = false;
-    private string _warningText = "";
-    private CancellationTokenSource? _warningTokenSource;
-    
-    private class TransferItemWrapper
-    {
-        public ShoppingItemDisplayDto SourceItem { get; set; } = null!;
-        public InventoryItemCreateDto CreateDto { get; set; } = new();
-    }
-
-    private List<TransferItemWrapper> _transferItems = new();
-
-    private string warningText
-    {
-        get => _warningText;
-        set
-        {
-            if (_warningText == value) return;
-            _warningText = value;
-
-            _warningTokenSource?.Cancel();
-            _warningTokenSource?.Dispose();
-
-            if (!string.IsNullOrEmpty(_warningText))
-            {
-                _warningTokenSource = new CancellationTokenSource();
-                _ = AutoResetWarningAsync(_warningTokenSource.Token);
-            }
-        }
-    }
-
-    private async Task AutoResetWarningAsync(CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(2000, token);
-            _warningText = "";
-            await InvokeAsync(StateHasChanged);
-        }
-        catch (TaskCanceledException)
-        {
-        }
-    }
+    private List<(ShoppingItemDisplayDto Source, InventoryItemCreateDto Item)> transferItems = [];
+    private string? warning;
+    private bool isVisible;
+    private bool isSaving;
 
     public void Open(List<ShoppingItemDisplayDto> items)
     {
-
-        _transferItems = items.Select(item => new TransferItemWrapper
+        transferItems = items.Select(source => (source, new InventoryItemCreateDto
         {
-            SourceItem = item,
-            CreateDto = new InventoryItemCreateDto
-            {
-                ShoppingListItemId = item.Id,
-                IngredientId = item.Ingredient.Id,
-                UnitId = item.Unit.Id,
-                Quantity = item.Quantity,
-                ExpirationDate = null
-            }
-        }).ToList();
+            ShoppingListItemId = source.Id,
+            IngredientId = source.Ingredient.Id,
+            UnitId = source.Unit.Id,
+            Quantity = source.Quantity
+        })).ToList();
 
-        _isVisible = true;
+        warning = null;
+        isVisible = true;
         StateHasChanged();
     }
 
     public void Close()
     {
-        _isVisible = false;
-        _warningText = "";
+        isVisible = false;
         StateHasChanged();
     }
 
-    private async Task ConfirmSelection()
+    private async Task ConfirmAsync()
     {
-        if (_transferItems.Any(t => t.CreateDto.ExpirationDate.HasValue && t.CreateDto.ExpirationDate.Value.Date < DateTime.UtcNow.Date))
-        {
-            warningText = Localizer["ExpirationDateCannotBeInPast"];
-            return;
-        }
-        
-        var dtosToSubmit = _transferItems.Select(t => t.CreateDto).ToList();
-        
-        await ItemsCreated.InvokeAsync(dtosToSubmit);
-    }
+        warning = transferItems.Any(t => t.Item.ExpirationDate < DateTime.Today) ? Localizer["ExpirationDateCannotBeInPast"] : null;
+        if (warning is not null) return;
 
-    public void Dispose()
-    {
-        _warningTokenSource?.Cancel();
-        _warningTokenSource?.Dispose();
+        isSaving = true;
+        await ItemsCreated.InvokeAsync(transferItems.Select(t => t.Item).ToList());
+        isSaving = false;
     }
 }
