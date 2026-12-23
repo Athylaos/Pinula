@@ -1,0 +1,86 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<div class="dialog-columns">
+    <div class="dialog-field">
+        <label for="mp-date">@Localizer["Date"]</label>
+        <input id="mp-date" type="date" @bind="Model.Date" />
+    </div>
+    <div class="dialog-field">
+        <label for="mp-type">@Localizer["MealTime"]</label>
+        <select id="mp-type" @bind="Model.MealType">
+            @foreach (var type in Enum.GetValues<MealType>())
+            {
+                <option value="@type">@Localizer[type.ToString()]</option>
+            }
+        </select>
+    </div>
+</div>
+
+<div class="dialog-field">
+    <span class="dialog-field-label">@Localizer["WhoIsEating"]</span>
+    <div class="meal-eaters">
+        @foreach (var member in Members)
+        {
+            var isSelected = Model.UserIds.Contains(member.Id);
+            <button type="button" @key="member.Id" class="meal-eater @(isSelected ? "selected" : "")" aria-pressed="@(isSelected ? "true" : "false")"
+                    @onclick="() => Model.ToggleUser(member.Id)">
+                <span class="meal-eater-avatar">
+                    <img src="@member.AvatarUrl" alt="" />
+                    <i class="bi bi-check-lg"></i>
+                </span>
+                @member.Name
+            </button>
+        }
+    </div>
+</div>
+
+<div class="meal-heading">
+    <label class="dialog-field-label" for="mp-servings">@Localizer["Servings"]</label>
+    <div class="stepper">
+        <button type="button" aria-label="@Localizer["FewerServings"]" disabled="@(Model.Servings <= 1)" @onclick="() => Model.SetServings(Model.Servings - 1)">
+            <i class="bi bi-dash-lg"></i>
+        </button>
+        <input id="mp-servings" type="number" min="1" inputmode="numeric" @bind:get="Model.Servings" @bind:set="Model.SetServings" />
+        <button type="button" aria-label="@Localizer["MoreServings"]" @onclick="() => Model.SetServings(Model.Servings + 1)">
+            <i class="bi bi-plus-lg"></i>
+        </button>
+    </div>
+</div>
+
+<section class="meal-ingredients @(IsLoadingIngredients ? "is-loading" : "")">
+    <div class="meal-heading">
+        <h3 class="dialog-field-label">@Localizer["Ingredients"]</h3>
+        <button type="button" class="dialog-link" @onclick="OnAddIngredient">+ @Localizer["Add"]</button>
+    </div>
+    @foreach (var item in Model.Ingredients)
+    {
+        <div class="meal-ingredient" @key="item">
+            <input type="number" min="0" step="any" inputmode="decimal" aria-label="@Localizer["Quantity"]: @item.Ingredient.Name"
+                   @bind:get="WithoutTrailingZeros(item.Quantity)" @bind:set="value => Model.SetQuantity(item, value)" />
+            <span class="meal-ingredient-unit">@item.Unit.Name</span>
+            <span class="meal-ingredient-name">
+                @item.Ingredient.Name
+                @if (!string.IsNullOrWhiteSpace(item.Ingredient.Brand))
+                {
+                    <small>@item.Ingredient.Brand</small>
+                }
+            </span>
+            <button type="button" class="dialog-remove" aria-label="@Localizer["Remove"] @item.Ingredient.Name" @onclick="() => Model.Remove(item)">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MealPlanFormModel Model { get; set; } = null!;
+    [Parameter, EditorRequired] public List<UserDisplayDto> Members { get; set; } = [];
+    [Parameter] public bool IsLoadingIngredients { get; set; }
+    [Parameter] public EventCallback OnAddIngredient { get; set; }
+
+    private static decimal WithoutTrailingZeros(decimal quantity) => quantity / 1.0000000000m;
+}
