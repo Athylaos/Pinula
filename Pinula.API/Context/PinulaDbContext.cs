@@ -58,12 +58,21 @@ public partial class PinulaDbContext : DbContext
 
     public virtual DbSet<VerificationCode> VerificationCodes { get; set; }
 
+    public static string? SearchNormalize(string? value) =>
+        throw new NotSupportedException("This method can only be used in database queries.");
+
+    public static string? Translation(Dictionary<string, string> names, string lang) =>
+        throw new NotSupportedException("This method can only be used in database queries.");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         if (Database.IsNpgsql())
         {
             modelBuilder.HasPostgresExtension("pg_trgm");
             modelBuilder.HasPostgresExtension("unaccent");
+            modelBuilder.HasDbFunction(() => SearchNormalize(default)).HasName("search_normalize");
+            modelBuilder.HasDbFunction(() => Translation(default!, default!)).HasName("jsonb_extract_path_text").IsBuiltIn()
+                .HasParameter("names").HasStoreType("jsonb");
         }
 
         modelBuilder.Entity<Category>(entity =>

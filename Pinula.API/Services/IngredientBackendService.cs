@@ -10,11 +10,14 @@ using Pinula.API.Models;
 using Pinula.API.Projections;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
 
 namespace Pinula.API.Services;
 
 public class IngredientBackendService : IIngredientBackendService
 {
+    private const int MaxBaseResults = 10;
+
     private readonly PinulaDbContext _db;
     private readonly ITranslationService _translationService;
     private readonly IImageProcessingService _imageService;
@@ -32,50 +35,37 @@ public class IngredientBackendService : IIngredientBackendService
     {
         var query = _db.Ingredients.AsNoTracking().Where(i => !i.IsDeleted && (i.IsApproved || i.UserId == currentUserId));
 
+        List<Guid> ids;
         if (!string.IsNullOrWhiteSpace(filter.Barcode))
         {
-            query = query.Where(i => i.Barcode == filter.Barcode);
+            ids = await query.Where(i => i.Barcode == filter.Barcode).Select(i => i.Id).Take(filter.Amount).ToListAsync();
         }
-        else if (string.IsNullOrWhiteSpace(filter.SearchTerm))
+        else
         {
-            return new List<IngredientPreviewDto>();
+            var words = IngredientSearch.ParseWords(filter.SearchTerm, lang);
+            if (words.Count == 0) return [];
+
+            var matches = query.WhereMatches(words, lang);
+            ids = await matches.Where(i => i.Type == IngredientType.Base)
+                .OrderByRelevance(words, lang)
+                .Take(Math.Min(MaxBaseResults, filter.Amount))
+                .ToListAsync();
+            ids.AddRange(await matches.Where(i => i.Type == IngredientType.Product)
+                .OrderByRelevance(words, lang)
+                .Take(filter.Amount - ids.Count)
+                .ToListAsync());
         }
 
-        var rawIngredients = await query
+        var ingredients = await _db.Ingredients
             .AsNoTracking()
             .Include(i => i.DefaultUnit)
             .Include(i => i.IngredientUnits)
                 .ThenInclude(iu => iu.Unit)
+            .Where(i => ids.Contains(i.Id))
             .ToListAsync();
 
-        if (string.IsNullOrWhiteSpace(filter.Barcode) && !string.IsNullOrWhiteSpace(filter.SearchTerm))
-        {
-            var searchTokens = filter.SearchTerm
-                .RemoveDiacritics()
-                .ToLowerInvariant()
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-            rawIngredients = rawIngredients
-                .Select(i => new
-                {
-                    Ingredient = i,
-                    NormalizedNames = new[]
-                    {
-                        i.Names.GetValueOrDefault(lang),
-                        i.Names.GetValueOrDefault("en")
-                    }
-                    .Where(name => !string.IsNullOrEmpty(name))
-                    .Select(name => name!.RemoveDiacritics().ToLowerInvariant())
-                    .ToList()
-                })
-                .Where(x => searchTokens.All(token => x.NormalizedNames.Any(name => name.Contains(token))))
-                .OrderByDescending(x => x.NormalizedNames.Any(name => name.StartsWith(searchTokens[0])))
-                .Select(x => x.Ingredient)
-                .ToList();
-        }
-
-        return rawIngredients
-            .Take(filter.Amount)
+        return ingredients
+            .OrderBy(i => ids.IndexOf(i.Id))
             .Select(IngredientProjections.ToPreviewDto(baseUrl, lang).Compile())
             .ToList();
     }

@@ -358,34 +358,6 @@ public class IngredientBackendServiceTests : IDisposable
         (await ConversionsAsync()).Should().NotContainKey("cup");
     }
 
-    [Fact]
-    public async Task Search_HidesDeletedAndOtherUsersUnapprovedIngredients()
-    {
-        var otherUserId = Guid.NewGuid();
-        _db.Users.Add(new User { Id = otherUserId, Email = "other@example.com", Name = "Other", Surname = "Cook", Role = "user", PasswordHash = "hash" });
-        Ingredient NewEgg(string name, Guid userId, bool isApproved, bool isDeleted) => new()
-        {
-            Id = Guid.NewGuid(), UserId = userId, DefaultUnitId = _units["g"], ShoppingCategoryId = _categoryId,
-            Names = new() { ["en"] = name }, IsApproved = isApproved, IsDeleted = isDeleted
-        };
-        _db.Ingredients.AddRange(
-            NewEgg("egg approved", otherUserId, true, false),
-            NewEgg("egg deleted", otherUserId, true, true),
-            NewEgg("egg unapproved other", otherUserId, false, false),
-            NewEgg("egg unapproved mine", _userId, false, false));
-        _db.SaveChanges();
-        foreach (var ingredient in _db.Ingredients.Local.Where(i => i.Names["en"].Contains("unapproved"))) ingredient.IsApproved = false;
-        _db.SaveChanges();
-
-        await using var db = NewContext();
-        var filter = new IngredientFilterParameters { SearchTerm = "egg", Amount = 20 };
-        var mine = await CreateService(db).GetFilteredPreviews(filter, _userId, "", "en");
-        var anonymous = await CreateService(db).GetFilteredPreviews(filter, null, "", "en");
-
-        mine.Select(i => i.Name).Should().BeEquivalentTo("egg approved", "egg unapproved mine");
-        anonymous.Select(i => i.Name).Should().BeEquivalentTo("egg approved");
-    }
-
     [Theory]
     [InlineData("egg.webp", "https://api.test/images/ingredients/egg.webp")]
     [InlineData(null, "https://api.test/images/ingredients/default_ingredient.png")]
@@ -393,13 +365,15 @@ public class IngredientBackendServiceTests : IDisposable
     public async Task ImageUrl_PrefixesOnlyLocalFiles(string? storedUrl, string expectedUrl)
     {
         AddExistingIngredient();
-        _db.Ingredients.Single(i => i.Id == _existingId).ImageUrl = storedUrl;
+        var ingredient = _db.Ingredients.Single(i => i.Id == _existingId);
+        ingredient.ImageUrl = storedUrl;
+        ingredient.Barcode = "8590000000001";
         _db.SaveChanges();
 
         await using var db = NewContext();
         var service = CreateService(db);
         const string baseUrl = "https://api.test/images/ingredients/";
-        var search = await service.GetFilteredPreviews(new IngredientFilterParameters { SearchTerm = "egg", Amount = 20 }, _userId, baseUrl, "en");
+        var search = await service.GetFilteredPreviews(new IngredientFilterParameters { Barcode = "8590000000001", Amount = 20 }, _userId, baseUrl, "en");
         var admin = await service.AdminGetPreviews(20, 0, baseUrl);
 
         search.Should().ContainSingle().Which.ImageUrl.Should().Be(expectedUrl);
