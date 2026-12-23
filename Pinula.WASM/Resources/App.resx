@@ -594,9 +594,6 @@
   <data name="MealTime" xml:space="preserve">
     <value>Meal time</value>
   </data>
-  <data name="RecipeSelectedFromDetailPage" xml:space="preserve">
-    <value>Recipe is selected from details page.</value>
-  </data>
   <data name="SelectFavoriteRecipe" xml:space="preserve">
     <value>Select your favorite recipe</value>
   </data>
@@ -1490,5 +1487,20 @@
   </data>
   <data name="Torch" xml:space="preserve">
     <value>Flashlight</value>
+  </data>
+  <data name="FewerServings" xml:space="preserve">
+    <value>Fewer servings</value>
+  </data>
+  <data name="MoreServings" xml:space="preserve">
+    <value>More servings</value>
+  </data>
+  <data name="SelectRecipeWarning" xml:space="preserve">
+    <value>Select a recipe.</value>
+  </data>
+  <data name="SelectEaterWarning" xml:space="preserve">
+    <value>Select who is eating.</value>
+  </data>
+  <data name="RecipeNotLoaded" xml:space="preserve">
+    <value>The recipe could not be loaded. Select it again.</value>
   </data>
 </root>

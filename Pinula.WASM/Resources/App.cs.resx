@@ -594,9 +594,6 @@
   <data name="MealTime" xml:space="preserve">
     <value>Čas jídla</value>
   </data>
-  <data name="RecipeSelectedFromDetailPage" xml:space="preserve">
-    <value>Recept je vybrán ze stránky podrobností.</value>
-  </data>
   <data name="SelectFavoriteRecipe" xml:space="preserve">
     <value>Vyberte svůj oblíbený recept</value>
   </data>
@@ -1490,5 +1487,20 @@
   </data>
   <data name="Torch" xml:space="preserve">
     <value>Přisvítit</value>
+  </data>
+  <data name="FewerServings" xml:space="preserve">
+    <value>Méně porcí</value>
+  </data>
+  <data name="MoreServings" xml:space="preserve">
+    <value>Více porcí</value>
+  </data>
+  <data name="SelectRecipeWarning" xml:space="preserve">
+    <value>Vyberte recept.</value>
+  </data>
+  <data name="SelectEaterWarning" xml:space="preserve">
+    <value>Vyberte, kdo bude jíst.</value>
+  </data>
+  <data name="RecipeNotLoaded" xml:space="preserve">
+    <value>Recept se nepodařilo načíst. Vyberte ho znovu.</value>
   </data>
 </root>

@@ -1,50 +1,25 @@
-﻿@using Pinula.Shared.DTOs
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
 @using Pinula.Shared.Enums
 @using Pinula.Shared.Interface
-@using Microsoft.Extensions.Localization
 @using Pinula.WASM.Services
 @inject IRecipeApiClient RecipeApiClient
 @inject IStringLocalizer<App> Localizer
 
-<div class="modal-overlay" @onclick="Cancel">
-    <div class="glass-modal plan-meal-modal" @onclick:stopPropagation>
-        <div class="modal-header">
-            <img src="images/icons/calendar.png" alt="calendar" style="filter: invert(1); width:30px; height:30px; margin-right:10px;" />
-            <h2 style="display:inline-block">@Localizer["AddToPlan"]</h2>
-            <button class="close-modal-btn" @onclick="Cancel">&times;</button>
-        </div>
-
-        <div class="modal-body">
-            <div class="row">
-                <div class="modal-section col-6">
-                    <label class="section-label">@Localizer["Date"]</label>
-                    <input type="date" @bind="PlanDate" class="modal-input" />
-                </div>
-                <div class="modal-section col-6">
-                    <label class="section-label">@Localizer["MealTime"]</label>
-                    <select @bind="SelectedMealType" class="modal-input">
-                        @foreach (var type in Enum.GetValues<MealType>())
-                        {
-                            <option value="@type">@Localizer[type.ToString()]</option>
-                        }
-                    </select>
-                </div>
-            </div>
-
-            <div class="modal-section">
-                <label class="section-label">@Localizer["Recipe"]</label>
-                @if (PreselectedRecipeId.HasValue)
+<Dialog Title="@Localizer["AddToPlan"]" Icon="calendar.png" Narrow="true" OnClose="OnCancel">
+    <ChildContent>
+        <div class="dialog-form">
+            <div class="dialog-field">
+                @if (PreselectedRecipeId is not null)
                 {
-                    <div class="preselected-recipe-card">
-                        <div class="recipe-info">
-                            <span>@Localizer["RecipeSelectedFromDetailPage"]</span>
-                        </div>
-                    </div>
+                    <span class="dialog-field-label">@Localizer["Recipe"]</span>
+                    <strong class="meal-recipe">@recipeTitle</strong>
                 }
                 else
                 {
-                    <select @bind="SelectedRecipeId" class="modal-input">
-                        <option value="">-- @Localizer["SelectFavoriteRecipe"] --</option>
+                    <label for="mp-recipe">@Localizer["Recipe"]</label>
+                    <select id="mp-recipe" @bind:get="recipeId" @bind:set="SelectRecipeAsync">
+                        <option value="">@Localizer["SelectFavoriteRecipe"]</option>
                         @foreach (var recipe in FvRecipes)
                         {
                             <option value="@recipe.Id">@recipe.Title</option>
@@ -52,222 +27,89 @@
                     </select>
                 }
             </div>
-
-            <div class="modal-section">
-                <div class="section-header-flex">
-                    <label class="section-label">@Localizer["WhoIsEating"]</label>
-                    <div class="servings-selector">
-                        <label>@Localizer["Servings"]:</label>
-                        <input type="number" min="1" @bind="Servings" class="input-servings" />
-                    </div>
-                </div>
-
-                <div class="eaters-selection">
-                    @foreach (var member in GroupMembers)
-                    {
-                        var isSelected = SelectedUsers.Contains(member.Id);
-                        <div class="eater-avatar-wrapper @(isSelected ? "selected" : "")" @onclick="() => ToggleUser(member.Id)">
-                            <img src="@member.AvatarUrl" alt="@member.Name" class="eater-avatar" />
-                            @if (isSelected)
-                            {
-                                <div class="eater-check"><i class="fas fa-check"></i></div>
-                            }
-                        </div>
-                    }
-                </div>
-            </div>
-            
-            <div class="modal-section">
-                <div class="servings-selector">
-                    <label class="section-label section-label-block">@Localizer["Ingredients"]:</label>
-                    <div class="flex-spacer"></div>
-                    <button class="btn-icon-add" style="margin-bottom: 12px" @onclick="() => ToggleAddIngredientPopup()">
-                        + @Localizer["Add"]
-                    </button>
-                </div>
-                @foreach (var ing in MealPlanIngredients)
-                {
-                    <div class="ingredient-row">
-                        <input type="number" class="custom-input qty" @bind="@ing.Quantity"/>
-                        <span class="unit">@ing.Unit.Name</span>
-                        <span class="name">@ing.Ingredient.Name</span>
-                        <button type="button" class="btn-delete-mp" @onclick="() => RemoveIngredient(ing)">✕</button>
-                    </div>
-                }
-            </div>
-            
+            <MealPlanForm Model="model" Members="GroupMembers" IsLoadingIngredients="isLoading" OnAddIngredient="() => pickerVisible = true" />
         </div>
-        
-        <div class="modal-footer">
-            <button class="btn-cancel-mp" @onclick="Cancel">@Localizer["Cancel"]</button>
-            <button class="btn-accent" disabled="@(!IsValid)" @onclick="ConfirmSave">
-                @Localizer["SavePlan"]
-            </button>
-        </div>
-    </div>
-</div>
+    </ChildContent>
+    <Footer>
+        @if (warning is not null)
+        {
+            <p class="dialog-warning" role="alert">@warning</p>
+        }
+        <button type="button" class="dialog-submit" disabled="@(isSaving || isLoading)" @onclick="SaveAsync">@Localizer["SavePlan"]</button>
+    </Footer>
+</Dialog>
 
-<AddIngredientPopup IsVisible="showIngredientPopup"
-                    OnIngredientAdded="HandleNewIngredient"
-                    OnClose="() => showIngredientPopup = false" />
+<AddIngredientPopup IsVisible="pickerVisible" OnIngredientAdded="model.Add" OnClose="() => pickerVisible = false" />
 
 @code {
     [Parameter] public DateOnly? PreselectedDate { get; set; }
     [Parameter] public MealType? PreselectedMealType { get; set; }
     [Parameter] public Guid? PreselectedRecipeId { get; set; }
-    [Parameter] public List<UserDisplayDto> GroupMembers { get; set; } = new();
-    [Parameter] public GroupDetailDto GroupDetail { get; set; }
-    [Parameter] public List<RecipePreviewDto> FvRecipes { get; set; } = new();
+    [Parameter] public List<UserDisplayDto> GroupMembers { get; set; } = [];
+    [Parameter, EditorRequired] public GroupDetailDto GroupDetail { get; set; } = null!;
+    [Parameter] public List<RecipePreviewDto> FvRecipes { get; set; } = [];
     [Parameter] public EventCallback<MealPlanCreateDto> OnSave { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    private DateOnly PlanDate = DateOnly.FromDateTime(DateTime.Today);
-    private MealType SelectedMealType = MealType.Lunch;
-    private Guid? _selectedRecipeId;
-    public Guid? SelectedRecipeId
-    {
-        get => _selectedRecipeId;
-        set
-        {
-            if (_selectedRecipeId != value)
-            {
-                _selectedRecipeId = value;
-
-                LoadRecipeIngredients();
-            }
-        }
-    }
-
-    private Dictionary<RecipeIngredientDisplayDto, decimal> IngredientQuantityPerServing { get; set; } = new();
-    private int _servings = 1;
-
-    private int Servings
-    {
-        get => _servings;
-        set
-        {
-            if (_servings == value || value <= 0 || _servings <= 0) return;
-            
-            _servings = value;
-            
-            foreach (var ingredient in MealPlanIngredients)
-            {
-                ingredient.Quantity = HelperService.FormatSmart(IngredientQuantityPerServing[ingredient]*_servings, ingredient.Unit.Code);;
-            }
-        }
-    }
-    
-    private HashSet<Guid> SelectedUsers = new();
-    private RecipeDetailsDto? RecipeDetailsDto;
-    private List<RecipeIngredientDisplayDto> MealPlanIngredients = new();
-
-    private async Task LoadRecipeIngredients()
-    {
-        RecipeDetailsDto = await RecipeApiClient.GetRecipeDetailsAsync(SelectedRecipeId.Value);
-        MealPlanIngredients.Clear();
-        foreach (var ing in RecipeDetailsDto.RecipeIngredients)
-        {
-            var newMP = new RecipeIngredientDisplayDto()
-            {
-                ConversionFactor = ing.ConversionFactor,
-                Unit = new()
-                {
-                    Id = ing.UnitId,
-                    Name = ing.UnitName,
-                    Code = ing.UnitCode
-                },
-                Ingredient = new()
-                {
-                    Id = ing.IngredientId,
-                    Name = ing.IngredientName,
-                },
-            };
-            
-            var perServingQty = ing.Quantity / RecipeDetailsDto.ServingsAmount;
-            IngredientQuantityPerServing[newMP] = perServingQty;
-            
-            newMP.Quantity = HelperService.FormatSmart(perServingQty * _servings, newMP.Unit.Code);
-
-            MealPlanIngredients.Add(newMP);
-        }
-        StateHasChanged();
-    }
+    private readonly MealPlanFormModel model = new();
+    private Guid? recipeId;
+    private string? recipeTitle;
+    private string? warning;
+    private bool isLoading;
+    private bool isSaving;
+    private bool pickerVisible;
 
     protected override async Task OnInitializedAsync()
     {
-        if (PreselectedDate.HasValue) PlanDate = PreselectedDate.Value;
-        if (PreselectedMealType.HasValue) SelectedMealType = PreselectedMealType.Value;
-        if (PreselectedRecipeId.HasValue) SelectedRecipeId = PreselectedRecipeId.Value;
-        await LoadData();
-        foreach (var member in GroupMembers)
+        model.Date = PreselectedDate ?? model.Date;
+        model.MealType = PreselectedMealType ?? model.MealType;
+        model.UserIds.UnionWith(GroupMembers.Select(m => m.Id));
+        model.SetServings(Math.Max(GroupMembers.Count, 1));
+
+        if (PreselectedRecipeId is not null) await SelectRecipeAsync(PreselectedRecipeId);
+    }
+
+    private async Task SelectRecipeAsync(Guid? id)
+    {
+        recipeId = id;
+        warning = null;
+        model.LoadIngredients([], 1);
+        isLoading = id is not null;
+        if (id is null) return;
+
+        var recipe = await RecipeApiClient.GetRecipeDetailsAsync(id.Value);
+        if (recipeId != id) return;
+
+        isLoading = false;
+        if (recipe is null)
         {
-            SelectedUsers.Add(member.Id);
+            recipeId = null;
+            warning = Localizer["RecipeNotLoaded"];
+            return;
         }
-        Servings = SelectedUsers.Count > 0 ? SelectedUsers.Count : 1;
+
+        recipeTitle = recipe.Title;
+        model.LoadIngredients(recipe.RecipeIngredients, recipe.ServingsAmount);
     }
 
-    private async Task LoadData()
+    private async Task SaveAsync()
     {
-        FvRecipes = await RecipeApiClient.GetFilteredRecipePreviewsAsync(new RecipeFilterParameters { OnlyFavorites = true, Amount = 50 }, null);
-    
-        if (PreselectedRecipeId.HasValue)
-        {
-            await LoadRecipeIngredients();
-        }
-    }
+        warning = recipeId is null ? Localizer["SelectRecipeWarning"]
+            : model.UserIds.Count == 0 ? Localizer["SelectEaterWarning"]
+            : null;
+        if (warning is not null) return;
 
-    private void ToggleUser(Guid userId)
-    {
-        if (SelectedUsers.Contains(userId))
-            SelectedUsers.Remove(userId);
-        else
-            SelectedUsers.Add(userId);
-
-        Servings = SelectedUsers.Count > 0 ? SelectedUsers.Count : 1;
-    }
-
-    private bool IsValid => SelectedRecipeId.HasValue && SelectedUsers.Any() && Servings > 0;
-
-    private async Task ConfirmSave()
-    {
-        if (!IsValid) return;
-
-        var dto = new MealPlanCreateDto
+        isSaving = true;
+        await OnSave.InvokeAsync(new MealPlanCreateDto
         {
             GroupId = GroupDetail.Id,
-            Date = PlanDate,
-            MealType = SelectedMealType,
-            RecipeId = SelectedRecipeId.Value,
-            Servings = Servings,
-            UsersId = SelectedUsers.ToList(),
-            Ingredients = MealPlanIngredients
-        };
-
-        await OnSave.InvokeAsync(dto);
-    }
-    
-    private void RemoveIngredient(RecipeIngredientDisplayDto ing)
-    {
-        MealPlanIngredients.Remove(ing);
-        IngredientQuantityPerServing.Remove(ing);
-    }
-
-    private async Task Cancel() => await OnCancel.InvokeAsync();
-
-
-    bool showIngredientPopup = false;
-    private void ToggleAddIngredientPopup()
-    {
-        if (SelectedRecipeId.HasValue)
-        {
-            showIngredientPopup = !showIngredientPopup;          
-        }
-    }
-
-    private async Task HandleNewIngredient(RecipeIngredientDisplayDto ingredient)
-    {
-        MealPlanIngredients.Add(ingredient);
-        IngredientQuantityPerServing.Add(ingredient, ingredient.Quantity/Servings);
+            Date = model.Date,
+            MealType = model.MealType,
+            RecipeId = recipeId!.Value,
+            Servings = model.Servings,
+            UsersId = model.UserIds.ToList(),
+            Ingredients = model.Ingredients
+        });
+        isSaving = false;
     }
 }
-

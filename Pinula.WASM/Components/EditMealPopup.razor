@@ -1,254 +1,92 @@
-﻿@using Pinula.Shared.DTOs
-@using Pinula.Shared.Enums
 @using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
 @using Pinula.WASM.Services
-@inject IStringLocalizer<App> Localizer 
+@inject IStringLocalizer<App> Localizer
 
 @if (IsVisible)
 {
-    <div class="modal-overlay">
-        <div class="glass-modal plan-meal-modal">
-
-            <div class="modal-header">
-                <img src="images/icons/calendar.png" style="filter: invert(1); width:30px; height:30px; margin-right:10px;" />
-                <h2 style="display:inline-block">@Localizer["EditMealPlan"]</h2>
-                <button class="close-modal-btn" @onclick="Close">&times;</button>
+    <Dialog Title="@Localizer["EditMealPlan"]" Icon="calendar.png" Narrow="true" OnClose="CloseAsync">
+        <ChildContent>
+            <div class="dialog-form">
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["Recipe"]</span>
+                    <strong class="meal-recipe">@mealPlan.RecipeName</strong>
+                </div>
+                <MealPlanForm Model="model" Members="AllGroupMembers" OnAddIngredient="() => pickerVisible = true" />
             </div>
-
-            <div class="modal-body">
-                <div class="preselected-recipe-card modal-spacer-md">
-                    <div class="recipe-info">
-                        <div>
-                            <small class="recipe-label-sub">@Localizer["Recipe"]</small>
-                            <span>@RecipeName</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="form-row-2 modal-spacer-md">
-                    <div class="modal-section">
-                        <label class="section-label">@Localizer["Date"]</label>
-                        <input type="date" class="modal-input" @bind="EditDate" />
-                    </div>
-                    <div class="modal-section">
-                        <label class="section-label">@Localizer["MealTime"]</label>
-                        <select class="modal-input" @bind="EditMealType">
-                            @foreach (var type in Enum.GetValues<MealType>())
-                            {
-                                <option value="@type">@Localizer[type.ToString()]</option>
-                            }
-                        </select>
-                    </div>
-                </div>
-
-                <div class="section-header-flex modal-spacer-sm">
-                    <label class="section-label">@Localizer["Servings"]</label>
-                    <div class="servings-selector">
-                        <input type="number" min="1" max="20" class="input-servings" @bind="Servings" />
-                        <span>@Localizer["Portions"]</span>
-                    </div>
-                </div>
-
-                <div class="modal-section modal-spacer-top-lg">
-                    <label class="section-label section-label-block">@Localizer["WhoIsEating"]</label>
-                    <div class="eaters-selection">
-                        @foreach (var member in AllGroupMembers)
-                        {
-                            var isSelected = SelectedUserIds.Contains(member.Id);
-                            <div class="eater-avatar-wrapper @(isSelected ? "selected" : "")"
-                                 @onclick="() => ToggleUser(member.Id)"
-                                 title="@member.Name @member.Surname">
-                                <img src="@member.AvatarUrl" class="eater-avatar" alt="@member.Name" />
-                                @if (isSelected)
-                                {
-                                    <div class="eater-check">
-                                        <i class="fa-check"></i>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    </div>
-                </div>
-                
-                <div class="modal-section">
-                    <div class="servings-selector">
-                        <label class="section-label section-label-block">@Localizer["Ingredients"]:</label>
-                        <div class="flex-spacer"></div>
-                        <button class="btn-icon-add" style="margin-bottom: 12px" @onclick="() => ToggleAddIngredientPopup()">
-                            + @Localizer["Add"]
-                        </button>
-                    </div>
-                    @foreach (var ing in MealPlanIngredients)
-                    {
-                        <div class="ingredient-row">
-                            <input type="number" class="custom-input qty" @bind="@ing.Quantity"/>
-                            <span class="unit">@ing.Unit.Name</span>
-                            <span class="name">@ing.Ingredient.Name</span>
-                            <button type="button" class="btn-delete-mp" @onclick="() => RemoveIngredient(ing)">✕</button>
-                        </div>
-                    }
-                </div>
+        </ChildContent>
+        <Footer>
+            @if (warning is not null)
+            {
+                <p class="dialog-warning" role="alert">@warning</p>
+            }
+            <div class="dialog-field-row">
+                <button type="button" class="dialog-danger" disabled="@isSaving" @onclick="DeleteAsync">@Localizer["DeleteFromPlan"]</button>
+                <button type="button" class="dialog-submit" disabled="@isSaving" @onclick="SaveAsync">@Localizer["SaveChanges"]</button>
             </div>
-            
+        </Footer>
+    </Dialog>
 
-            <div class="modal-footer">
-                <button type="button" class="btn-delete-mp" @onclick="HandleDelete">@Localizer["DeleteFromPlan"]</button>
-                <div class="flex-spacer"></div>
-                <button type="button" class="btn-accent" @onclick="HandleSave" disabled="@(!SelectedUserIds.Any())">@Localizer["SaveChanges"]</button>
-            </div>
-        </div>
-    </div>
-
-    <AddIngredientPopup IsVisible="showIngredientPopup"
-                        OnIngredientAdded="HandleNewIngredient"
-                        OnClose="() => showIngredientPopup = false" />
+    <AddIngredientPopup IsVisible="pickerVisible" OnIngredientAdded="model.Add" OnClose="() => pickerVisible = false" />
 }
 
 @code {
     [Parameter] public bool IsVisible { get; set; }
-    [Parameter] public List<UserDisplayDto> AllGroupMembers { get; set; } = new();
-
+    [Parameter] public List<UserDisplayDto> AllGroupMembers { get; set; } = [];
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<MealPlanUpdateDto> OnSave { get; set; }
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
 
-    private MealPlanPreviewDto MealPlan { get; set; } = new();
-    private Guid MealPlanId { get; set; }
-    private string RecipeName { get; set; } = string.Empty;
-    private DateOnly EditDate { get; set; }
-    private MealType EditMealType { get; set; }
-    private HashSet<Guid> SelectedUserIds { get; set; } = new();
-    private List<RecipeIngredientDisplayDto> MealPlanIngredients = new();
-    
-    private Dictionary<RecipeIngredientDisplayDto, decimal> IngredientQuantityPerServing { get; set; } = new();
-    private int _servings = 1;
+    private MealPlanPreviewDto mealPlan = new();
+    private MealPlanFormModel model = new();
+    private string? warning;
+    private bool isSaving;
+    private bool pickerVisible;
 
-    public int Servings
+    public void Open(MealPlanPreviewDto plan)
     {
-        get => _servings;
-        set
-        {
-            if (value <= 0 || _servings == value) return;
-            
-            _servings = value;
-            RecalculateIngredients();
-        }
-    }
+        mealPlan = plan;
+        model = new MealPlanFormModel { Date = plan.Date, MealType = plan.MealType };
+        model.UserIds.UnionWith(plan.UsersPreviews.Select(u => u.Id));
+        model.SetServings(Math.Max(plan.Servings, 1));
+        model.LoadIngredients(plan.Ingredients, plan.Servings);
 
-    private void RecalculateIngredients()
-    {
-        foreach (var ingredient in MealPlanIngredients)
-        {
-            if (IngredientQuantityPerServing.TryGetValue(ingredient, out var baseQty))
-            {
-                ingredient.Quantity = HelperService.FormatSmart(baseQty * _servings, ingredient.Unit?.Code);
-            }
-        }
-    }
-
-    public void Open(MealPlanPreviewDto mealPlan)
-    {
-        MealPlan = mealPlan;
-        MealPlanId = mealPlan.Id;
-        RecipeName = mealPlan.RecipeName;
-        EditDate = mealPlan.Date;
-        EditMealType = mealPlan.MealType;
-        
-        _servings = mealPlan.Servings > 0 ? mealPlan.Servings : 1;
-        SelectedUserIds = mealPlan.UsersPreviews.Select(u => u.Id).ToHashSet();
-        
-        MealPlanIngredients.Clear();
-        IngredientQuantityPerServing.Clear();
-
-        var baseServings = _servings;
-
-        foreach (var ing in mealPlan.Ingredients)
-        {
-            var newMP = new RecipeIngredientDisplayDto()
-            {
-                ConversionFactor = ing.ConversionFactor,
-                Unit = new()
-                {
-                    Id = ing.UnitId,
-                    Name = ing.UnitName,
-                    Code = ing.UnitCode
-                },
-                Ingredient = new()
-                {
-                    Id = ing.IngredientId,
-                    Name = ing.IngredientName,
-                },
-            };
-            
-            var perServingQty = ing.Quantity / baseServings;
-            IngredientQuantityPerServing[newMP] = perServingQty;
-            
-            newMP.Quantity = HelperService.FormatSmart(perServingQty * _servings, newMP.Unit.Code);
-
-            MealPlanIngredients.Add(newMP);
-        }
-
+        warning = null;
+        pickerVisible = false;
         IsVisible = true;
         StateHasChanged();
     }
 
-    private async Task Close()
+    private Task CloseAsync()
     {
         IsVisible = false;
-        await OnClose.InvokeAsync();
+        return OnClose.InvokeAsync();
     }
 
-    private void ToggleUser(Guid userId)
+    private async Task SaveAsync()
     {
-        if (SelectedUserIds.Contains(userId))
-            SelectedUserIds.Remove(userId);
-        else
-            SelectedUserIds.Add(userId);
-        
-        Servings = SelectedUserIds.Count > 0 ? SelectedUserIds.Count : 1;
-    }
+        warning = model.UserIds.Count == 0 ? Localizer["SelectEaterWarning"] : null;
+        if (warning is not null) return;
 
-    private async Task HandleSave()
-    {
-        var updateModel = new MealPlanUpdateDto
+        isSaving = true;
+        await OnSave.InvokeAsync(new MealPlanUpdateDto
         {
-            Id = MealPlanId,
-            Date = EditDate,
-            MealType = EditMealType,
-            Servings = Servings,
-            UsersIds = SelectedUserIds.ToList(),
-            Ingredients = MealPlanIngredients
-        };
-
-        await OnSave.InvokeAsync(updateModel);
+            Id = mealPlan.Id,
+            Date = model.Date,
+            MealType = model.MealType,
+            Servings = model.Servings,
+            UsersIds = model.UserIds.ToList(),
+            Ingredients = model.Ingredients
+        });
+        isSaving = false;
         IsVisible = false;
     }
 
-    private async Task HandleDelete()
+    private async Task DeleteAsync()
     {
-        await OnDelete.InvokeAsync(MealPlanId);
+        isSaving = true;
+        await OnDelete.InvokeAsync(mealPlan.Id);
+        isSaving = false;
         IsVisible = false;
-    }
-    
-    private void RemoveIngredient(RecipeIngredientDisplayDto ing)
-    {
-        MealPlanIngredients.Remove(ing);
-        IngredientQuantityPerServing.Remove(ing);
-    }
-    
-    bool showIngredientPopup = false;
-    private void ToggleAddIngredientPopup()
-    {
-        showIngredientPopup = !showIngredientPopup;          
-    }
-
-    private Task HandleNewIngredient(RecipeIngredientDisplayDto ingredient)
-    {
-        MealPlanIngredients.Add(ingredient);
-        
-        var perServing = Servings > 0 ? ingredient.Quantity / Servings : ingredient.Quantity;
-        IngredientQuantityPerServing[ingredient] = perServing;
-
-        return Task.CompletedTask;
     }
 }
