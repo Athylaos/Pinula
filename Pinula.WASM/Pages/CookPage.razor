@@ -46,14 +46,20 @@
                         <ul class="recipe-ingredient-list">
                             @foreach (var ing in mealPlan.Ingredients)
                             {
-                                var isChecked = checkedIngredients.Contains(ing.IngredientName);
+                                var isChecked = checkedIngredients.Contains((ing.IngredientId, ing.UnitId));
 
                                 <li class="ingredient-item @(isChecked ? "is-checked" : "")" 
-                                    @onclick="() => ToggleIngredient(ing.IngredientName)">
+                                    @onclick="() => ToggleIngredient((ing.IngredientId, ing.UnitId))">
 
                                     <div class="ing-left">
                                         <input type="checkbox" class="custom-checkbox ing-checkbox" checked="@isChecked" />
-                                        <span class="ing-name">@ing.IngredientName</span>
+                                        <span class="ing-name">
+                                            @ing.IngredientName
+                                            @if (!string.IsNullOrWhiteSpace(ing.Brand))
+                                            {
+                                                <small class="ingredient-brand">@ing.Brand</small>
+                                            }
+                                        </span>
                                     </div>
 
                                     <div class="ing-right-col">
@@ -114,7 +120,7 @@
     private string statusMsg = string.Empty;
     
     private int currentActiveStep = 1;
-    private HashSet<string> checkedIngredients = new();
+    private readonly HashSet<(Guid IngredientId, Guid UnitId)> checkedIngredients = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -218,16 +224,9 @@
         return "step-future";
     }
 
-    private void ToggleIngredient(string ingredientName)
+    private void ToggleIngredient((Guid IngredientId, Guid UnitId) ingredient)
     {
-        if (checkedIngredients.Contains(ingredientName))
-        {
-            checkedIngredients.Remove(ingredientName);
-        }
-        else
-        {
-            checkedIngredients.Add(ingredientName);
-        }
+        if (!checkedIngredients.Remove(ingredient)) checkedIngredients.Add(ingredient);
     }
     
     private string GetStockBadgeClass(decimal requiredQty, decimal? inventoryQty)

@@ -717,6 +717,7 @@ html, * {
     }
 
 .custom-checkbox {
+    flex-shrink: 0;
     appearance: none;
     width: 22px;
     height: 22px;
@@ -1583,8 +1584,11 @@ html, * {
     }
 
     .ingredient-row .unit {
-        width: 60px;
+        flex: none;
+        width: 72px;
         font-family: 'Nunito', sans-serif;
+        font-size: 0.9rem;
+        line-height: 1.2;
     }
 
     .ingredient-row .name {
@@ -2390,9 +2394,15 @@ select.custom-select {
     font-weight: 600;
     font-size: 0.95rem;
     color: var(--text-porcelain);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.ingredient-brand {
+    display: block;
+    color: var(--accent-green);
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
 .ing-right {
@@ -4265,6 +4275,16 @@ select.custom-select {
     flex-direction: column;
     gap: 5px;
     align-items: flex-end;
+}
+
+@media (max-width: 480px) {
+    .ing-right-col {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding-left: 42px;
+    }
 }
 
 .ing-stock-badge.stock-none {

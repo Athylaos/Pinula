@@ -186,7 +186,13 @@
                             <li class="ingredient-item @(isEnough ? "in-stock" : isPartial ? "partial-stock" : "")">
                                 <div class="ing-left">
                                     <input type="checkbox" class="custom-checkbox" checked="@isEnough" disabled />
-                                    <span class="ing-name">@ing.IngredientName</span>
+                                    <span class="ing-name">
+                                        @ing.IngredientName
+                                        @if (!string.IsNullOrWhiteSpace(ing.Brand))
+                                        {
+                                            <small class="ingredient-brand">@ing.Brand</small>
+                                        }
+                                    </span>
                                 </div>
 
                                 <div class="ing-right">

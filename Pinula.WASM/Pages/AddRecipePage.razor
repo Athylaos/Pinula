@@ -134,6 +134,10 @@
                             <span class="unit">@ing.Unit.Name</span>
                             <span class="name">
                                 @ing.Ingredient.Name
+                                @if (!string.IsNullOrWhiteSpace(ing.Ingredient.Brand))
+                                {
+                                    <small class="ingredient-brand">@ing.Ingredient.Brand</small>
+                                }
                             </span>
                             <button type="button" class="btn-delete" @onclick="() => RemoveIngredient(ing)">✕</button>
                         </div>
@@ -265,7 +269,7 @@
                 Ingredients = existingRecipe.RecipeIngredients.Select(ingDto => new RecipeIngredientDisplayDto
                 {
                     Quantity = ingDto.Quantity,
-                    Ingredient = new(){Id = ingDto.IngredientId, Name = ingDto.IngredientName, SelectedUnit = new() {Name = ingDto.UnitName } },
+                    Ingredient = new(){Id = ingDto.IngredientId, Name = ingDto.IngredientName, Brand = ingDto.Brand, SelectedUnit = new() {Name = ingDto.UnitName } },
                     Unit = new() { Name = ingDto.UnitName, Id = ingDto.UnitId }
                 }).ToList();
                 RecipeSteps = existingRecipe.RecipeSteps.OrderBy(s => s.StepNumber).ToList();
