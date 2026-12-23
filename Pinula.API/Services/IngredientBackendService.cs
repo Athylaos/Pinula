@@ -43,8 +43,6 @@ public class IngredientBackendService : IIngredientBackendService
         else
         {
             var words = IngredientSearch.ParseWords(filter.SearchTerm, lang);
-            if (words.Count == 0) return [];
-
             var matches = query.WhereMatches(words, lang);
             ids = await matches.Where(i => i.Type == IngredientType.Base)
                 .OrderByRelevance(words, lang)

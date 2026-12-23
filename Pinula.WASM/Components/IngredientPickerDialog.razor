@@ -1,0 +1,196 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
+@using Pinula.Shared.Interface
+@implements IDisposable
+@inject IIngredientApiClient IngredientApiClient
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Title" OnClose="OnClose" Footer="@(selected is null ? null : SelectionForm)">
+    <Toolbar>
+        <div class="ingredient-search">
+            <i class="bi bi-search ingredient-search-icon"></i>
+            <input type="search" autocomplete="off" enterkeyhint="search"
+                   placeholder="@Localizer["SearchIngredientOrBrand"]"
+                   aria-label="@Localizer["SearchIngredientOrBrand"]"
+                   value="@searchText" @oninput="HandleSearchAsync" />
+            @if (isLoading)
+            {
+                <span class="ingredient-search-spinner" role="status" aria-label="@Localizer["SearchingForIngredients"]"></span>
+            }
+        </div>
+    </Toolbar>
+    <ChildContent>
+        <div class="ingredient-results @(isLoading ? "is-loading" : "")">
+            @if (results is null)
+            {
+                <div class="ingredient-options">
+                    @for (var i = 0; i < 8; i++)
+                    {
+                        <div class="ingredient-option-placeholder"></div>
+                    }
+                </div>
+            }
+            else if (results.Count == 0)
+            {
+                <div class="ingredient-empty">
+                    <p>@Localizer["NoIngredientFound"]</p>
+                    <button type="button" class="ingredient-create" @onclick="() => createPopupVisible = true">
+                        @Localizer["CreateNewIngredient"]
+                    </button>
+                </div>
+            }
+            else
+            {
+                @foreach (var group in Sections)
+                {
+                    <section>
+                        <h3>@group.Title</h3>
+                        <div class="ingredient-options">
+                            @foreach (var ingredient in group.Items)
+                            {
+                                <button type="button" @key="ingredient.Id" @onclick="() => Select(ingredient)"
+                                        class="ingredient-option @(ingredient.Id == selected?.Id ? "selected" : "")"
+                                        aria-pressed="@(ingredient.Id == selected?.Id ? "true" : "false")">
+                                    <img src="@ingredient.ImageUrl" alt="" loading="lazy"
+                                         onerror="this.onerror=null;this.src='images/icons/food-ingredient.png'" />
+                                    <span class="ingredient-option-text">
+                                        <span class="ingredient-option-name">@ingredient.Name</span>
+                                        @if (!string.IsNullOrWhiteSpace(ingredient.Brand))
+                                        {
+                                            <span class="ingredient-option-brand">@ingredient.Brand</span>
+                                        }
+                                    </span>
+                                    <i class="bi bi-check-lg ingredient-option-check"></i>
+                                </button>
+                            }
+                        </div>
+                    </section>
+                }
+                <button type="button" class="ingredient-create" @onclick="() => createPopupVisible = true">
+                    @Localizer["CreateNewIngredient"]
+                </button>
+            }
+        </div>
+    </ChildContent>
+</Dialog>
+
+<CreateIngredientPopup @bind-IsVisible="createPopupVisible" />
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ConfirmText { get; set; } = string.Empty;
+    [Parameter] public bool ProductsFirst { get; set; }
+    [Parameter] public RenderFragment? ExtraFields { get; set; }
+    [Parameter] public EventCallback<RecipeIngredientDisplayDto> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const int ResultCount = 25;
+    private const int SearchDelayMs = 300;
+
+    private readonly CancellationTokenSource _disposed = new();
+    private int searchVersion;
+
+    private string searchText = string.Empty;
+    private List<IngredientPreviewDto>? results;
+    private IngredientPreviewDto? selected;
+    private Guid selectedUnitId;
+    private decimal? quantity;
+    private bool isLoading;
+    private bool isSaving;
+    private bool showQuantityWarning;
+    private bool createPopupVisible;
+
+    private sealed record Section(string Title, List<IngredientPreviewDto> Items);
+
+    private IEnumerable<Section> Sections
+    {
+        get
+        {
+            var bases = new Section(Localizer["BasicIngredients"], results!.Where(i => i.Type == IngredientType.Base).ToList());
+            var products = new Section(Localizer["Products"], results!.Where(i => i.Type == IngredientType.Product).ToList());
+            Section[] sections = ProductsFirst ? [products, bases] : [bases, products];
+
+            return sections.Where(s => s.Items.Count > 0);
+        }
+    }
+
+    private RenderFragment SelectionForm =>
+        @<form @onsubmit="ConfirmAsync">
+            <p class="ingredient-selection">
+                <strong>@selected.Name</strong>
+                @if (!string.IsNullOrWhiteSpace(selected.Brand))
+                {
+                    <span>@selected.Brand</span>
+                }
+            </p>
+            <div class="ingredient-form">
+                <label>
+                    @Localizer["Quantity"]
+                    <input type="number" step="any" min="0" inputmode="decimal" @bind="quantity" @bind:event="oninput" />
+                </label>
+                <label>
+                    @Localizer["Unit"]
+                    <select @bind="selectedUnitId">
+                        @foreach (var unit in selected.IngredientUnits)
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
+                </label>
+                @ExtraFields
+                <button type="submit" disabled="@isSaving">@ConfirmText</button>
+            </div>
+            @if (showQuantityWarning)
+            {
+                <p class="ingredient-warning" role="alert">@Localizer["EnterQuantity"]</p>
+            }
+        </form>;
+
+    protected override Task OnInitializedAsync() => LoadAsync(++searchVersion);
+
+    private async Task HandleSearchAsync(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+        var version = ++searchVersion;
+
+        await Task.Delay(SearchDelayMs);
+        if (version == searchVersion && !_disposed.IsCancellationRequested) await LoadAsync(version);
+    }
+
+    private async Task LoadAsync(int version)
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        var found = await IngredientApiClient.GetFilteredIngredientPreviewsAsync(new IngredientFilterParameters { Amount = ResultCount, SearchTerm = searchText });
+        if (version != searchVersion) return;
+
+        results = found;
+        isLoading = false;
+    }
+
+    private void Select(IngredientPreviewDto ingredient)
+    {
+        selected = ingredient;
+        showQuantityWarning = false;
+        selectedUnitId = ingredient.IngredientUnits.Any(u => u.Id == ingredient.DefaultUnit.Id)
+            ? ingredient.DefaultUnit.Id
+            : ingredient.IngredientUnits.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        var unit = selected?.IngredientUnits.FirstOrDefault(u => u.Id == selectedUnitId);
+        if (selected is null || unit is null || isSaving) return;
+
+        showQuantityWarning = quantity is not > 0;
+        if (showQuantityWarning) return;
+
+        isSaving = true;
+        await OnConfirm.InvokeAsync(new RecipeIngredientDisplayDto { Ingredient = selected, Unit = unit, Quantity = quantity!.Value });
+        await OnClose.InvokeAsync();
+    }
+
+    public void Dispose() => _disposed.Cancel();
+}

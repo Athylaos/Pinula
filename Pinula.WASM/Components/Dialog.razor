@@ -1,0 +1,34 @@
+@using Microsoft.Extensions.Localization
+@inject IStringLocalizer<App> Localizer
+
+<div class="modal-overlay dialog-overlay">
+    <div class="glass-modal dialog" role="dialog" aria-modal="true" aria-label="@Title">
+        <div class="dialog-header">
+            <h2>@Title</h2>
+            <button type="button" class="dialog-close" aria-label="@Localizer["Close"]" @onclick="OnClose">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        @Toolbar
+
+        <div class="dialog-body">
+            @ChildContent
+        </div>
+
+        @if (Footer is not null)
+        {
+            <div class="dialog-footer">
+                @Footer
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? Toolbar { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+}

@@ -42,6 +42,15 @@ public static partial class IngredientSearch
 
     public static IQueryable<Guid> OrderByRelevance(this IQueryable<Ingredient> query, IReadOnlyList<SearchWord> words, string lang)
     {
+        if (words.Count == 0)
+        {
+            return query
+                .OrderBy(i => i.Source == IngredientSource.OpenFoodFacts && i.Type == IngredientType.Base)
+                .ThenByDescending(i => i.Popularity)
+                .ThenBy(i => i.Id)
+                .Select(i => i.Id);
+        }
+
         var phrase = string.Join(' ', words.Select(w => w.Text));
         var texts = words.Select(w => w.Text).ToArray();
         var stems = words.Select(w => w.Stem).ToArray();

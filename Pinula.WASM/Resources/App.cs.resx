@@ -1308,4 +1308,22 @@
   <data name="AddToShoppingList" xml:space="preserve">
       <value>Přidat na seznam</value>
   </data>
+  <data name="Close" xml:space="preserve">
+    <value>Zavřít</value>
+  </data>
+  <data name="SearchIngredientOrBrand" xml:space="preserve">
+    <value>Hledejte podle názvu nebo značky</value>
+  </data>
+  <data name="BasicIngredients" xml:space="preserve">
+    <value>Suroviny</value>
+  </data>
+  <data name="Products" xml:space="preserve">
+    <value>Produkty</value>
+  </data>
+  <data name="NoIngredientFound" xml:space="preserve">
+    <value>Nic jsme nenašli. Zkuste kratší slovo, nebo si surovinu vytvořte.</value>
+  </data>
+  <data name="EnterQuantity" xml:space="preserve">
+    <value>Zadejte množství větší než 0.</value>
+  </data>
 </root>

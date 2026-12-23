@@ -1308,4 +1308,22 @@
   <data name="AddToShoppingList" xml:space="preserve">
       <value>Add to list</value>
   </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SearchIngredientOrBrand" xml:space="preserve">
+    <value>Search by name or brand</value>
+  </data>
+  <data name="BasicIngredients" xml:space="preserve">
+    <value>Ingredients</value>
+  </data>
+  <data name="Products" xml:space="preserve">
+    <value>Products</value>
+  </data>
+  <data name="NoIngredientFound" xml:space="preserve">
+    <value>Nothing matches. Try a shorter word, or create the ingredient yourself.</value>
+  </data>
+  <data name="EnterQuantity" xml:space="preserve">
+    <value>Enter a quantity greater than 0.</value>
+  </data>
 </root>
