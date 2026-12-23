@@ -81,6 +81,8 @@ public static class ServiceCollectionExtensions
                 FixedWindowPerClient(ctx, 5, TimeSpan.FromMinutes(10)));
             options.AddPolicy(RateLimitPolicies.EmailLookup, ctx =>
                 FixedWindowPerClient(ctx, 10, TimeSpan.FromMinutes(1)));
+            options.AddPolicy(RateLimitPolicies.BarcodeLookup, ctx =>
+                FixedWindowPerClient(ctx, 20, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimitPolicies.General, ctx =>
                 FixedWindowPerClient(ctx, 100, TimeSpan.FromMinutes(1), queueLimit: 2));
         });
@@ -144,10 +146,18 @@ public static class ServiceCollectionExtensions
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", resend.ApiKey);
         });
 
+        services.AddHttpClient<IOpenFoodFactsClient, OpenFoodFactsClient>(client =>
+        {
+            client.BaseAddress = new Uri("https://world.openfoodfacts.org/");
+            client.Timeout = TimeSpan.FromSeconds(8);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Pinula/1.0 (support@pinula.app)");
+        });
+
         services.AddScoped<IGroupLock, PostgresGroupLock>();
         services.AddScoped<IStockAllocationService, StockAllocationService>();
         services.AddScoped<ICategoryBackendService, CategoryBackendService>();
         services.AddScoped<IIngredientBackendService, IngredientBackendService>();
+        services.AddScoped<IBarcodeLookupService, BarcodeLookupService>();
         services.AddScoped<IInventoryBackendService, InventoryBackendService>();
         services.AddScoped<IMealPlanBackendService, MealPlanBackendService>();
         services.AddScoped<IRecipeBackendService, RecipeBackendService>();

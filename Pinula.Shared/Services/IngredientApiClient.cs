@@ -13,32 +13,17 @@ namespace Pinula.Shared.Services
     public class IngredientApiClient : IIngredientApiClient
     {
         private readonly HttpClient _httpClient;
-        private readonly OFFService _offService;
         private readonly ILogger<IngredientApiClient> _logger;
-        private readonly IUnitApiClient _unitApiClient;
-        private readonly ILocalStorage _localStorage;
         private const string BaseUrl = "ingredients";
 
-        public IngredientApiClient(HttpClient httpClient, ILogger<IngredientApiClient> logger, OFFService offservice, IUnitApiClient unitApiClient, ILocalStorage localStorage)
+        public IngredientApiClient(HttpClient httpClient, ILogger<IngredientApiClient> logger)
         {
             _httpClient = httpClient;
             _logger = logger;
-            _offService = offservice;
-            _unitApiClient = unitApiClient;
-            _localStorage = localStorage;
         }
 
-        public async Task<GeneralResponse> CreateIngredientAsync(IngredientCreateDto? ingredientDto, string? barcode, Stream? photoStream, string? photoName, string? contentType)
+        public async Task<GeneralResponse> CreateIngredientAsync(IngredientCreateDto? ingredientDto, Stream? photoStream, string? photoName, string? contentType)
         {
-            if (!string.IsNullOrWhiteSpace(barcode) && ingredientDto == null)
-            {
-                var allLocalUnits = await _unitApiClient.GetAllUnitsAsync();
-                var defaultUnit = allLocalUnits.FirstOrDefault(u => u.Code.ToLower() == "g") ?? allLocalUnits.FirstOrDefault();
-                if (defaultUnit == null) return InvalidDataResponse();
-
-                ingredientDto = await _offService.GetFullIngredientDetailsAsync(barcode, defaultUnit.Id);
-            }
-
             if (ingredientDto == null) return InvalidDataResponse();
 
             using var content = CreateIngredientContent(ingredientDto, photoStream, photoName, contentType);
@@ -47,7 +32,6 @@ namespace Pinula.Shared.Services
 
         public async Task<List<IngredientPreviewDto>> GetFilteredIngredientPreviewsAsync(IngredientFilterParameters filter)
         {
-            string languageCode = await _localStorage.GetStringAsync("culture") ?? "en";
             if (filter.Amount <= 0) filter.Amount = 20;
 
             var queryParams = new List<string>();
@@ -79,36 +63,11 @@ namespace Pinula.Shared.Services
                 _logger.LogError($"Error fetching local ingredients: {ex.Message}");
             }
 
-            /*
-            int remainingAmount = filter.Amount - finalResults.Count;
-
-            if (remainingAmount > 0)
-            {
-                try
-                {
-                    var allLocalUnits = await _unitService.GetAllUnitsAsync();
-
-                    var offFilter = new IngredientFilterParameters
-                    {
-                        SearchTerm = filter.SearchTerm,
-                        Barcode = filter.Barcode,
-                        Amount = remainingAmount
-                    };
-
-                  var offResults = await _offService.SearchPreviewsAsync(offFilter, allLocalUnits, languageCode);
-
-                    finalResults.AddRange(offResults);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError($"Error fetching OFF ingredients: {ex.Message}");
-                }
-            }
-            */
-
-            // Taking ingredients from Open food facts is now disabled, might be reimplemented in the future (mostly for barcode scanning)
             return finalResults.Take(filter.Amount).ToList();
         }
+
+        public Task<BarcodeLookupResponse> LookupBarcodeAsync(string barcode) =>
+            ApiRequest.SendAsync<BarcodeLookupResponse>(() => _httpClient.GetAsync($"{BaseUrl}/barcode/{Uri.EscapeDataString(barcode)}"), _logger, "looking up barcode");
 
         public async Task<List<AdminIngredientPreviewDto>> AdminGetIngredients(int amount, int skip)
         {

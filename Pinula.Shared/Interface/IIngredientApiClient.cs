@@ -4,7 +4,8 @@ namespace Pinula.Shared.Interface
 {
     public interface IIngredientApiClient
     {
-        public Task<GeneralResponse> CreateIngredientAsync(IngredientCreateDto? ingredientDto, string? barcode, Stream? photoStream, string? photoName, string? contentType);
+        public Task<GeneralResponse> CreateIngredientAsync(IngredientCreateDto? ingredientDto, Stream? photoStream, string? photoName, string? contentType);
+        public Task<BarcodeLookupResponse> LookupBarcodeAsync(string barcode);
         public Task<List<IngredientPreviewDto>> GetFilteredIngredientPreviewsAsync(IngredientFilterParameters filter);
 
         public Task<List<AdminIngredientPreviewDto>> AdminGetIngredients(int amount, int skip);

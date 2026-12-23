@@ -363,7 +363,7 @@
 
         if (_selectedPhoto is null)
         {
-            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, null, null, null, null);
+            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, null, null, null);
             if (result.Successful)
             {
                 newIngDto = new();
@@ -378,7 +378,7 @@
         }
         else
         {
-            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, null, _selectedPhoto.OpenReadStream(), _selectedPhoto.Name, _selectedPhoto.ContentType);
+            var result = await IngredientApiClient.CreateIngredientAsync(newIngDto, _selectedPhoto.OpenReadStream(), _selectedPhoto.Name, _selectedPhoto.ContentType);
             if (result.Successful)
             {
                 newIngDto = new();

@@ -33,12 +33,6 @@ builder.Services.AddHttpClient<IUserApiClient, UserApiClient>("CookApi");
 builder.Services.AddHttpClient<IUnitApiClient, UnitApiClient>("CookApi");
 builder.Services.AddHttpClient<IMealPlanApiClient, MealPlanApiClient>("CookApi");
 builder.Services.AddHttpClient<IInventoryApiClient, InventoryApiClient>("CookApi");
-builder.Services.AddHttpClient<OFFService>(client =>
-{
-    client.DefaultRequestHeaders.Clear();
-    client.DefaultRequestHeaders.Add("User-Agent", "PinulaApp/0.4 (davidhykys88@gmail.com)");
-    client.DefaultRequestHeaders.Add("Accept", "application/json");
-});
 
 
 builder.Services.AddSingleton<ApiAuthenticationStateProvider>();

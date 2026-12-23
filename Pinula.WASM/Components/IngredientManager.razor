@@ -478,7 +478,7 @@
         }
         else
         {
-            response = await IngredientApiClient.CreateIngredientAsync(createDto, currentIngredient.Barcode, fileStream, fileName, contentType);
+            response = await IngredientApiClient.CreateIngredientAsync(createDto, fileStream, fileName, contentType);
         }
 
         if (response.Successful)

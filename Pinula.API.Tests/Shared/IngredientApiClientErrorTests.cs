@@ -2,10 +2,8 @@ using System.Net;
 using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
-using Pinula.Shared.Interface;
 using Pinula.Shared.Services;
 
 namespace Pinula.API.Tests.Shared;
@@ -22,7 +20,7 @@ public class IngredientApiClientErrorTests
 
         var result = update
             ? await client.AdminUpdateIngredientAsync(new IngredientCreateDto(), null, null, null)
-            : await client.CreateIngredientAsync(new IngredientCreateDto(), null, null, null, null);
+            : await client.CreateIngredientAsync(new IngredientCreateDto(), null, null, null);
 
         result.Successful.Should().BeFalse();
         result.StatusCode.Should().Be(400);
@@ -46,7 +44,7 @@ public class IngredientApiClientErrorTests
         var id = Guid.NewGuid();
         var client = CreateClient(HttpStatusCode.Created, $$"""{"successful":true,"statusCode":201,"id":"{{id}}"}""");
 
-        var result = await client.CreateIngredientAsync(new IngredientCreateDto(), null, null, null, null);
+        var result = await client.CreateIngredientAsync(new IngredientCreateDto(), null, null, null);
 
         result.Successful.Should().BeTrue();
         result.Id.Should().Be(id);
@@ -62,7 +60,7 @@ public class IngredientApiClientErrorTests
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
 
-        var result = await client.CreateIngredientAsync(null, null, null, null, null);
+        var result = await client.CreateIngredientAsync(null, null, null, null);
 
         result.ErrorCode.Should().Be(ApiErrors.Ingredient.InvalidData);
         requests.Should().Be(0);
@@ -106,8 +104,7 @@ public class IngredientApiClientErrorTests
     private static IngredientApiClient CreateClient(Func<HttpResponseMessage> respond)
     {
         var httpClient = new HttpClient(new StubHandler(respond)) { BaseAddress = new Uri("https://api.test/") };
-        return new IngredientApiClient(httpClient, NullLogger<IngredientApiClient>.Instance,
-            new OFFService(httpClient, NullLogger<OFFService>.Instance), Mock.Of<IUnitApiClient>(), Mock.Of<ILocalStorage>());
+        return new IngredientApiClient(httpClient, NullLogger<IngredientApiClient>.Instance);
     }
 
     private sealed class StubHandler(Func<HttpResponseMessage> respond) : HttpMessageHandler

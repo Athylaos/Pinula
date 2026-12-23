@@ -48,6 +48,16 @@ namespace Pinula.API.Endpoints
                 return Results.Ok(result);
             });
 
+            //---------------------------------------------------------------Find ingredient by barcode
+            group.MapGet("/barcode/{barcode}", async (string barcode, ClaimsPrincipal user, IBarcodeLookupService barcodeService, IPublicUrlProvider urls) =>
+            {
+                string languageCode = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
+
+                var result = await barcodeService.LookupAsync(barcode, user.GetUserId(), urls.Images("ingredients"), languageCode);
+
+                return Results.Json(result, statusCode: result.StatusCode);
+            }).RequireAuthorization().RequireRateLimiting(RateLimitPolicies.BarcodeLookup);
+
             //---------------------------------------------------------------Create ingredient
             group.MapPost("/create", async (HttpRequest request, ClaimsPrincipal user, IIngredientBackendService ingredientService, IWebHostEnvironment env) =>
             {

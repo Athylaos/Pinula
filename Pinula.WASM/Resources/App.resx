@@ -1215,6 +1215,9 @@
   <data name="Error.Ingredient.BarcodeExists" xml:space="preserve">
     <value>An ingredient with this barcode already exists.</value>
   </data>
+  <data name="Error.Ingredient.BarcodeLookupFailed" xml:space="preserve">
+    <value>The product could not be looked up right now. Try again, or create the ingredient yourself.</value>
+  </data>
   <data name="Error.Unit.NotFound" xml:space="preserve">
     <value>The unit no longer exists.</value>
   </data>

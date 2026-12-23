@@ -1215,6 +1215,9 @@
   <data name="Error.Ingredient.BarcodeExists" xml:space="preserve">
     <value>Surovina s tímto čárovým kódem už existuje.</value>
   </data>
+  <data name="Error.Ingredient.BarcodeLookupFailed" xml:space="preserve">
+    <value>Produkt se teď nepodařilo vyhledat. Zkuste to znovu, nebo surovinu vytvořte ručně.</value>
+  </data>
   <data name="Error.Unit.NotFound" xml:space="preserve">
     <value>Jednotka už neexistuje.</value>
   </data>

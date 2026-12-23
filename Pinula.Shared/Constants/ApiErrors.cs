@@ -96,6 +96,7 @@ public static class ApiErrors
         public const string InvalidData = "Error.Ingredient.InvalidData";
         public const string InUse = "Error.Ingredient.InUse";
         public const string BarcodeExists = "Error.Ingredient.BarcodeExists";
+        public const string BarcodeLookupFailed = "Error.Ingredient.BarcodeLookupFailed";
     }
 
     public static class Category
