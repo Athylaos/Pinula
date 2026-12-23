@@ -12,6 +12,7 @@ using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
 
 namespace Pinula.API.Tests.Services;
 
@@ -398,12 +399,38 @@ public class IngredientBackendServiceTests : IDisposable
         AddExistingIngredient();
         _db.Ingredients.Single(i => i.Id == _existingId).IsDeleted = true;
         _db.SaveChanges();
+        var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"], Type = IngredientType.Product, BaseIngredientId = _existingId };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        ShouldFail(result, 400, ApiErrors.Ingredient.InvalidData);
+    }
+
+    [Fact]
+    public async Task Create_BaseWithParent_IsRejected()
+    {
+        AddExistingIngredient();
         var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"], BaseIngredientId = _existingId };
 
         await using var db = NewContext();
         var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
 
         ShouldFail(result, 400, ApiErrors.Ingredient.InvalidData);
+    }
+
+    [Fact]
+    public async Task Create_ExistingBarcode_ReturnsConflict()
+    {
+        AddExistingIngredient();
+        _db.Ingredients.Single(i => i.Id == _existingId).Barcode = "8590000000001";
+        _db.SaveChanges();
+        var dto = new IngredientCreateDto { Names = new() { ["en"] = "Egg" }, DefaultUnitId = _units["g"], Type = IngredientType.Product, Barcode = "8590000000001" };
+
+        await using var db = NewContext();
+        var result = await CreateService(db).Create(dto, null, Mock.Of<IWebHostEnvironment>(), "en", _userId);
+
+        ShouldFail(result, 409, ApiErrors.Ingredient.BarcodeExists);
     }
 
     [Fact]

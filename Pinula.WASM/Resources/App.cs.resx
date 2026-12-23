@@ -1212,6 +1212,9 @@
   <data name="Error.Ingredient.InUse" xml:space="preserve">
     <value>Odebíraná jednotka se ještě používá v receptech, jídelníčku, zásobách nebo nákupním seznamu.</value>
   </data>
+  <data name="Error.Ingredient.BarcodeExists" xml:space="preserve">
+    <value>Surovina s tímto čárovým kódem už existuje.</value>
+  </data>
   <data name="Error.Unit.NotFound" xml:space="preserve">
     <value>Jednotka už neexistuje.</value>
   </data>

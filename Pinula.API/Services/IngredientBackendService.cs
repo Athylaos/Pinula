@@ -17,6 +17,7 @@ namespace Pinula.API.Services;
 public class IngredientBackendService : IIngredientBackendService
 {
     private const int MaxBaseResults = 10;
+    private const int MaxBrandLength = 200;
 
     private readonly PinulaDbContext _db;
     private readonly ITranslationService _translationService;
@@ -78,7 +79,7 @@ public class IngredientBackendService : IIngredientBackendService
             return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Invalid unit conversions", ErrorCode = unitsError };
 
         var newId = Guid.NewGuid();
-        if (!await IsValidBaseIngredientAsync(createDto.BaseIngredientId, newId, null)) return InvalidDataResponse("Base ingredient is not valid.");
+        if (await ValidateDetailsAsync(createDto, new Ingredient { Id = newId }) is { } error) return error;
 
         var csName = createDto.Names.GetValueOrDefault("cs");
         var enName = createDto.Names.GetValueOrDefault("en");
@@ -100,7 +101,9 @@ public class IngredientBackendService : IIngredientBackendService
             return ServerErrorResponse("Unable to process ingredient names data");
         }
 
-        var finalPhotoUrl = ImageConstants.DefaultIngredient;
+        var finalPhotoUrl = createDto.ImageUrl?.StartsWith(ImageConstants.OpenFoodFactsBaseUrl, StringComparison.Ordinal) == true
+            ? createDto.ImageUrl
+            : ImageConstants.DefaultIngredient;
 
         if (imageFile is { Length: > 0 })
         {
@@ -127,6 +130,9 @@ public class IngredientBackendService : IIngredientBackendService
                 Id = newId,
                 UserId = userId,
                 Names = createDto.Names,
+                Type = createDto.Type,
+                Brand = createDto.Brand,
+                Allergens = createDto.Allergens,
                 Barcode = createDto.Barcode,
                 ImageUrl = finalPhotoUrl,
                 ShoppingCategoryId = scId.Value,
@@ -282,7 +288,7 @@ public class IngredientBackendService : IIngredientBackendService
             };
         }
 
-        if (!await IsValidBaseIngredientAsync(dto.BaseIngredientId, ingredient.Id, ingredient.BaseIngredientId)) return InvalidDataResponse("Base ingredient is not valid.");
+        if (await ValidateDetailsAsync(dto, ingredient) is { } error) return error;
 
         var removedUnitIds = ingredient.IngredientUnits.Select(iu => iu.UnitId).Where(unitId => !gramsByUnit.ContainsKey(unitId)).ToList();
         if (await IsAnyUnitInUseAsync(ingredient.Id, removedUnitIds))
@@ -314,6 +320,9 @@ public class IngredientBackendService : IIngredientBackendService
             if (shoppingCategoryId is null) return ServerErrorResponse("No shopping categories available in database.");
 
             ingredient.Names = dto.Names;
+            ingredient.Type = dto.Type;
+            ingredient.Brand = dto.Brand;
+            ingredient.Allergens = dto.Allergens;
             ingredient.Barcode = dto.Barcode;
             ingredient.ImageUrl = finalPhotoUrl;
             ingredient.ShoppingCategoryId = shoppingCategoryId.Value;
@@ -395,12 +404,32 @@ public class IngredientBackendService : IIngredientBackendService
         return category?.Id;
     }
 
-    private async Task<bool> IsValidBaseIngredientAsync(Guid? baseIngredientId, Guid ingredientId, Guid? currentBaseIngredientId)
+    private async Task<GeneralResponse?> ValidateDetailsAsync(IngredientCreateDto dto, Ingredient current)
     {
-        if (baseIngredientId is null || baseIngredientId == currentBaseIngredientId) return true;
-        if (baseIngredientId == ingredientId) return false;
+        dto.Brand = string.IsNullOrWhiteSpace(dto.Brand) ? null : dto.Brand.Trim();
+        dto.Barcode = string.IsNullOrWhiteSpace(dto.Barcode) ? null : dto.Barcode.Trim();
+        dto.Allergens = dto.Allergens.Distinct().ToList();
 
-        return await _db.Ingredients.AnyAsync(i => i.Id == baseIngredientId && !i.IsDeleted);
+        if (dto.Brand?.Length > MaxBrandLength) return InvalidDataResponse("Brand is too long.");
+        if (!Enum.IsDefined(dto.Type)) return InvalidDataResponse("Ingredient type is not valid.");
+        if (dto.Allergens.Except(Allergens.All).Any()) return InvalidDataResponse("Unknown allergen.");
+        if (!await IsValidBaseIngredientAsync(dto, current)) return InvalidDataResponse("Base ingredient is not valid.");
+
+        if (dto.Barcode is null || dto.Barcode == current.Barcode) return null;
+        if (!ValidationRules.IsBarcode(dto.Barcode)) return InvalidDataResponse("Barcode is not valid.");
+
+        return await _db.Ingredients.AnyAsync(i => i.Barcode == dto.Barcode && i.Id != current.Id)
+            ? new GeneralResponse { Successful = false, StatusCode = 409, Message = "Barcode already exists.", ErrorCode = ApiErrors.Ingredient.BarcodeExists }
+            : null;
+    }
+
+    private async Task<bool> IsValidBaseIngredientAsync(IngredientCreateDto dto, Ingredient current)
+    {
+        if (dto.Type == IngredientType.Base) return dto.BaseIngredientId is null;
+        if (await _db.Ingredients.AnyAsync(i => i.BaseIngredientId == current.Id)) return false;
+        if (dto.BaseIngredientId is null || dto.BaseIngredientId == current.BaseIngredientId) return true;
+
+        return await _db.Ingredients.AnyAsync(i => i.Id == dto.BaseIngredientId && i.Type == IngredientType.Base && !i.IsDeleted);
     }
 
     private async Task<bool> IsAnyUnitInUseAsync(Guid ingredientId, List<Guid> unitIds)

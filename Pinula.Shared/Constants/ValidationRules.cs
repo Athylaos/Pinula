@@ -10,4 +10,7 @@ public static class ValidationRules
 
     public static bool IsPasswordTooLong(string? password) =>
         password is not null && Encoding.UTF8.GetByteCount(password) > PasswordMaxBytes;
+
+    public static bool IsBarcode(string barcode) =>
+        barcode.Length is >= 8 and <= 14 && barcode.All(char.IsAsciiDigit);
 }

@@ -1212,6 +1212,9 @@
   <data name="Error.Ingredient.InUse" xml:space="preserve">
     <value>A removed unit is still used in recipes, meal plans, pantry or shopping list.</value>
   </data>
+  <data name="Error.Ingredient.BarcodeExists" xml:space="preserve">
+    <value>An ingredient with this barcode already exists.</value>
+  </data>
   <data name="Error.Unit.NotFound" xml:space="preserve">
     <value>The unit no longer exists.</value>
   </data>

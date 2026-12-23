@@ -117,6 +117,19 @@
                     <input type="text" class="form-control" @bind="nameCs" />
                 </div>
                 <div class="mb-3">
+                    <label class="form-label fw-bold">Type</label>
+                    <select class="form-select" style="background-color:white;" @bind="currentIngredient.Type">
+                        @foreach (var type in Enum.GetValues<Pinula.Shared.Enums.IngredientType>())
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Brand</label>
+                    <input type="text" class="form-control" @bind="currentIngredient.Brand" />
+                </div>
+                <div class="mb-3">
                     <label class="form-label fw-bold">Barcode</label>
                     <input type="text" class="form-control" @bind="currentIngredient.Barcode" />
                 </div>
@@ -434,6 +447,9 @@
         {
             Id = currentIngredient.Id,
             Names = currentIngredient.Names,
+            Type = currentIngredient.Type,
+            Brand = currentIngredient.Brand,
+            Allergens = currentIngredient.Allergens,
             DefaultUnitId = currentIngredient.DefaultUnitId,
             BaseIngredientId = currentIngredient.BaseIngredientId,
             ShoppingCategoryId = currentIngredient.ShoppingCategoryId,
