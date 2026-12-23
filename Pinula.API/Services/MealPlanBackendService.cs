@@ -121,6 +121,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                 {
                     IngredientId = i.IngredientId,
                     IngredientName = i.Ingredient.Names.GetValueOrDefault(lang) ?? i.Ingredient.Names.GetValueOrDefault("en") ?? "Ingredient name",
+                    Brand = i.Ingredient.Brand,
                     Quantity = i.Quantity,
                     UnitId = i.UnitId,
                     UnitName = i.Unit.Names.GetValueOrDefault(lang) ?? i.Unit.Names.GetValueOrDefault("en") ?? "Unit",

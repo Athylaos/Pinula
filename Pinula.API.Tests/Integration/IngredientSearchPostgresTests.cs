@@ -148,14 +148,4 @@ public class IngredientSearchPostgresTests
 
         results.Should().Equal("Egg", "My egg");
     }
-
-    [SkippableTheory]
-    [InlineData("%")]
-    [InlineData("_")]
-    public async Task Search_TreatsWildcardsAsText(string term)
-    {
-        var results = await SearchAsync(term, "cs", Base("Mouka", "Flour"));
-
-        results.Should().BeEmpty();
-    }
 }

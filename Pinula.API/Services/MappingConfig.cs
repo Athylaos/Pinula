@@ -156,6 +156,8 @@ public class MappingConfig : IRegister
         config.NewConfig<MealPlanIngredient, RecipeIngredientPreviewDto>()
             .Map(d => d.IngredientName, src =>
                 src.Ingredient != null && src.Ingredient.Names != null ? HelperFunctions.GetLocalizedName(src.Ingredient.Names, GetLanguageCode()) : string.Empty)
+            .Map(d => d.Brand, src =>
+                src.Ingredient != null ? src.Ingredient.Brand : null)
             .Map(d => d.UnitName, src =>
                 src.Unit != null && src.Unit.Names != null ? HelperFunctions.GetLocalizedName(src.Unit.Names, GetLanguageCode()) : string.Empty)
             .Map(d => d.UnitCode, src =>
@@ -184,6 +186,8 @@ public class MappingConfig : IRegister
             .PreserveReference(true)
             .Map(d => d.IngredientName,
                 src => HelperFunctions.GetLocalizedName(src.Ingredient.Names, GetLanguageCode()))
+            .Map(d => d.Brand,
+                src => src.Ingredient.Brand)
             .Map(d => d.UnitName,
                 src => HelperFunctions.GetLocalizedName(src.Unit.Names, GetLanguageCode()))
             .Map(d => d.UnitCode,

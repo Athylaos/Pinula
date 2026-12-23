@@ -1,3 +1,5 @@
+using Pinula.Shared.Enums;
+
 namespace Pinula.Shared.DTOs
 {
     public class IngredientPreviewDto
@@ -5,6 +7,10 @@ namespace Pinula.Shared.DTOs
         public Guid Id { get; set; }
 
         public string Name { get; set; } = string.Empty;
+
+        public string? Brand { get; set; }
+
+        public IngredientType Type { get; set; }
 
         public string? ImageUrl { get; set; }
 
