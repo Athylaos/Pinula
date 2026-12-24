@@ -93,9 +93,18 @@ public class MealPlanBackendServiceTests : IDisposable
     private PinulaDbContext NewContext(params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<PinulaDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
 
-    private static MealPlanBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null) =>
-        new(db, NullLogger<MealPlanBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>(),
-            new StockAllocationService(db, new FixedTimeProvider(new DateTimeOffset(2029, 11, 1, 12, 0, 0, TimeSpan.Zero))));
+    private static readonly DateTimeOffset BeforeMeals = new(2029, 11, 1, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset MealDay = new(2029, 12, 1, 23, 59, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset DayAfterMeal = new(2029, 12, 2, 0, 0, 0, TimeSpan.Zero);
+
+    private static MealPlanBackendService CreateService(PinulaDbContext db, IGroupLock? groupLock = null, DateTimeOffset? now = null)
+    {
+        var time = new FixedTimeProvider(now ?? BeforeMeals);
+        return new(db, NullLogger<MealPlanBackendService>.Instance, groupLock ?? Mock.Of<IGroupLock>(), new StockAllocationService(db, time), time);
+    }
+
+    private static InventoryBackendService CreateInventoryService(PinulaDbContext db, DateTimeOffset now) =>
+        new(db, NullLogger<InventoryBackendService>.Instance, Mock.Of<IGroupLock>(), new StockAllocationService(db, new FixedTimeProvider(now)));
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
@@ -523,6 +532,119 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
         await using var check = NewContext();
         (await check.InventoryItems.SingleAsync(i => i.Id == flour)).QuantityInGrams.Should().Be(700);
+    }
+
+    #endregion
+
+    #region Past meals
+
+    private async Task<Guid> CreatePlanOnAsync(DateOnly date, DateTimeOffset now, params RecipeIngredientDisplayDto[] ingredients)
+    {
+        await using var db = NewContext();
+        var dto = CreateDto(ingredients);
+        dto.Date = date;
+        return (await CreateService(db, now: now).CreateMealPlanAsync(_groupId, dto)).Id!.Value;
+    }
+
+    [Theory]
+    [InlineData("pantry")]
+    [InlineData("shoppingList")]
+    public async Task PastMeal_LosesReservationToWaitingMealWhenStockIsShown(string view)
+    {
+        var flour = AddStock(_flourId, 500, Soon);
+        await CreatePlanAsync(Grams(_flourId, 400));
+        await CreatePlanOnAsync(new DateOnly(2029, 12, 5), BeforeMeals, Grams(_flourId, 300));
+        (await ShoppingListAsync()).Single().QuantityInGrams.Should().Be(200);
+
+        await using var db = NewContext();
+        var service = CreateInventoryService(db, DayAfterMeal);
+        if (view == "pantry") (await service.GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs")).Single().Allocations.Should().ContainSingle();
+        else (await service.GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs")).Should().BeEmpty();
+
+        (await AllocatedGramsByItemAsync()).Should().Equal(new Dictionary<Guid, decimal> { [flour] = 300 });
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MealOfToday_KeepsReservationWhenPantryIsShown()
+    {
+        var flour = AddStock(_flourId, 500, Soon);
+        await CreatePlanAsync(Grams(_flourId, 400));
+
+        await using (var db = NewContext())
+            await CreateInventoryService(db, MealDay).GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
+
+        (await AllocatedGramsByItemAsync()).Should().Equal(new Dictionary<Guid, decimal> { [flour] = 400 });
+    }
+
+    [Fact]
+    public async Task Create_UsesStockReservedForPastMeal()
+    {
+        AddStock(_flourId, 500, Soon);
+        await CreatePlanAsync(Grams(_flourId, 400));
+
+        var planId = await CreatePlanOnAsync(new DateOnly(2029, 12, 5), DayAfterMeal, Grams(_flourId, 450));
+
+        var allocation = (await AllocationsAsync()).Should().ContainSingle().Subject;
+        allocation.MealPlanIngredient.MealPlanId.Should().Be(planId);
+        allocation.AllocatedQuantityInGrams.Should().Be(450);
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, 500, 100)]
+    [InlineData(false, 500, 100)]
+    [InlineData(true, 300, 0)]
+    public async Task MarkAsCooked_PastMeal_DeductsWhatIsStillInPantry(bool wasReleased, int stock, int left)
+    {
+        AddStock(_flourId, stock, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 400));
+        if (wasReleased)
+        {
+            await using var view = NewContext();
+            await CreateInventoryService(view, DayAfterMeal).GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
+            (await AllocationsAsync()).Should().BeEmpty();
+        }
+
+        await using (var db = NewContext())
+            (await CreateService(db, now: DayAfterMeal).MarkAsCookedAsync(_groupId, planId)).StatusCode.Should().Be(200);
+
+        await using var check = NewContext();
+        (await check.InventoryItems.AsNoTracking().ToListAsync()).Sum(i => i.QuantityInGrams).Should().Be(left);
+        (await AllocationsAsync()).Should().BeEmpty();
+        (await ShoppingListAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Update_PastMealMovedToFuture_ReservesStockAgain()
+    {
+        var flour = AddStock(_flourId, 300, Soon);
+        var planId = await CreatePlanAsync(Grams(_flourId, 400));
+
+        await using (var db = NewContext())
+        {
+            var dto = UpdateDto(planId, Grams(_flourId, 400));
+            dto.Date = new DateOnly(2029, 12, 5);
+            (await CreateService(db, now: DayAfterMeal).UpdateMealPlanAsync(_groupId, planId, dto)).StatusCode.Should().Be(200);
+        }
+
+        (await AllocatedGramsByItemAsync()).Should().Equal(new Dictionary<Guid, decimal> { [flour] = 300 });
+        (await ShoppingListAsync()).Single().QuantityInGrams.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task GetMealPlan_CountsStockReservedForPastMealAsFree()
+    {
+        AddStock(_flourId, 500, Soon);
+        await CreatePlanAsync(Grams(_flourId, 400));
+        var planId = await CreatePlanOnAsync(new DateOnly(2029, 12, 5), BeforeMeals, Grams(_eggId, 10), Grams(_flourId, 50));
+
+        await using var db = NewContext();
+        var before = await CreateService(db, now: MealDay).GetMealPlanAsync(_groupId, planId, "http://localhost", "cs");
+        var after = await CreateService(db, now: DayAfterMeal).GetMealPlanAsync(_groupId, planId, "http://localhost", "cs");
+
+        before!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(50);
+        after!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(450);
     }
 
     #endregion

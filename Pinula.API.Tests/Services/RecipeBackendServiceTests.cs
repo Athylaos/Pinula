@@ -53,7 +53,7 @@ public class RecipeBackendServiceTests : IDisposable
     };
 
     private RecipeBackendService CreateService() =>
-        new(_db, Mock.Of<IWebHostEnvironment>(), Mock.Of<ITranslationService>(), Mock.Of<IImageProcessingService>(), NullLogger<RecipeBackendService>.Instance);
+        new(_db, Mock.Of<IWebHostEnvironment>(), Mock.Of<ITranslationService>(), Mock.Of<IImageProcessingService>(), NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
 
     private Guid AddRecipe(bool isApproved, bool isDeleted)
     {

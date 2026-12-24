@@ -36,7 +36,7 @@ public class StockAllocationService : IStockAllocationService
         var excessGrams = allocations.Sum(a => a.AllocatedQuantityInGrams) - availableGrams;
         if (excessGrams <= 0) return;
 
-        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var today = _timeProvider.GetUtcToday();
         var releaseOrder = allocations
             .OrderByDescending(a => a.MealPlanIngredient.MealPlan.Date < today)
             .ThenByDescending(a => a.MealPlanIngredient.MealPlan.Date)
@@ -188,7 +188,7 @@ public class StockAllocationService : IStockAllocationService
             .ToListAsync();
 
         var coveredIngredientIds = inventoryItems.SelectMany(i => i.CoveredIngredientIds()).Distinct().ToList();
-        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var today = _timeProvider.GetUtcToday();
 
         var shoppingItems = await _db.ShoppingListItems
             .Where(s => s.GroupId == groupId && !s.IsPurchased && s.MealPlanIngredientId.HasValue &&
@@ -226,7 +226,7 @@ public class StockAllocationService : IStockAllocationService
 
     public async Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid excludedInventoryItemId)
     {
-        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var today = _timeProvider.GetUtcToday();
         var ingredients = await _db.MealPlanIngredients
             .Include(i => i.Ingredient)
             .Include(i => i.Allocations)
@@ -239,6 +239,38 @@ public class StockAllocationService : IStockAllocationService
         var needs = ingredients.Select(i => new IngredientNeed(i, i.Ingredient.ShoppingCategoryId, i.MissingGrams())).ToList();
         await AllocateNeedsAsync(groupId, needs, null, excludedInventoryItemId);
         await _db.SaveChangesAsync();
+    }
+
+    public Task<bool> HasPastReservationsAsync(Guid groupId) => PastReservations(groupId).AnyAsync();
+
+    public async Task ReleasePastReservationsAsync(Guid groupId)
+    {
+        var allocations = await PastReservations(groupId).ToListAsync();
+        if (allocations.Count == 0) return;
+
+        _db.InventoryMealPlanAllocations.RemoveRange(allocations);
+        await _db.SaveChangesAsync();
+        await CoverShortfallsAsync(groupId, allocations.Select(a => a.InventoryItemId).ToHashSet());
+    }
+
+    public async Task ReserveForPastMealAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds)
+    {
+        var ingredients = await _db.MealPlanIngredients
+            .Include(i => i.Ingredient)
+            .Include(i => i.Allocations)
+            .Where(i => mealPlanIngredientIds.Contains(i.Id))
+            .OrderBy(i => i.Id)
+            .ToListAsync();
+
+        var needs = ingredients.Select(i => new IngredientNeed(i, i.Ingredient.ShoppingCategoryId, i.MissingGrams())).ToList();
+        await AllocateNeedsAsync(groupId, needs, null);
+        await _db.SaveChangesAsync();
+    }
+
+    private IQueryable<InventoryMealPlanAllocation> PastReservations(Guid groupId)
+    {
+        var today = _timeProvider.GetUtcToday();
+        return _db.InventoryMealPlanAllocations.Where(a => a.InventoryItem.GroupId == groupId && a.MealPlanIngredient.MealPlan.Date < today);
     }
 
     private void SaveAllocations(IEnumerable<InventoryItem> inventoryItems, IEnumerable<InventoryMealPlanAllocation> allocations)

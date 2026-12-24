@@ -16,5 +16,11 @@ public interface IStockAllocationService
 
     Task CoverShortfallsAsync(Guid groupId, IReadOnlyCollection<Guid> inventoryItemIds);
 
+    Task<bool> HasPastReservationsAsync(Guid groupId);
+
+    Task ReleasePastReservationsAsync(Guid groupId);
+
+    Task ReserveForPastMealAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds);
+
     Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid excludedInventoryItemId);
 }

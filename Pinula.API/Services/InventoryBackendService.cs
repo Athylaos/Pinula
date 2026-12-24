@@ -36,6 +36,8 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<List<InventoryItemDisplayDto>> GetAllInventoryItemsAsync(Guid groupId, string baseUrl, string lang)
     {
+        await ReleasePastReservationsAsync(groupId);
+
         var items = await _db.InventoryItems
             .Where(i => i.GroupId == groupId)
             .Include(i => i.Ingredient).ThenInclude(i => i.ShoppingCategory)
@@ -50,6 +52,17 @@ public class InventoryBackendService : IInventoryBackendService
             .ToListAsync();
 
         return items.AdaptWithLangAndBaseUrl<List<InventoryItemDisplayDto>>(baseUrl, lang);
+    }
+
+    private async Task ReleasePastReservationsAsync(Guid groupId)
+    {
+        if (!await _stockAllocation.HasPastReservationsAsync(groupId)) return;
+
+        await _db.ExecuteLockedAsync(_groupLock, groupId, async () =>
+        {
+            await _stockAllocation.ReleasePastReservationsAsync(groupId);
+            return true;
+        });
     }
 
     public Task<GeneralResponse> CreateInventoryItemAsync(Guid groupId, InventoryItemCreateDto dto) =>
@@ -185,6 +198,8 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<List<ShoppingItemDisplayDto>> GetAllShoppingListItemsAsync(Guid groupId, string baseUrl, string lang)
     {
+        await ReleasePastReservationsAsync(groupId);
+
         var items = await _db.ShoppingListItems
             .Where(i => i.GroupId == groupId)
             .Include(i => i.Ingredient).ThenInclude(i => i.ShoppingCategory)

@@ -17,14 +17,16 @@ public class RecipeBackendService : IRecipeBackendService
     private readonly ITranslationService _translationService;
     private readonly IImageProcessingService _imageService;
     private readonly ILogger<RecipeBackendService> _logger;
+    private readonly TimeProvider _timeProvider;
 
-    public RecipeBackendService(PinulaDbContext db, IWebHostEnvironment env, ITranslationService translationService, IImageProcessingService imageProcessingService, ILogger<RecipeBackendService> logger)
+    public RecipeBackendService(PinulaDbContext db, IWebHostEnvironment env, ITranslationService translationService, IImageProcessingService imageProcessingService, ILogger<RecipeBackendService> logger, TimeProvider timeProvider)
     {
         _db = db;
         _env = env;
         _translationService = translationService;
         _imageService = imageProcessingService;
         _logger = logger;
+        _timeProvider = timeProvider;
     }
 
     public async Task<List<RecipePreviewDto>> GetFilteredPreviewsAsync(RecipeFilterParameters filter, Guid? currentUserId, string baseUrl, string lang)
@@ -174,7 +176,7 @@ public class RecipeBackendService : IRecipeBackendService
         var inventoryItemsDb = await _db.InventoryItems
             .AsNoTracking()
             .Include(i => i.Ingredient)
-            .Include(i => i.Allocations)
+            .IncludeCurrentAllocations(_timeProvider.GetUtcToday())
             .Where(i => i.GroupId == userDb.GroupId)
             .WhereCoversAny(ingredientIds)
             .ToListAsync();

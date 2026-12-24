@@ -102,7 +102,8 @@ The meal plan, pantry and shopping list of one household depend on each other. T
 | Bought items are moved to the pantry | The meal they were bought for gets only what it still needs, the rest is free for other meals. |
 | A reservation is reduced or cancelled by hand | The freed stock goes to the waiting meal the user picked, the rest is set aside. The meal that lost it tries other stock; what is still missing goes on the shopping list. |
 | A reservation is moved by hand | It moves to another item of the same base ingredient, also to a different brand, up to the unreserved amount there. The freed amount on the original item goes to waiting meals, the rest stays free. |
-| A meal is cooked | Reserved amounts are taken out of the pantry, empty items are removed. A cooked meal can no longer be edited (`409`). |
+| A meal is cooked | Reserved amounts are taken out of the pantry, empty items are removed. A meal cooked after its date first takes what is still free. A cooked meal can no longer be edited (`409`). |
+| The day of an uncooked meal passes | Its reservations are released and offered to waiting meals. There is no background job: it happens the next time the pantry or shopping list is shown or a meal is planned or edited. Moving the meal to today or later reserves stock again. |
 | A meal or one of its ingredients is removed | Reservations are released. Unbought shopping items are deleted, bought ones are kept and unlinked. |
 
 All of this runs inside one transaction with a per-household lock, so two people working on the same household at once cannot leave it in a mixed state ([ADR-011](ADR.md#adr-011-per-group-postgresql-advisory-lock-for-stock-allocation-and-meal-plan-changes)).

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 using Pinula.API.Models;
 using Pinula.Shared.DTOs;
 
@@ -8,6 +10,9 @@ public static class StockMatchingExtensions
     public static IQueryable<InventoryItem> WhereCoversAny(this IQueryable<InventoryItem> items, List<Guid> ingredientIds) =>
         items.Where(i => ingredientIds.Contains(i.IngredientId) ||
                          (i.Ingredient.BaseIngredientId.HasValue && ingredientIds.Contains(i.Ingredient.BaseIngredientId.Value)));
+
+    public static IQueryable<InventoryItem> IncludeCurrentAllocations(this IQueryable<InventoryItem> items, DateTime today) =>
+        items.Include(i => i.Allocations.Where(a => a.MealPlanIngredient.MealPlan.Date >= today));
 
     public static bool Covers(this InventoryItem item, Guid ingredientId) =>
         item.IngredientId == ingredientId || item.Ingredient.BaseIngredientId == ingredientId;

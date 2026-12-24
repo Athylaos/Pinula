@@ -16,13 +16,15 @@ public class MealPlanBackendService : IMealPlanBackendService
     private readonly ILogger<MealPlanBackendService> _logger;
     private readonly IGroupLock _groupLock;
     private readonly IStockAllocationService _stockAllocation;
+    private readonly TimeProvider _timeProvider;
 
-    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, IGroupLock groupLock, IStockAllocationService stockAllocation)
+    public MealPlanBackendService(PinulaDbContext db, ILogger<MealPlanBackendService> logger, IGroupLock groupLock, IStockAllocationService stockAllocation, TimeProvider timeProvider)
     {
         _db = db;
         _logger = logger;
         _groupLock = groupLock;
         _stockAllocation = stockAllocation;
+        _timeProvider = timeProvider;
     }
 
     public async Task<(IResult AuthResult, Guid GroupId)> ValidateAuthUserInGroup(ClaimsPrincipal user)
@@ -52,7 +54,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             var inventoryItemsDb = await _db.InventoryItems
                 .AsNoTracking()
                 .Include(i => i.Ingredient)
-                .Include(i => i.Allocations)
+                .IncludeCurrentAllocations(_timeProvider.GetUtcToday())
                 .Where(i => i.GroupId == groupId)
                 .WhereCoversAny(ingredientIds)
                 .ToListAsync();
@@ -130,6 +132,8 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
         if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
+
+        await _stockAllocation.ReleasePastReservationsAsync(groupId);
 
         var newMPId = Guid.NewGuid();
         var mealPlan = new MealPlan
@@ -236,6 +240,12 @@ public class MealPlanBackendService : IMealPlanBackendService
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
         if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
+        await _stockAllocation.ReleasePastReservationsAsync(groupId);
+
+        var today = _timeProvider.GetUtcToday();
+        var newDate = DateTime.SpecifyKind(dto.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        var isMovedFromPast = mealPlan.Date < today && newDate >= today;
+
         var mpiToAllocate = new List<MealPlanIngredient>();
         var removedAllocationIds = new HashSet<Guid>();
         var freedInventoryItemIds = new HashSet<Guid>();
@@ -258,7 +268,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             }
             else
             {
-                if (mpi.Quantity != dtoIngredient.Quantity || mpi.UnitId != dtoIngredient.Unit.Id)
+                if (isMovedFromPast || mpi.Quantity != dtoIngredient.Quantity || mpi.UnitId != dtoIngredient.Unit.Id)
                 {
                     var allocations = await _db.InventoryMealPlanAllocations.Where(a => a.MealPlanIngredientId == mpi.Id).ToListAsync();
                     _db.InventoryMealPlanAllocations.RemoveRange(allocations);
@@ -292,7 +302,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             }
         }
 
-        mealPlan.Date = DateTime.SpecifyKind(dto.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        mealPlan.Date = newDate;
         mealPlan.MealType = dto.MealType;
         mealPlan.Servings = dto.Servings;
         mealPlan.Users = newUsers;
@@ -326,6 +336,8 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         if (ingredientIds.Any())
         {
+            if (mealPlan.Date < _timeProvider.GetUtcToday()) await _stockAllocation.ReserveForPastMealAsync(groupId, ingredientIds);
+
             var allocations = await _db.InventoryMealPlanAllocations
                 .Include(a => a.InventoryItem)
                 .Where(a => ingredientIds.Contains(a.MealPlanIngredientId))

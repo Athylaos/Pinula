@@ -88,7 +88,7 @@ public class GroupLockPostgresTests
 
     private static MealPlanBackendService CreateService(PinulaDbContext db) =>
         new(db, NullLogger<MealPlanBackendService>.Instance, new PostgresGroupLock(db),
-            new StockAllocationService(db, TimeProvider.System));
+            new StockAllocationService(db, TimeProvider.System), TimeProvider.System);
 
     private static RecipeIngredientDisplayDto Grams(Guid ingredientId, Guid gramId, decimal quantity) => new()
     {
