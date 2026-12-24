@@ -1,196 +1,142 @@
-@using System.Globalization
-@using Pinula.Shared.DTOs
-@using Pinula.Shared.Enums
 @using Microsoft.Extensions.Localization
-@inject IStringLocalizer<App> Localizer 
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
 
-@if (IsVisible)
-{
-    <div class="modal-overlay">
-        <div class="glass-modal plan-meal-modal">
-
-            <div class="modal-header">
-                <img src="images/icons/calendar.png" style="filter: invert(1); width:30px; height:30px; margin-right:10px;" />
-                <h2 style="display:inline-block">@Localizer["EditInventoryItem"]</h2>
-                <button class="close-modal-btn" @onclick="Close">&times;</button>
-            </div>
-
-            <div class="modal-body">
-                <div class="modal-section">
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="section-label">@Localizer["Quantity"]</label>
-                            <input type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" step="any" @bind="QuantityInput"/>
-                        </div>
-                        <div class="col-6">
-                            <label class="section-label">@Localizer["Unit"]</label>
-                            <select class="custom-select" @bind="InventoryItem.Unit.Id">
-                                <option value="">-----||-----</option>
-                                @if (InventoryItem.Ingredient?.IngredientUnits != null)
-                                {
-                                    @foreach (var unit in InventoryItem.Ingredient.IngredientUnits)
-                                    {
-                                        <option value="@unit.Id">@unit.Name</option>
-                                    }
-                                }
-                            </select>
-                        </div>
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-6 d-flex flex-column">
-                            <label class="section-label">@Localizer["Reserved"]</label>
-                            <input disabled="@(true)" type="number" class="custom-select" placeholder="@Localizer["QuantityShort"]" @bind="AllocatedQuantityInGramsInput" style="background: @(false ? "" : "transparent !important")"/>
-                        </div> 
-                        <div class="col-6">
-                            <label class="section-label">@Localizer["ExpirationDate"]</label>
-                            <input type="date" @bind="InventoryItem.ExpirationDate" class="modal-input"/>
-                        </div>
-                    </div>
-                </div>
-                @if (!string.IsNullOrEmpty(warningText))
+<Dialog Title="@Localizer["EditInventoryItem"]" Icon="fridge.png" Narrow="true" OnClose="OnClose">
+    <ChildContent>
+        <div class="dialog-form">
+            <div class="stock-summary">
+                <strong>@Item.Ingredient.Name</strong>
+                @if (!string.IsNullOrWhiteSpace(Item.Ingredient.Brand))
                 {
-                    <div class="text-danger small mt-1 mb-2 text-center">@warningText</div>
+                    <small class="ingredient-brand">@Item.Ingredient.Brand</small>
                 }
-                
-                <div class="modal-footer">
-                    <button type="button" class="btn-delete-mp" @onclick="HandleDelete">@Localizer["DeleteFromPantry"]</button>
-                    <div class="flex-spacer"></div>
-                    <button type="button" class="btn-accent" @onclick="HandleSave">@Localizer["SaveChanges"]</button>
+            </div>
+
+            <div class="dialog-columns">
+                <div class="dialog-field">
+                    <label for="stock-quantity">@Localizer["Quantity"]</label>
+                    <input id="stock-quantity" type="number" min="0" step="any" inputmode="decimal" @bind="quantity" />
+                </div>
+                <div class="dialog-field">
+                    <label for="stock-unit">@Localizer["Unit"]</label>
+                    <select id="stock-unit" @bind:get="unitId" @bind:set="ChangeUnit">
+                        @foreach (var unit in Units)
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
                 </div>
             </div>
+
+            <div class="dialog-field">
+                <label for="stock-expiration">@Localizer["ExpirationDate"]</label>
+                <input id="stock-expiration" type="date" @bind="expirationDate" />
+            </div>
+
+            @if (Item.Allocations.Count > 0)
+            {
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["Reserved"]</span>
+                    @foreach (var allocation in Item.Allocations)
+                    {
+                        <button type="button" class="stock-option" @key="allocation.Id" @onclick="() => OnAllocation.InvokeAsync(allocation)">
+                            <span>
+                                <strong>@allocation.RecipeName</strong>
+                                <small>@allocation.Date.FormatMealDate()</small>
+                            </span>
+                            <span>@Item.FormatGrams(allocation.Grams) <i class="bi bi-chevron-right"></i></span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @if (Item.SetAsideGrams > 0)
+            {
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["SetAsideTitle"]</span>
+                    <div class="stock-aside">
+                        <strong>@Item.FormatGrams(Item.SetAsideGrams)</strong>
+                        <button type="button" class="dialog-link" disabled="@isSaving" @onclick="ReturnSetAsideAsync">@Localizer["ReturnSetAside"]</button>
+                    </div>
+                    <small>@Localizer["SetAsideHint"]</small>
+                </div>
+            }
         </div>
-    </div>
-}
+    </ChildContent>
+    <Footer>
+        @if (warning is not null)
+        {
+            <p class="dialog-warning" role="alert">@warning</p>
+        }
+        <div class="dialog-field-row">
+            <button type="button" class="dialog-danger" disabled="@isSaving" @onclick="DeleteAsync">@Localizer["DeleteFromPantry"]</button>
+            <button type="button" class="dialog-submit" disabled="@isSaving" @onclick="SaveAsync">@Localizer["SaveChanges"]</button>
+        </div>
+    </Footer>
+</Dialog>
 
 @code {
-    [Parameter] public bool IsVisible { get; set; }
-
-    [Parameter] public EventCallback OnClose { get; set; }
-    [Parameter] public EventCallback<InventoryItemUpdateDto> OnSave { get; set; }
+    [Parameter, EditorRequired] public InventoryItemDisplayDto Item { get; set; } = null!;
+    [Parameter] public EventCallback<InventoryItemUpdateDto> OnUpdate { get; set; }
     [Parameter] public EventCallback<Guid> OnDelete { get; set; }
-    private InventoryItemDisplayDto _inventoryItem = new();
-    [Parameter]
-    public InventoryItemDisplayDto InventoryItem
-    {
-        get => _inventoryItem;
-        set
-        {
-            _inventoryItem = value ?? new();
-            _quantityInput = _inventoryItem.Quantity.ToString("G29");
-            _quantityInGramsInput = _inventoryItem.QuantityInGrams.ToString("G29");
-            _allocatedQuantityInGramsInput = _inventoryItem.AllocatedQuantityInGrams.ToString("G29");
-        }
-    }
-    
-    private string _quantityInput = string.Empty;
-    public string QuantityInput
-    {
-        get => _quantityInput;
-        set
-        {
-            _quantityInput = value;
-            var normalizedValue = value?.Replace(',', '.');
-            if (decimal.TryParse(normalizedValue, NumberStyles.Any, CultureInfo.InvariantCulture, out var result))
-            {
-                _inventoryItem.Quantity = result;
-            }
-        }
-    }
+    [Parameter] public EventCallback<AllocationDisplayDto> OnAllocation { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
 
-    private string _quantityInGramsInput = string.Empty;
-    public string QuantityInGramsInput
-    {
-        get => _quantityInGramsInput;
-        set
-        {
-            _quantityInGramsInput = value;
-            var normalizedValue = value?.Replace(',', '.');
-            if (decimal.TryParse(normalizedValue, NumberStyles.Any, CultureInfo.InvariantCulture, out var result))
-            {
-                _inventoryItem.QuantityInGrams = result;
-            }
-        }
-    }
-
-    private string _allocatedQuantityInGramsInput = string.Empty;
-    public string AllocatedQuantityInGramsInput
-    {
-        get => _allocatedQuantityInGramsInput;
-        set
-        {
-            _allocatedQuantityInGramsInput = value;
-            var normalizedValue = value?.Replace(',', '.');
-            if (decimal.TryParse(normalizedValue, NumberStyles.Any, CultureInfo.InvariantCulture, out var result))
-            {
-                _inventoryItem.AllocatedQuantityInGrams = result;
-            }
-        }
-    }
-    
-    private string _warningText = "";
-    private CancellationTokenSource? _warningTokenSource;
-    private string warningText
-    {
-        get => _warningText;
-        set
-        {
-            if (_warningText == value) return;
-            _warningText = value;
-
-            _warningTokenSource?.Cancel();
-            _warningTokenSource?.Dispose();
-
-            if (!string.IsNullOrEmpty(_warningText))
-            {
-                _warningTokenSource = new CancellationTokenSource();
-                var token = _warningTokenSource.Token;
-
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await Task.Delay(2000, token);
-
-                        _warningText = "";
-                        await InvokeAsync(StateHasChanged);
-                    }
-                    catch (TaskCanceledException)
-                    {
-                    }
-                }, token);
-            }
-        }
-    }
-    
-    private Guid? selectedUnitId;
-    private decimal quantity;
-    private decimal quantityAllocated;
+    private decimal? quantity;
+    private Guid unitId;
     private DateOnly? expirationDate;
+    private string? warning;
+    private bool isSaving;
 
-    private void Close()
+    private List<UnitPreviewDto> Units => Item.Ingredient.IngredientUnits.Count > 0 ? Item.Ingredient.IngredientUnits : [Item.Unit];
+
+    protected override void OnInitialized()
     {
-        OnClose.InvokeAsync();
+        quantity = Item.Quantity / 1.000m;
+        unitId = Item.Unit.Id;
+        if (Item.ExpirationDate is { } date) expirationDate = DateOnly.FromDateTime(date);
     }
-    
 
-    private void HandleSave()
+    private decimal GramsPerUnit(Guid id) =>
+        id == Item.Unit.Id ? Item.GramsPerUnit() : Units.FirstOrDefault(u => u.Id == id)?.ConversionFactor ?? 0;
+
+    private void ChangeUnit(Guid id)
     {
-        var updateModel = new InventoryItemUpdateDto()
+        if (quantity is not null && GramsPerUnit(id) > 0)
+            quantity = decimal.Round(quantity.Value * GramsPerUnit(unitId) / GramsPerUnit(id), 3) / 1.000m;
+        unitId = id;
+    }
+
+    private Task SaveAsync()
+    {
+        warning = quantity is not > 0 ? Localizer["EnterQuantity"] : null;
+        if (warning is not null) return Task.CompletedTask;
+
+        return UpdateAsync(new InventoryItemUpdateDto
         {
-            Id = InventoryItem.Id,
-            Quantity = InventoryItem.Quantity,
-            ExpirationDate = InventoryItem.ExpirationDate
-        };
-
-        OnSave.InvokeAsync(updateModel);
-        IsVisible = false;
+            Id = Item.Id,
+            Quantity = quantity,
+            UnitId = unitId,
+            ExpirationDate = expirationDate?.ToDateTime(TimeOnly.MinValue),
+            ClearExpirationDate = expirationDate is null
+        });
     }
 
-    private void HandleDelete()
+    private Task ReturnSetAsideAsync() => UpdateAsync(new InventoryItemUpdateDto { Id = Item.Id, SetAsideGrams = 0 });
+
+    private async Task UpdateAsync(InventoryItemUpdateDto dto)
     {
-        OnDelete.InvokeAsync(InventoryItem.Id);
-        IsVisible = false;
+        isSaving = true;
+        await OnUpdate.InvokeAsync(dto);
+        isSaving = false;
     }
-    
-    
+
+    private async Task DeleteAsync()
+    {
+        isSaving = true;
+        await OnDelete.InvokeAsync(Item.Id);
+        isSaving = false;
+    }
 }

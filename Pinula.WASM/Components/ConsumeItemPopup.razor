@@ -1,0 +1,83 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["Consumed"]" Icon="spoon_fork.png" Narrow="true" OnClose="OnClose">
+    <ChildContent>
+        <div class="dialog-form">
+            <div class="stock-summary">
+                <strong>@Item.Ingredient.Name</strong>
+                @if (!string.IsNullOrWhiteSpace(Item.Ingredient.Brand))
+                {
+                    <small class="ingredient-brand">@Item.Ingredient.Brand</small>
+                }
+                <span>@Localizer["InPantry"]: @Item.FormatGrams(Item.QuantityInGrams)</span>
+            </div>
+            <div class="dialog-columns">
+                <div class="dialog-field">
+                    <label for="consume-quantity">@Localizer["HowMuchConsumed"]</label>
+                    <input id="consume-quantity" type="number" min="0" step="any" inputmode="decimal" @bind="quantity" @bind:event="oninput" />
+                </div>
+                <div class="dialog-field">
+                    <label for="consume-unit">@Localizer["Unit"]</label>
+                    <select id="consume-unit" @bind="unitId">
+                        @foreach (var unit in Units)
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        @if (TakenFromReservationsGrams > 0)
+        {
+            <p class="dialog-hint">@Localizer["ConsumesReservation", Item.FormatGrams(TakenFromReservationsGrams)]</p>
+        }
+        <div class="dialog-field-row">
+            <button type="button" class="dialog-secondary" disabled="@isSaving" @onclick="() => ConsumeAsync(Item.QuantityInGrams)">@Localizer["ConsumedAll"]</button>
+            <button type="button" class="dialog-submit" disabled="@(isSaving || ConsumedGrams <= 0)" @onclick="() => ConsumeAsync(ConsumedGrams)">@Localizer["SubtractFromPantry"]</button>
+        </div>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public InventoryItemDisplayDto Item { get; set; } = null!;
+    [Parameter] public EventCallback<InventoryItemUpdateDto> OnUpdate { get; set; }
+    [Parameter] public EventCallback<Guid> OnDelete { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const decimal EmptyQuantity = 0.001m;
+
+    private decimal? quantity;
+    private Guid unitId;
+    private bool isSaving;
+
+    private List<UnitPreviewDto> Units => Item.Ingredient.IngredientUnits.Count > 0 ? Item.Ingredient.IngredientUnits : [Item.Unit];
+
+    private decimal ConsumedGrams
+    {
+        get
+        {
+            var unit = Units.FirstOrDefault(u => u.Id == unitId);
+            var gramsPerUnit = unit is null || unit.Id == Item.Unit.Id ? Item.GramsPerUnit() : unit.ConversionFactor;
+            return Math.Min((quantity ?? 0) * gramsPerUnit, Item.QuantityInGrams);
+        }
+    }
+
+    private decimal TakenFromReservationsGrams => Math.Max(ConsumedGrams - Item.UnreservedGrams(), 0);
+
+    protected override void OnInitialized() => unitId = Item.Unit.Id;
+
+    private async Task ConsumeAsync(decimal grams)
+    {
+        var remaining = (Item.QuantityInGrams - grams) / Item.GramsPerUnit();
+
+        isSaving = true;
+        if (remaining < EmptyQuantity) await OnDelete.InvokeAsync(Item.Id);
+        else await OnUpdate.InvokeAsync(new InventoryItemUpdateDto { Id = Item.Id, Quantity = remaining });
+        isSaving = false;
+    }
+}

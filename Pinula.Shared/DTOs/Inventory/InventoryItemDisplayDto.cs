@@ -13,4 +13,6 @@ public class InventoryItemDisplayDto
 
     public DateTime? ExpirationDate { get; set; }
     public decimal AllocatedQuantityInGrams { get; set; } = 0;
+    public decimal SetAsideGrams { get; set; }
+    public List<AllocationDisplayDto> Allocations { get; set; } = [];
 }

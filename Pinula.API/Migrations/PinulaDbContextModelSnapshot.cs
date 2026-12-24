@@ -524,11 +524,12 @@ namespace Pinula.API.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inventory_meal_plan_allocations");
 
-                    b.HasIndex("InventoryItemId")
-                        .HasDatabaseName("ix_inventory_meal_plan_allocations_inventory_item_id");
-
                     b.HasIndex("MealPlanIngredientId")
                         .HasDatabaseName("ix_inventory_meal_plan_allocations_meal_plan_ingredient_id");
+
+                    b.HasIndex("InventoryItemId", "MealPlanIngredientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_allocations_inventory_item_meal_plan_ingredient");
 
                     b.ToTable("inventory_meal_plan_allocations", (string)null);
                 });

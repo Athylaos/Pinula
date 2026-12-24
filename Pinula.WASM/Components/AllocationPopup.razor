@@ -1,0 +1,158 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Interface
+@using Pinula.WASM.Services
+@inject IInventoryApiClient InventoryApiClient
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["Reservation"]" Icon="calendar.png" Narrow="true" OnClose="OnClose">
+    <ChildContent>
+        <div class="dialog-form">
+            <div class="stock-summary">
+                <strong>@Item.Ingredient.Name</strong>
+                @if (!string.IsNullOrWhiteSpace(Item.Ingredient.Brand))
+                {
+                    <small class="ingredient-brand">@Item.Ingredient.Brand</small>
+                }
+                <span>@Localizer["ReservedFor", Allocation.RecipeName, Allocation.Date.FormatMealDate()]</span>
+            </div>
+
+            <div>
+                <div class="meal-heading">
+                    <label class="dialog-field-label" for="allocation-quantity">@Localizer["Reserved"]</label>
+                    <div class="stepper">
+                        <button type="button" aria-label="@Localizer["Less"]" disabled="@(remainingGrams <= 0)" @onclick="() => SetRemaining(Remaining - Step)">
+                            <i class="bi bi-dash-lg"></i>
+                        </button>
+                        <input id="allocation-quantity" type="number" min="0" step="any" inputmode="decimal" @bind:get="Remaining" @bind:set="SetRemaining" />
+                        <button type="button" aria-label="@Localizer["More"]" disabled="@(remainingGrams >= Allocation.Grams)" @onclick="() => SetRemaining(Remaining + Step)">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="stock-row-note">
+                    <span>@Localizer["OutOf", Item.FormatGrams(Allocation.Grams)]</span>
+                    @if (remainingGrams > 0)
+                    {
+                        <button type="button" class="dialog-link" @onclick="() => SetRemaining(0)">@Localizer["CancelWholeReservation"]</button>
+                    }
+                </div>
+            </div>
+
+            @if (waitingMeals is null)
+            {
+                <p class="dialog-hint" role="status">@Localizer["Loading"]</p>
+            }
+            else if (waitingMeals.Count > 0)
+            {
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["WaitingMeals"]</span>
+                    @foreach (var meal in waitingMeals)
+                    {
+                        var isSelected = meal == receiver;
+                        <button type="button" class="stock-option @(isSelected ? "selected" : "")" aria-pressed="@(isSelected ? "true" : "false")"
+                                @key="meal.MealPlanIngredientId" @onclick="() => ToggleReceiver(meal)">
+                            <span>
+                                <strong>@meal.RecipeName</strong>
+                                <small>@meal.Date.FormatMealDate()@(string.IsNullOrWhiteSpace(meal.Brand) ? "" : $", {meal.IngredientName} {meal.Brand}")</small>
+                            </span>
+                            <span>@Localizer["Missing", Item.FormatGrams(meal.MissingGrams)]</span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @if (Targets.Count > 0)
+            {
+                <div class="dialog-field">
+                    <span class="dialog-field-label">@Localizer["MoveReservation"]</span>
+                    @foreach (var target in Targets)
+                    {
+                        <button type="button" class="stock-option" disabled="@isSaving" @key="target.Id" @onclick="() => MoveAsync(target)">
+                            <span>
+                                <strong>@target.Ingredient.Name</strong>
+                                <small>@target.Ingredient.Brand</small>
+                            </span>
+                            <span>@Localizer["FreeStock"] @target.FormatGrams(target.UnreservedGrams()) <i class="bi bi-arrow-right"></i></span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        @if (ReleasedGrams > 0)
+        {
+            <p class="dialog-hint">@ReleaseSummary</p>
+        }
+        <button type="button" class="dialog-submit" disabled="@(ReleasedGrams <= 0 || isSaving)" @onclick="ReduceAsync">
+            @(remainingGrams <= 0 ? Localizer["CancelReservation"] : Localizer["ReleaseStock", Item.FormatGrams(ReleasedGrams)])
+        </button>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public InventoryItemDisplayDto Item { get; set; } = null!;
+    [Parameter, EditorRequired] public AllocationDisplayDto Allocation { get; set; } = null!;
+    [Parameter] public IReadOnlyCollection<InventoryItemDisplayDto> Stock { get; set; } = [];
+    [Parameter] public EventCallback<AllocationUpdateDto> OnReduce { get; set; }
+    [Parameter] public EventCallback<AllocationMoveDto> OnMove { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string ReleaseSummary
+    {
+        get
+        {
+            var sentences = new List<string>();
+            if (receiver is not null) sentences.Add(Localizer["ReceiverGets", receiver.RecipeName, Item.FormatGrams(GivenGrams)]);
+            if (AsideGrams > 0) sentences.Add(Localizer["StaysAside", Item.FormatGrams(AsideGrams)]);
+            sentences.Add(Localizer["MissingWillBeCovered", Allocation.RecipeName]);
+            return string.Join(" ", sentences);
+        }
+    }
+
+    private List<WaitingMealDto>? waitingMeals;
+    private WaitingMealDto? receiver;
+    private decimal remainingGrams;
+    private bool isSaving;
+
+    private decimal Remaining => decimal.Round(remainingGrams / Item.GramsPerUnit(), 2) / 1.00m;
+    private decimal Step => Item.Unit.Code is "g" or "ml" ? 50 : Item.Unit.Code is "kg" or "l" ? 0.1m : 1;
+    private decimal ReleasedGrams => Allocation.Grams - remainingGrams;
+    private decimal GivenGrams => receiver is null ? 0 : Math.Min(Item.UnreservedGrams() + ReleasedGrams, receiver.MissingGrams);
+    private decimal AsideGrams => Math.Max(ReleasedGrams - GivenGrams, 0);
+
+    private List<InventoryItemDisplayDto> Targets =>
+        Stock.Where(i => i.Id != Item.Id && i.KindId() == Item.KindId() && i.UnreservedGrams() > 0).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        remainingGrams = Allocation.Grams;
+        var meals = await InventoryApiClient.GetWaitingMealsAsync(Item.Id);
+        waitingMeals = meals.Where(m => m.MealPlanIngredientId != Allocation.MealPlanIngredientId).ToList();
+    }
+
+    private void SetRemaining(decimal quantity) =>
+        remainingGrams = Math.Clamp(quantity * Item.GramsPerUnit(), 0, Allocation.Grams);
+
+    private void ToggleReceiver(WaitingMealDto meal)
+    {
+        receiver = receiver == meal ? null : meal;
+        if (receiver is not null && ReleasedGrams <= 0)
+            remainingGrams = Math.Max(Allocation.Grams - receiver.MissingGrams, 0);
+    }
+
+    private async Task ReduceAsync()
+    {
+        isSaving = true;
+        await OnReduce.InvokeAsync(new AllocationUpdateDto { Grams = remainingGrams, GiveToMealPlanIngredientId = receiver?.MealPlanIngredientId });
+        isSaving = false;
+    }
+
+    private async Task MoveAsync(InventoryItemDisplayDto target)
+    {
+        isSaving = true;
+        await OnMove.InvokeAsync(new AllocationMoveDto { InventoryItemId = target.Id, Grams = Allocation.Grams });
+        isSaving = false;
+    }
+}

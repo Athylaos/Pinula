@@ -51,6 +51,25 @@ public class InventoryApiClient : IInventoryApiClient
     public Task<GeneralResponse> DeleteInventoryItemAsync(Guid id) =>
         ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/delete/{id}"), _logger, "deleting inventory item");
 
+    public async Task<List<WaitingMealDto>> GetWaitingMealsAsync(Guid inventoryItemId)
+    {
+        try
+        {
+            return await _httpClient.GetFromJsonAsync<List<WaitingMealDto>>($"{BaseUrl}/{inventoryItemId}/waitingMeals") ?? [];
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load meals waiting for inventory item {InventoryItemId}", inventoryItemId);
+            return [];
+        }
+    }
+
+    public Task<GeneralResponse> ReduceAllocationAsync(Guid id, AllocationUpdateDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PutAsJsonAsync($"{BaseUrl}/allocations/{id}", dto), _logger, "reducing allocation");
+
+    public Task<GeneralResponse> MoveAllocationAsync(Guid id, AllocationMoveDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/allocations/{id}/move", dto), _logger, "moving allocation");
+
     public async Task<List<ShoppingItemDisplayDto>> GetAllShoppingItemsAsync()
     {
         try

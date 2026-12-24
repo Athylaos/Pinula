@@ -705,9 +705,6 @@
   <data name="AddToPantry" xml:space="preserve">
     <value>Add to pantry</value>
   </data>
-  <data name="NotReserved" xml:space="preserve">
-    <value>Available</value>
-  </data>
   <data name="Expiration" xml:space="preserve">
     <value>Expires</value>
   </data>
@@ -1520,5 +1517,77 @@
   </data>
   <data name="NoPurchasedItems" xml:space="preserve">
     <value>First mark what you have bought in the list.</value>
+  </data>
+  <data name="SetAside" xml:space="preserve">
+    <value>set aside</value>
+  </data>
+  <data name="FreeStock" xml:space="preserve">
+    <value>free</value>
+  </data>
+  <data name="Consumed" xml:space="preserve">
+    <value>Consume</value>
+  </data>
+  <data name="Reservation" xml:space="preserve">
+    <value>Reservation</value>
+  </data>
+  <data name="ReservedFor" xml:space="preserve">
+    <value>Reserved for: {0}, {1}</value>
+  </data>
+  <data name="Less" xml:space="preserve">
+    <value>Less</value>
+  </data>
+  <data name="More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="OutOf" xml:space="preserve">
+    <value>of {0}</value>
+  </data>
+  <data name="CancelWholeReservation" xml:space="preserve">
+    <value>Cancel all</value>
+  </data>
+  <data name="WaitingMeals" xml:space="preserve">
+    <value>Meals waiting for it</value>
+  </data>
+  <data name="Missing" xml:space="preserve">
+    <value>{0} missing</value>
+  </data>
+  <data name="MoveReservation" xml:space="preserve">
+    <value>Move to another item</value>
+  </data>
+  <data name="ReceiverGets" xml:space="preserve">
+    <value>{0} gets {1}.</value>
+  </data>
+  <data name="StaysAside" xml:space="preserve">
+    <value>{0} stays aside for you.</value>
+  </data>
+  <data name="MissingWillBeCovered" xml:space="preserve">
+    <value>{0}: we will try another item and add the rest to the shopping list.</value>
+  </data>
+  <data name="CancelReservation" xml:space="preserve">
+    <value>Cancel reservation</value>
+  </data>
+  <data name="ReleaseStock" xml:space="preserve">
+    <value>Release {0}</value>
+  </data>
+  <data name="HowMuchConsumed" xml:space="preserve">
+    <value>How much</value>
+  </data>
+  <data name="ConsumesReservation" xml:space="preserve">
+    <value>{0} is reserved for meals. We will try another item for them and add the rest to the shopping list.</value>
+  </data>
+  <data name="ConsumedAll" xml:space="preserve">
+    <value>All of it</value>
+  </data>
+  <data name="SubtractFromPantry" xml:space="preserve">
+    <value>Subtract from pantry</value>
+  </data>
+  <data name="SetAsideTitle" xml:space="preserve">
+    <value>Set aside</value>
+  </data>
+  <data name="ReturnSetAside" xml:space="preserve">
+    <value>Make available</value>
+  </data>
+  <data name="SetAsideHint" xml:space="preserve">
+    <value>We never reserve this amount for a meal automatically.</value>
   </data>
 </root>

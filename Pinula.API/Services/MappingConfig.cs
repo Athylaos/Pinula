@@ -112,7 +112,17 @@ public class MappingConfig : IRegister
 
         #region Inventory
 
+        config.NewConfig<InventoryMealPlanAllocation, AllocationDisplayDto>()
+            .Map(d => d.Grams, src => src.AllocatedQuantityInGrams)
+            .Map(d => d.MealPlanId, src => src.MealPlanIngredient.MealPlanId)
+            .Map(d => d.RecipeName,
+                src => HelperFunctions.GetLocalizedName(src.MealPlanIngredient.MealPlan.Recipe.Titles, GetLanguageCode()))
+            .Map(d => d.Date, src => DateOnly.FromDateTime(src.MealPlanIngredient.MealPlan.Date))
+            .Map(d => d.MealType, src => src.MealPlanIngredient.MealPlan.MealType);
+
         config.NewConfig<InventoryItem, InventoryItemDisplayDto>()
+            .Map(d => d.Allocations,
+                src => src.Allocations.OrderBy(a => a.MealPlanIngredient.MealPlan.Date).ThenBy(a => a.MealPlanIngredient.MealPlan.MealType))
             .Map(d => d.ShoppingCategory,
                 src => src.Ingredient != null ? src.Ingredient.ShoppingCategory : null)
             .Map(d => d.BaseIngredient,

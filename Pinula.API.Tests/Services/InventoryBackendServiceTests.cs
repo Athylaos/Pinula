@@ -862,6 +862,25 @@ public class InventoryBackendServiceTests : IDisposable
         (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(10, 500, 0)]
+    [InlineData(6, 300, 100)]
+    public async Task UpdateStock_ChangedUnit_ConvertsQuantityAndKeepsReservationsThatFit(int pieces, int grams, int onList)
+    {
+        var stockId = AddStock(500);
+        var mealId = AddReservedMeal(stockId, 400);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = pieces, UnitId = _pieceId });
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        var item = await check.InventoryItems.SingleAsync();
+        (item.UnitId, item.Quantity, item.QuantityInGrams).Should().Be((_pieceId, pieces, grams));
+        (await AllocatedGramsByMealAsync())[mealId].Should().Be(400 - onList);
+        (await ShoppingListAsync()).Sum(i => i.QuantityInGrams).Should().Be(onList);
+    }
+
     [Fact]
     public async Task UpdateStock_ZeroQuantity_ReturnsErrorCodeAndKeepsStock()
     {

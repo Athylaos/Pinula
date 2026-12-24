@@ -13,6 +13,8 @@ namespace Pinula.API.Services;
 
 public class InventoryBackendService : IInventoryBackendService
 {
+    private const decimal MaxUnitRoundingGrams = 1;
+
     private readonly PinulaDbContext _db;
     private readonly ILogger<InventoryBackendService> _logger;
     private readonly IGroupLock _groupLock;
@@ -40,7 +42,7 @@ public class InventoryBackendService : IInventoryBackendService
             .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient)
             .Include(i => i.Ingredient).ThenInclude(i => i.IngredientUnits).ThenInclude(i => i.Unit)
             .Include(i => i.Unit)
-            .Include(i => i.Allocations)
+            .Include(i => i.Allocations).ThenInclude(a => a.MealPlanIngredient).ThenInclude(i => i.MealPlan).ThenInclude(m => m.Recipe)
             .AsNoTracking()
             .ToListAsync();
 
@@ -109,28 +111,38 @@ public class InventoryBackendService : IInventoryBackendService
         var originalGrams = item.QuantityInGrams;
         var originalSetAsideGrams = item.SetAsideGrams;
 
+        var unitId = dto.UnitId ?? item.UnitId;
+        var isUnitChanged = unitId != item.UnitId;
+
         if (dto.Quantity.HasValue)
         {
             var quantity = dto.Quantity.Value.RoundQuantity();
             if (quantity <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
 
-            if (quantity != item.Quantity)
+            if (quantity != item.Quantity || isUnitChanged)
             {
-                var conversionFactors = await _db.GetConversionFactorsAsync([(item.IngredientId, item.UnitId)]);
-                var conversionFactor = conversionFactors.GetValueOrDefault((item.IngredientId, item.UnitId));
+                var conversionFactors = await _db.GetConversionFactorsAsync([(item.IngredientId, unitId)]);
+                var conversionFactor = conversionFactors.GetValueOrDefault((item.IngredientId, unitId));
 
-                if (conversionFactor <= 0 && item.Quantity > 0) conversionFactor = item.QuantityInGrams / item.Quantity;
+                if (conversionFactor <= 0 && !isUnitChanged && item.Quantity > 0) conversionFactor = item.QuantityInGrams / item.Quantity;
                 if (conversionFactor <= 0) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Unit not found for ingredient", ErrorCode = ApiErrors.Inventory.UnitNotFound };
 
                 var quantityInGrams = (dto.Quantity.Value * conversionFactor).RoundQuantity();
                 if (quantityInGrams <= 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity must be greater than 0", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
 
+                var isRoundingOnly = isUnitChanged && Math.Abs(quantityInGrams - item.QuantityInGrams) < MaxUnitRoundingGrams;
+
+                item.UnitId = unitId;
                 item.Quantity = quantity;
-                item.QuantityInGrams = quantityInGrams;
+                if (!isRoundingOnly) item.QuantityInGrams = quantityInGrams;
             }
         }
 
-        if (dto.ExpirationDate.HasValue)
+        if (dto.ClearExpirationDate)
+        {
+            item.ExpirationDate = null;
+        }
+        else if (dto.ExpirationDate.HasValue)
         {
             item.ExpirationDate = DateTime.SpecifyKind(dto.ExpirationDate.Value, DateTimeKind.Utc);
         }

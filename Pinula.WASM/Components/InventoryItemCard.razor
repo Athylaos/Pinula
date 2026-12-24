@@ -1,67 +1,68 @@
 @using Microsoft.Extensions.Localization
-@using Pinula.Shared.Interface
 @using Pinula.Shared.DTOs
-@inject IInventoryApiClient InventoryApiClient
+@using Pinula.WASM.Services
 @inject IStringLocalizer<App> Localizer
 
-<div class="pin-inventory-card" @onclick="OnClick">
-        <div class="pin-card-header">
-            <div class="flex-column">
-                @if (Item.AllocatedQuantityInGrams > 0)
-                {
-                    <p class="pin-badge pin-badge-warning">@Localizer["Reserved"] @Item.AllocatedQuantityInGrams.ToString("0.#") g</p>
-                }
-                else
-                {
-                    <p class="pin-badge">@Localizer["NotReserved"]</p>
-                }
-                <div class="d-flex flex-row gap-2 mt-1">
-                    <img class="pin-card-img" 
-                         src="@(string.IsNullOrWhiteSpace(Item.Ingredient?.ImageUrl) ? "images/icons/food-ingredient.png" : Item.Ingredient.ImageUrl)" 
-                         alt="" />
-                    <h4 class="pin-ingredient-name m-0 align-self-start">@Item.Ingredient?.Name</h4>
-                </div>
-            </div>
-
-
-            <div class="flex-column">
-                <div class="pin-quantity-tag">
-                    <span class="pin-qty-val">@FreeQuantity.ToString("0.##")</span>
-                    <span class="pin-qty-unit">@Item.Unit?.Name</span>
-                </div>
-                @if (Item.Unit.Code != "g")
-                {
-                    <div class="pin-quantity-tag pin-quantity-tag-small">
-                        <span class="pin-qty-val">@((Item.QuantityInGrams-Item.AllocatedQuantityInGrams).ToString("0.##"))</span>
-                        <span class="pin-qty-unit">g</span>
-                    </div>
-                }
-            </div>
-        </div>
-        
-        <div class="pin-card-actions">
-            @if (Item.ExpirationDate.HasValue)
+<article class="pin-inventory-card" @onclick="() => OnEdit.InvokeAsync(Item)">
+    <div class="pin-card-header">
+        <img class="pin-card-img" alt=""
+             src="@(string.IsNullOrWhiteSpace(Item.Ingredient.ImageUrl) ? "images/icons/food-ingredient.png" : Item.Ingredient.ImageUrl)" />
+        <div class="pin-card-title">
+            <h4 class="pin-ingredient-name">@Item.Ingredient.Name</h4>
+            @if (!string.IsNullOrWhiteSpace(Item.Ingredient.Brand))
             {
-                <div class="pin-expiration @(SoonExpired ? "soon-expired" : "") @(IsExpired ? "expired" : "")">
-                    <span class="pin-expiration-text">@Localizer["Expiration"]:</span>
-                    <span class="pin-expiration-value">@Item.ExpirationDate.Value.ToString("d.M.yyyy")</span>
-                </div>
+                <small class="ingredient-brand">@Item.Ingredient.Brand</small>
             }
-            <div class="flex-spacer"></div>
         </div>
-</div>
+        <div class="pin-quantity">
+            <div class="pin-quantity-tag">
+                <span class="pin-qty-val">@Item.Quantity.ToString("0.##")</span>
+                <span class="pin-qty-unit">@Item.Unit.Name</span>
+            </div>
+            @if (Item.Unit.Code != "g")
+            {
+                <small>@Item.QuantityInGrams.ToString("0.#") g</small>
+            }
+        </div>
+    </div>
+
+    @if (Item.Allocations.Count > 0 || Item.SetAsideGrams > 0)
+    {
+        <div class="stock-badges">
+            @foreach (var allocation in Item.Allocations)
+            {
+                <button type="button" class="stock-badge" @key="allocation.Id" @onclick="() => OnAllocation.InvokeAsync(allocation)" @onclick:stopPropagation>
+                    <strong>@Item.FormatGrams(allocation.Grams)</strong>
+                    <span>@allocation.RecipeName, @allocation.Date.FormatMealDate()</span>
+                </button>
+            }
+            @if (Item.SetAsideGrams > 0)
+            {
+                <span class="stock-badge stock-badge-aside"><strong>@Item.FormatGrams(Item.SetAsideGrams)</strong> @Localizer["SetAside"]</span>
+            }
+            <span class="stock-free">@Localizer["FreeStock"] @Item.FormatGrams(Item.FreeGrams())</span>
+        </div>
+    }
+
+    <div class="pin-card-actions">
+        @if (Item.ExpirationDate.HasValue)
+        {
+            <span class="pin-expiration @(SoonExpired ? "soon-expired" : "") @(IsExpired ? "expired" : "")">
+                @Localizer["Expiration"]: @Item.ExpirationDate.Value.ToString("d. M. yyyy")
+            </span>
+        }
+        <button type="button" class="stock-consume" @onclick="() => OnConsume.InvokeAsync(Item)" @onclick:stopPropagation>
+            <i class="bi bi-check2-circle"></i> @Localizer["Consumed"]
+        </button>
+    </div>
+</article>
 
 @code {
     [Parameter, EditorRequired] public InventoryItemDisplayDto Item { get; set; } = null!;
     [Parameter] public EventCallback<InventoryItemDisplayDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<InventoryItemDisplayDto> OnConsume { get; set; }
+    [Parameter] public EventCallback<AllocationDisplayDto> OnAllocation { get; set; }
 
-    private decimal FreeQuantity => Item.QuantityInGrams > 0
-        ? Item.Quantity - Item.AllocatedQuantityInGrams * Item.Quantity / Item.QuantityInGrams
-        : Item.Quantity;
-
-    private bool IsExpired => Item.ExpirationDate.HasValue && Item.ExpirationDate.Value.Date < DateTime.Today;
-    private bool SoonExpired => Item.ExpirationDate.HasValue && Item.ExpirationDate.Value.Date <= DateTime.Today.AddDays(3);
-
-    private async Task OnClick() => await OnEdit.InvokeAsync(Item);
-
+    private bool IsExpired => Item.ExpirationDate?.Date < DateTime.Today;
+    private bool SoonExpired => Item.ExpirationDate?.Date <= DateTime.Today.AddDays(3);
 }

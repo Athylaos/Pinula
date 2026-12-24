@@ -298,6 +298,8 @@ public partial class PinulaDbContext : DbContext
             entity.Property(e => e.AllocatedQuantityInGrams).HasPrecision(10, 3).IsRequired();
             entity.Property(e => e.AllocatedAt).HasPrecision(0).HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+            entity.HasIndex(e => new { e.InventoryItemId, e.MealPlanIngredientId }).IsUnique().HasDatabaseName("ix_allocations_inventory_item_meal_plan_ingredient");
+
             entity.HasOne(e => e.InventoryItem).WithMany(i => i.Allocations).HasForeignKey(e => e.InventoryItemId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.MealPlanIngredient).WithMany(mp => mp.Allocations).HasForeignKey(e => e.MealPlanIngredientId).OnDelete(DeleteBehavior.Cascade);
 

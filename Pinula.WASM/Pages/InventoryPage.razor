@@ -74,7 +74,9 @@
                             {
                                 <InventoryItemCard @key="item.Id"
                                                    Item="item"
-                                                   OnEdit="ToggleEditInventoryModal" />
+                                                   OnEdit="i => editedItem = i"
+                                                   OnConsume="i => consumedItem = i"
+                                                   OnAllocation="a => OpenAllocation(item, a)" />
                             }
                         </div>
                     </div>
@@ -90,13 +92,27 @@
     OnClose="ToggleAddInventoryModal">
 </AddInventoryPopup>
 
-<EditInventoryItemPopup
-    IsVisible="editInventoryItemVisible"
-    OnClose="@(() => editInventoryItemVisible = false)"
-    OnSave="HandleEditItem"
-    InventoryItem="updatingItem"
-    OnDelete="HandleDeleteItem">
-</EditInventoryItemPopup>
+@if (editedItem is not null)
+{
+    <EditInventoryItemPopup Item="editedItem"
+                            OnUpdate="UpdateItemAsync"
+                            OnDelete="DeleteItemAsync"
+                            OnAllocation="a => OpenAllocation(editedItem, a)"
+                            OnClose="ClosePopups" />
+}
+else if (consumedItem is not null)
+{
+    <ConsumeItemPopup Item="consumedItem" OnUpdate="UpdateItemAsync" OnDelete="DeleteItemAsync" OnClose="ClosePopups" />
+}
+else if (openAllocation is not null)
+{
+    <AllocationPopup Item="allocatedItem!"
+                     Allocation="openAllocation"
+                     Stock="inventoryItems"
+                     OnReduce="ReduceAllocationAsync"
+                     OnMove="MoveAllocationAsync"
+                     OnClose="ClosePopups" />
+}
 
 <LoginPopup>
 </LoginPopup>
@@ -110,8 +126,10 @@
     private string searchQuery = string.Empty;
     private bool isLoading = true;
     private bool addInventoryItemVisible = false;
-    private bool editInventoryItemVisible = false;
-    private InventoryItemDisplayDto updatingItem = new();
+    private InventoryItemDisplayDto? editedItem;
+    private InventoryItemDisplayDto? consumedItem;
+    private InventoryItemDisplayDto? allocatedItem;
+    private AllocationDisplayDto? openAllocation;
     private string statusMsg = string.Empty;
 
     protected override async Task OnInitializedAsync()
@@ -121,7 +139,6 @@
 
     private async Task LoadInventoryAsync()
     {
-        isLoading = true;
         inventoryItems = await InventoryApiClient.GetAllInventoryItemsAsync();
         isLoading = false;
     }
@@ -150,27 +167,34 @@
         await LoadInventoryAsync();
     }
 
-    private void ToggleEditInventoryModal(InventoryItemDisplayDto dto)
+    private void OpenAllocation(InventoryItemDisplayDto item, AllocationDisplayDto allocation)
     {
-        updatingItem = dto;
-        editInventoryItemVisible = !editInventoryItemVisible;
+        ClosePopups();
+        allocatedItem = item;
+        openAllocation = allocation;
     }
 
-    private async Task HandleEditItem(InventoryItemUpdateDto item)
+    private void ClosePopups()
     {
-        editInventoryItemVisible = !editInventoryItemVisible;
-        statusMsg = string.Empty;
-        var result = await InventoryApiClient.UpdateInventoryItemAsync(item);
-        if (!result.Successful) ShowError(result);
-
-        await LoadInventoryAsync();
+        editedItem = null;
+        consumedItem = null;
+        allocatedItem = null;
+        openAllocation = null;
     }
 
-    private async Task HandleDeleteItem(Guid id)
+    private Task UpdateItemAsync(InventoryItemUpdateDto dto) => SaveAsync(InventoryApiClient.UpdateInventoryItemAsync(dto));
+
+    private Task DeleteItemAsync(Guid id) => SaveAsync(InventoryApiClient.DeleteInventoryItemAsync(id));
+
+    private Task ReduceAllocationAsync(AllocationUpdateDto dto) => SaveAsync(InventoryApiClient.ReduceAllocationAsync(openAllocation!.Id, dto));
+
+    private Task MoveAllocationAsync(AllocationMoveDto dto) => SaveAsync(InventoryApiClient.MoveAllocationAsync(openAllocation!.Id, dto));
+
+    private async Task SaveAsync(Task<GeneralResponse> request)
     {
-        editInventoryItemVisible = !editInventoryItemVisible;
         statusMsg = string.Empty;
-        var result = await InventoryApiClient.DeleteInventoryItemAsync(id);
+        var result = await request;
+        ClosePopups();
         if (!result.Successful) ShowError(result);
 
         await LoadInventoryAsync();
