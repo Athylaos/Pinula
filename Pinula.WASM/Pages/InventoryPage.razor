@@ -3,11 +3,16 @@
 @using Pinula.Shared.Interface
 @using Pinula.Shared.DTOs
 @using Pinula.WASM.Components
+@using Pinula.WASM.Services
 @page "/inventory"
 @inject IInventoryApiClient InventoryApiClient
 @inject IStringLocalizer<App> Localizer
 @inject NavigationManager NavManager
 @inject IUserApiClient UserApiClient
+
+@{
+    var groups = InventoryGroup.Create(FilteredItems);
+}
 
 <LoadingView IsFullScreen="true" Text="@Localizer["Loading..."]" IsLoading="isLoading">
     <div class="planner-container">
@@ -22,9 +27,9 @@
                 </div>
 
                 <div class="mp-header-actions">
-                    @if (FilteredItems.Any())
+                    @if (inventoryItems.Count > 0)
                     {
-                        <p style="text-align: left; padding: 4px" class="subtitle">@Localizer["PantryDescription1"] @FilteredItems.Count() @Localizer["PantryDescription2"], @FilteredItems.Count(i => i.ExpirationDate <= DateTime.Today.AddDays(3) && i.ExpirationDate >= DateTime.Today) @Localizer["PantryDescription3"] @FilteredItems.Count(i => i.ExpirationDate <= DateTime.Today) @Localizer["PantryDescription4"]</p>
+                        <p class="subtitle stock-overview">@Overview</p>
                     }
 
                     <button class="btn-group-action" @onclick="ToggleAddInventoryModal">
@@ -45,7 +50,7 @@
                 </div>
         </div>
 
-        @if (!FilteredItems.Any())
+        @if (groups.Count == 0)
         {
             <div class="pin-empty-state">
                 <i class="bi bi-basket pin-empty-icon"></i>
@@ -55,32 +60,23 @@
         }
         else
         {
-            @if (FilteredItems != null && FilteredItems.Any())
+            @foreach (var category in groups.GroupBy(g => g.Category?.Id))
             {
-                @foreach (var categoryGroup in FilteredItems.GroupBy(i => i.ShoppingCategory?.Id))
-                {
-                    var categoryName = categoryGroup.FirstOrDefault()?.ShoppingCategory?.Name ?? "Unknown";
-
-                    <div class="pin-category-section mb-4">
-                        <div class="section-divider" style="padding: 15px; margin-top: 0">
-                            <div class="title-block">
-                                <h2>@categoryName</h2>
-                            </div>
-                            <div class="line"></div>
-                        </div>
-
-                        <div class="pin-inventory-grid">
-                            @foreach (var item in categoryGroup)
-                            {
-                                <InventoryItemCard @key="item.Id"
-                                                   Item="item"
-                                                   OnEdit="i => editedItem = i"
-                                                   OnConsume="i => consumedItem = i"
-                                                   OnAllocation="a => OpenAllocation(item, a)" />
-                            }
-                        </div>
+                <section class="stock-category" @key="category.Key">
+                    <h2>@category.First().Category?.Name</h2>
+                    <div class="stock-grid">
+                        @foreach (var group in category)
+                        {
+                            <InventoryGroupCard @key="group.Id"
+                                                Group="group"
+                                                IsExpanded="expandedGroups.Contains(group.Id)"
+                                                OnToggle="() => ToggleGroup(group.Id)"
+                                                OnEdit="i => editedItem = i"
+                                                OnConsume="i => consumedItem = i"
+                                                OnAllocation="a => OpenAllocation(a.Item, a.Allocation)" />
+                        }
                     </div>
-                }
+                </section>
             }
         }
     </div>
@@ -123,6 +119,7 @@ else if (openAllocation is not null)
 
 @code {
     private List<InventoryItemDisplayDto> inventoryItems = new();
+    private readonly HashSet<Guid> expandedGroups = [];
     private string searchQuery = string.Empty;
     private bool isLoading = true;
     private bool addInventoryItemVisible = false;
@@ -145,9 +142,27 @@ else if (openAllocation is not null)
 
     private IEnumerable<InventoryItemDisplayDto> FilteredItems =>
         string.IsNullOrWhiteSpace(searchQuery)
-            ? inventoryItems.OrderBy(i => i.ExpirationDate)
-            : inventoryItems.Where(i => i.Ingredient?.Name.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) == true).OrderBy(i => i.ExpirationDate);
+            ? inventoryItems
+            : inventoryItems.Where(i => i.Ingredient.Name.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
 
+    private string Overview
+    {
+        get
+        {
+            var expiredCount = inventoryItems.Count(i => i.ExpirationDate?.IsExpired() == true);
+            var soonCount = inventoryItems.Count(i => i.ExpirationDate?.ExpiresSoon() == true);
+
+            var parts = new List<string> { Localizer["StockItemCount", inventoryItems.Count] };
+            if (soonCount > 0) parts.Add(Localizer["StockSoonCount", soonCount]);
+            if (expiredCount > 0) parts.Add(Localizer["StockExpiredCount", expiredCount]);
+            return string.Join(", ", parts);
+        }
+    }
+
+    private void ToggleGroup(Guid id)
+    {
+        if (!expandedGroups.Remove(id)) expandedGroups.Add(id);
+    }
 
     private void ToggleAddInventoryModal()
     {

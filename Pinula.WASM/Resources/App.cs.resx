@@ -705,9 +705,6 @@
   <data name="AddToPantry" xml:space="preserve">
     <value>Přidat do spíže</value>
   </data>
-  <data name="PantryDescription1" xml:space="preserve">
-    <value>Zaznamenáno:</value>
-  </data>
   <data name="AddInventoryIngredient" xml:space="preserve">
     <value>Přidat surovinu</value>
   </data>
@@ -719,9 +716,6 @@
   </data>
   <data name="NoInventoryIngredientsDescription" xml:space="preserve">
     <value>Vaše spíž je prázdná, nebo vašemu hledání neodpovídají žádné suroviny</value>
-  </data>
-  <data name="Expiration" xml:space="preserve">
-    <value>Expirace</value>
   </data>
   <data name="EditInventoryItem" xml:space="preserve">
     <value>Upravit surovinu</value>
@@ -815,15 +809,6 @@
   </data>
   <data name="LinkCopied" xml:space="preserve">
     <value>Odkaz zkopírován do schránky!</value>
-  </data>
-  <data name="PantryDescription2" xml:space="preserve">
-    <value>surovin</value>
-  </data>
-  <data name="PantryDescription3" xml:space="preserve">
-    <value>brzo projde a </value>
-  </data>
-  <data name="PantryDescription4" xml:space="preserve">
-    <value>již prošlo.</value>
   </data>
   <data name="PlannerDescription2" xml:space="preserve">
     <value>na zítřek</value>
@@ -1518,9 +1503,6 @@
   <data name="NoPurchasedItems" xml:space="preserve">
     <value>Nejdřív v seznamu označte, co jste koupili.</value>
   </data>
-  <data name="SetAside" xml:space="preserve">
-    <value>stranou</value>
-  </data>
   <data name="FreeStock" xml:space="preserve">
     <value>volné</value>
   </data>
@@ -1589,5 +1571,20 @@
   </data>
   <data name="SetAsideHint" xml:space="preserve">
     <value>Tohle množství žádnému jídlu automaticky nerezervujeme.</value>
+  </data>
+  <data name="StockItemCount" xml:space="preserve">
+    <value>Položek: {0}</value>
+  </data>
+  <data name="StockSoonCount" xml:space="preserve">
+    <value>brzy projde: {0}</value>
+  </data>
+  <data name="StockExpiredCount" xml:space="preserve">
+    <value>prošlé: {0}</value>
+  </data>
+  <data name="ExpiresOn" xml:space="preserve">
+    <value>do {0}</value>
+  </data>
+  <data name="ExpiredOn" xml:space="preserve">
+    <value>prošlo {0}</value>
   </data>
 </root>

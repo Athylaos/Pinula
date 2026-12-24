@@ -1,0 +1,68 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<div class="stock-item">
+    <StockRow Title="@Title" Subtitle="@Subtitle" ImageUrl="@(GroupName is null ? Item.Ingredient.ImageUrl ?? "" : null)" OnClick="() => OnEdit.InvokeAsync(Item)">
+        <Details>
+            <ExpirationText Date="Item.ExpirationDate" />
+        </Details>
+        <Amount>
+            <strong>@Item.FormatGrams(Item.QuantityInGrams)</strong>
+            @if (HasReservedStock)
+            {
+                <small>@Localizer["FreeStock"] @Item.FormatGrams(Item.FreeGrams())</small>
+            }
+        </Amount>
+        <Action>
+            <button type="button" class="stock-consume" title="@Localizer["Consumed"]" aria-label="@Localizer["Consumed"]: @Item.Ingredient.Name @Item.Ingredient.Brand"
+                    @onclick="() => OnConsume.InvokeAsync(Item)">
+                <img src="images/icons/spoon_fork.png" alt="" />
+            </button>
+        </Action>
+    </StockRow>
+
+    @if (GroupName is null)
+    {
+        <StockBar Reserved="Item.AllocatedQuantityInGrams" SetAside="Item.SetAsideGrams" Free="Item.FreeGrams()" />
+    }
+
+    @if (HasReservedStock)
+    {
+        <div class="stock-reservations">
+            @foreach (var allocation in Item.Allocations)
+            {
+                <button type="button" class="stock-reservation" @key="allocation.Id" @onclick="() => OnAllocation.InvokeAsync(allocation)">
+                    <span>@allocation.RecipeName <small>@allocation.Date.FormatMealDate()</small></span>
+                    <strong>@Item.FormatGrams(allocation.Grams)</strong>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            }
+            @if (Item.SetAsideGrams > 0)
+            {
+                <button type="button" class="stock-reservation aside" @onclick="() => OnEdit.InvokeAsync(Item)">
+                    <span>@Localizer["SetAsideTitle"]</span>
+                    <strong>@Item.FormatGrams(Item.SetAsideGrams)</strong>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public InventoryItemDisplayDto Item { get; set; } = null!;
+    [Parameter] public string? GroupName { get; set; }
+    [Parameter] public EventCallback<InventoryItemDisplayDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<InventoryItemDisplayDto> OnConsume { get; set; }
+    [Parameter] public EventCallback<AllocationDisplayDto> OnAllocation { get; set; }
+
+    private bool HasReservedStock => Item.Allocations.Count > 0 || Item.SetAsideGrams > 0;
+
+    private bool IsBrandEnough =>
+        !string.IsNullOrWhiteSpace(Item.Ingredient.Brand) && string.Equals(Item.Ingredient.Name, GroupName, StringComparison.CurrentCultureIgnoreCase);
+
+    private string Title => IsBrandEnough ? Item.Ingredient.Brand! : Item.Ingredient.Name;
+    private string? Subtitle => IsBrandEnough ? null : Item.Ingredient.Brand;
+}

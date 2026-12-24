@@ -1,0 +1,14 @@
+@using Pinula.WASM.Services
+@using Microsoft.Extensions.Localization
+@inject IStringLocalizer<App> Localizer
+
+@if (Date is { } date)
+{
+    <small class="stock-expiration @(date.IsExpired() ? "expired" : date.ExpiresSoon() ? "soon" : "")">
+        @Localizer[date.IsExpired() ? "ExpiredOn" : "ExpiresOn", date.ToString(date.Year == DateTime.Today.Year ? "d. M." : "d. M. yyyy")]
+    </small>
+}
+
+@code {
+    [Parameter] public DateTime? Date { get; set; }
+}

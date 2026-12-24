@@ -1,0 +1,33 @@
+<div class="stock-row">
+    <button type="button" class="stock-row-main" aria-expanded="@(IsExpanded is null ? null : IsExpanded.Value ? "true" : "false")" @onclick="OnClick">
+        @if (ImageUrl is not null)
+        {
+            <img src="@(ImageUrl.Length > 0 ? ImageUrl : "images/icons/food-ingredient.png")" alt="" />
+        }
+        <span class="stock-row-text">
+            <strong>@Title</strong>
+            @if (!string.IsNullOrWhiteSpace(Subtitle))
+            {
+                <small class="ingredient-brand">@Subtitle</small>
+            }
+            @Details
+        </span>
+        <span class="stock-row-amount">@Amount</span>
+        @if (IsExpanded is not null)
+        {
+            <i class="bi bi-chevron-down stock-chevron" aria-hidden="true"></i>
+        }
+    </button>
+    @Action
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public bool? IsExpanded { get; set; }
+    [Parameter] public RenderFragment? Details { get; set; }
+    [Parameter] public RenderFragment? Amount { get; set; }
+    [Parameter] public RenderFragment? Action { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}

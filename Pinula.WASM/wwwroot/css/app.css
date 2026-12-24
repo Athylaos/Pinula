@@ -3878,128 +3878,267 @@ select.custom-select {
 /*---------- Inventory page ----------*/
 /* #region Inventory page */
 .pin-search-filter-bar {
-    height: 26px;
-    margin-bottom: 25px;
+    margin-bottom: 24px;
 }
 
-.pin-inventory-grid {
+.stock-overview {
+    margin: 0;
+    padding: 4px;
+    text-align: left;
+}
+
+.stock-category {
+    margin-bottom: 28px;
+}
+
+    .stock-category h2 {
+        margin: 0 4px 10px;
+        color: var(--text-porcelain);
+        font-family: 'Alegreya', serif;
+        font-size: 1.5rem;
+        font-weight: 700;
+    }
+
+.stock-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-    gap: 20px;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px 14px;
+    align-items: start;
 }
 
-.pin-inventory-card {
-    background: var(--bg-card);
-    border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+@media (min-width: 1000px) {
+    .stock-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.stock-card {
     overflow: hidden;
-    height: 100%;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 16px;
+    background: #262626;
+}
+
+.stock-row {
     display: flex;
-    flex-direction: column;
-    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-    position: relative;
-    padding: 10px;
-    flex: 1;
-    gap: 12px;
+    align-items: center;
+    padding-right: 6px;
 }
 
-.pin-inventory-card:hover {
-    transform: translateY(-6px);
-    border-color: var(--pine-teal);
-    box-shadow: 0 12px 25px rgba(0, 0, 0, 0.5);
-    cursor: pointer;
-}
-
-.pin-card-img {
-    width: 75px !important;
-    height: 75px !important;
-    object-fit: cover;
-    border-radius: 8px;
-    display: block;
-}
-
-.pin-card-header {
+.stock-row-main {
     display: flex;
-    height: 100%;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
     flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 64px;
+    padding: 10px 6px 10px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-porcelain);
+    text-align: left;
 }
 
-.pin-card-title {
+    .stock-row-main:hover {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .stock-row-main:focus-visible,
+    .stock-consume:focus-visible,
+    .stock-reservation:focus-visible {
+        outline: 2px solid var(--accent-green);
+        outline-offset: -2px;
+    }
+
+    .stock-row-main img {
+        flex: none;
+        width: 46px;
+        height: 46px;
+        border-radius: 10px;
+        object-fit: cover;
+    }
+
+.stock-row-text {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
+    line-height: 1.3;
 }
 
-.pin-quantity {
+    .stock-row-text strong,
+    .stock-row-text small {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+
+    .stock-row-text strong {
+        font-size: 1.05rem;
+        font-weight: 700;
+    }
+
+    .stock-row-text .ingredient-brand {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+.stock-row-amount {
     flex: none;
+    line-height: 1.3;
     text-align: right;
 }
 
-    .pin-quantity small {
+    .stock-row-amount strong {
+        display: block;
+        color: var(--accent-green);
+        font-size: 1.1rem;
+        font-weight: 800;
+    }
+
+    .stock-row-amount small,
+    .stock-expiration {
         color: #a5aca7;
     }
 
-.stock-badges {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+    .stock-expiration.soon {
+        color: #f0a94a;
+        font-weight: 700;
+    }
+
+    .stock-expiration.expired {
+        color: #ff6b78;
+        font-weight: 700;
+    }
+
+.stock-chevron {
+    flex: none;
+    width: 32px;
+    color: #a5aca7;
+    text-align: center;
+    transition: transform 0.2s ease;
 }
 
-.stock-badge {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 6px;
-    min-height: 36px;
-    padding: 7px 12px;
-    border: 1px solid rgba(243, 156, 18, 0.45);
+[aria-expanded="true"] > .stock-chevron {
+    transform: rotate(180deg);
+}
+
+.stock-consume {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: none;
     border-radius: 12px;
-    background: rgba(243, 156, 18, 0.14);
-    color: #ffc266;
-    font-size: 0.85rem;
+    background: transparent;
+}
+
+    .stock-consume img {
+        width: 20px;
+        height: 20px;
+        object-fit: contain;
+        filter: invert(1);
+        opacity: 0.75;
+    }
+
+    .stock-consume:hover {
+        background: rgba(95, 196, 102, 0.18);
+    }
+
+        .stock-consume:hover img {
+            opacity: 1;
+        }
+
+.stock-bar {
+    display: flex;
+    gap: 2px;
+    height: 5px;
+    margin: 0 12px 12px;
+}
+
+    .stock-bar span {
+        flex-basis: 0;
+        border-radius: 3px;
+    }
+
+    .stock-bar .reserved {
+        background: #e09a3e;
+    }
+
+    .stock-bar .aside {
+        background: #a5aca7;
+    }
+
+    .stock-bar .free {
+        background: #4fa35a;
+    }
+
+.stock-card > .stock-item:not(:first-child) {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stock-reservations {
+    padding: 0 6px 8px;
+}
+
+.stock-reservation {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 0 6px 6px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #d6d6d6;
     line-height: 1.3;
     text-align: left;
 }
 
-button.stock-badge:hover,
-button.stock-badge:focus {
-    background: rgba(243, 156, 18, 0.28);
-}
-
-.stock-badge-aside {
-    border-color: rgba(140, 207, 149, 0.4);
-    background: rgba(140, 207, 149, 0.1);
-    color: var(--accent-green);
-}
-
-.stock-free {
-    padding: 0 4px;
-    color: #a5aca7;
-    font-size: 0.85rem;
-}
-
-.stock-consume {
-    min-height: 40px;
-    margin-left: auto;
-    padding: 0 10px;
-    border: none;
-    border-radius: 12px;
-    background: transparent;
-    color: #5fc466;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-    .stock-consume:hover,
-    .stock-consume:focus {
-        background: rgba(95, 196, 102, 0.12);
+    .stock-reservation:hover {
+        background: rgba(255, 255, 255, 0.05);
     }
+
+    .stock-reservation span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .stock-reservation small,
+    .stock-reservation i {
+        color: #a5aca7;
+    }
+
+    .stock-reservation i {
+        flex: none;
+        width: 44px;
+        text-align: center;
+    }
+
+    .stock-reservation strong {
+        flex: none;
+        color: #ffb454;
+    }
+
+    .stock-reservation.aside strong {
+        color: #c4c9c5;
+    }
+
+@media (max-width: 350px) {
+    .stock-row-main {
+        gap: 8px;
+    }
+
+        .stock-row-main img {
+            width: 36px;
+            height: 36px;
+        }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stock-chevron {
+        transition: none;
+    }
+}
 
 .stock-summary {
     display: flex;
@@ -4070,64 +4209,6 @@ button.stock-badge:focus {
         font-weight: 700;
         text-align: right;
     }
-
-.pin-ingredient-name {
-    font-family: 'Alegreya', serif;
-    font-size: 1.3rem;
-    font-weight: 700;
-    color: var(--text-porcelain);
-    margin: 0;
-}
-
-.pin-quantity-tag {
-    background: #272727;
-    border: 1px solid var(--pine-teal);
-    border-radius: 12px;
-    padding: 4px 10px;
-    display: flex;
-    gap: 4px;
-    align-items: baseline;
-    white-space: nowrap;
-}
-
-.pin-qty-val {
-    font-family: 'Nunito', sans-serif;
-    font-weight: 800;
-    color: var(--accent-green);
-    font-size: 1.05rem;
-}
-
-.pin-qty-unit {
-    font-size: 0.8rem;
-    color: #ccc;
-}
-
-.pin-expiration {
-    display: flex;
-    gap: 6px;
-    color: #aaa;
-    white-space: nowrap;
-}
-.pin-expiration.soon-expired {
-    color: #bf7f2d;
-    font-weight: bold;
-}
-
-.pin-expiration.expired {
-    color: #ff4757 !important;
-    font-weight: bold;
-}
-
-.pin-card-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 0 8px;
-    margin-top: auto;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
 
 .pin-empty-state {
     text-align: center;

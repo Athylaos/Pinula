@@ -1,0 +1,55 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<article class="stock-card">
+    @if (Group.Items.Count == 1)
+    {
+        var item = Group.Items[0];
+        <InventoryItemRow Item="item" OnEdit="OnEdit" OnConsume="OnConsume" OnAllocation="a => OnAllocation.InvokeAsync((item, a))" />
+    }
+    else
+    {
+        <StockRow Title="@Group.Kind.Name" Subtitle="@Brands" ImageUrl="@(Group.Kind.ImageUrl ?? "")" IsExpanded="IsExpanded" OnClick="OnToggle">
+            <Details>
+                <ExpirationText Date="Group.NearestExpiration" />
+            </Details>
+            <Amount>
+                <strong>@Group.Total</strong>
+                @if (Group.ReservedGrams + Group.SetAsideGrams > 0)
+                {
+                    <small>@Localizer["FreeStock"] @Group.Free</small>
+                }
+            </Amount>
+        </StockRow>
+        <StockBar Reserved="Group.ReservedGrams" SetAside="Group.SetAsideGrams" Free="Group.FreeGrams" />
+
+        @if (IsExpanded)
+        {
+            @foreach (var item in Group.Items)
+            {
+                <InventoryItemRow @key="item.Id" Item="item" GroupName="@Group.Kind.Name" OnEdit="OnEdit" OnConsume="OnConsume"
+                                  OnAllocation="a => OnAllocation.InvokeAsync((item, a))" />
+            }
+        }
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public InventoryGroup Group { get; set; } = null!;
+    [Parameter] public bool IsExpanded { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback<InventoryItemDisplayDto> OnEdit { get; set; }
+    [Parameter] public EventCallback<InventoryItemDisplayDto> OnConsume { get; set; }
+    [Parameter] public EventCallback<(InventoryItemDisplayDto Item, AllocationDisplayDto Allocation)> OnAllocation { get; set; }
+
+    private string Brands
+    {
+        get
+        {
+            var brands = Group.Items.Select(i => i.Ingredient.Brand).Where(b => !string.IsNullOrWhiteSpace(b)).Distinct().ToList();
+            return brands.Count > 0 ? string.Join(", ", brands) : Localizer["StockItemCount", Group.Items.Count];
+        }
+    }
+}

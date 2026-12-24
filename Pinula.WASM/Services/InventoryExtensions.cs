@@ -6,6 +6,8 @@ namespace Pinula.WASM.Services;
 
 public static class InventoryExtensions
 {
+    private const int SoonDays = 3;
+
     public static Guid KindId(this InventoryItemDisplayDto item) => item.Ingredient.BaseIngredientId ?? item.Ingredient.Id;
 
     public static decimal UnreservedGrams(this InventoryItemDisplayDto item) => Math.Max(item.QuantityInGrams - item.AllocatedQuantityInGrams, 0);
@@ -15,11 +17,16 @@ public static class InventoryExtensions
     public static decimal GramsPerUnit(this InventoryItemDisplayDto item) =>
         item is { Quantity: > 0, QuantityInGrams: > 0 } ? item.QuantityInGrams / item.Quantity : 1;
 
-    public static string FormatGrams(this InventoryItemDisplayDto item, decimal grams)
-    {
-        var quantity = grams / item.GramsPerUnit();
-        return $"{quantity.ToString(quantity >= 10 ? "0" : "0.##")} {item.Unit.Name}";
-    }
+    public static string FormatGrams(this InventoryItemDisplayDto item, decimal grams) =>
+        FormatQuantity(grams / item.GramsPerUnit(), item.Unit.Name);
+
+    public static string FormatQuantity(decimal quantity, string unitName) =>
+        $"{quantity.ToString(quantity >= 10 ? "0" : "0.##")} {unitName}";
+
+    public static bool IsExpired(this DateTime expiration) => expiration.Date < DateTime.Today;
+
+    public static bool ExpiresSoon(this DateTime expiration) =>
+        !expiration.IsExpired() && expiration.Date <= DateTime.Today.AddDays(SoonDays);
 
     public static string FormatMealDate(this DateOnly date) =>
         date.ToString(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "cs" ? "ddd d. M." : "ddd d MMM", CultureInfo.CurrentUICulture);

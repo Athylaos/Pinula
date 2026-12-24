@@ -1,0 +1,19 @@
+@using System.Globalization
+
+@if (Reserved + SetAside > 0)
+{
+    <div class="stock-bar" aria-hidden="true">
+        @foreach (var (name, grams) in Parts.Where(p => p.Grams > 0))
+        {
+            <span class="@name" style="flex-grow: @grams.ToString(CultureInfo.InvariantCulture)"></span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public decimal Reserved { get; set; }
+    [Parameter] public decimal SetAside { get; set; }
+    [Parameter] public decimal Free { get; set; }
+
+    private (string Name, decimal Grams)[] Parts => [("reserved", Reserved), ("aside", SetAside), ("free", Free)];
+}

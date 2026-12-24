@@ -705,12 +705,6 @@
   <data name="AddToPantry" xml:space="preserve">
     <value>Add to pantry</value>
   </data>
-  <data name="Expiration" xml:space="preserve">
-    <value>Expires</value>
-  </data>
-  <data name="PantryDescription1" xml:space="preserve">
-    <value>Listed:</value>
-  </data>
   <data name="AddInventoryIngredient" xml:space="preserve">
     <value>Add ingredient</value>
   </data>
@@ -815,15 +809,6 @@
   </data>
   <data name="LinkCopied" xml:space="preserve">
     <value>Link copied to clipboard!</value>
-  </data>
-  <data name="PantryDescription2" xml:space="preserve">
-    <value>ingredients</value>
-  </data>
-  <data name="PantryDescription3" xml:space="preserve">
-    <value>will expire soon and</value>
-  </data>
-  <data name="PantryDescription4" xml:space="preserve">
-    <value>have already expired</value>
   </data>
   <data name="PlannerDescription2" xml:space="preserve">
     <value>for tomorrow</value>
@@ -1518,9 +1503,6 @@
   <data name="NoPurchasedItems" xml:space="preserve">
     <value>First mark what you have bought in the list.</value>
   </data>
-  <data name="SetAside" xml:space="preserve">
-    <value>set aside</value>
-  </data>
   <data name="FreeStock" xml:space="preserve">
     <value>free</value>
   </data>
@@ -1589,5 +1571,20 @@
   </data>
   <data name="SetAsideHint" xml:space="preserve">
     <value>We never reserve this amount for a meal automatically.</value>
+  </data>
+  <data name="StockItemCount" xml:space="preserve">
+    <value>Items: {0}</value>
+  </data>
+  <data name="StockSoonCount" xml:space="preserve">
+    <value>expiring soon: {0}</value>
+  </data>
+  <data name="StockExpiredCount" xml:space="preserve">
+    <value>expired: {0}</value>
+  </data>
+  <data name="ExpiresOn" xml:space="preserve">
+    <value>until {0}</value>
+  </data>
+  <data name="ExpiredOn" xml:space="preserve">
+    <value>expired {0}</value>
   </data>
 </root>
