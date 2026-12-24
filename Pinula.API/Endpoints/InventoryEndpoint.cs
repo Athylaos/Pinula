@@ -56,6 +56,36 @@ public static class InventoryEndpoint
             return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
+        //---------------------------------------------------------------Get meals waiting for inventory item
+        group.MapGet("/{id:guid}/waitingMeals", async (Guid id, ClaimsPrincipal user, IInventoryBackendService inventoryService, IAllocationBackendService allocationService) =>
+        {
+            var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
+            if (authResult != Results.Ok()) return authResult;
+
+            var result = await allocationService.GetWaitingMealsAsync(groupId, id, CultureInfo.CurrentCulture.TwoLetterISOLanguageName);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        }).RequireAuthorization();
+
+        //---------------------------------------------------------------Reduce or cancel allocation
+        group.MapPut("/allocations/{id:guid}", async (Guid id, AllocationUpdateDto dto, ClaimsPrincipal user, IInventoryBackendService inventoryService, IAllocationBackendService allocationService) =>
+        {
+            var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
+            if (authResult != Results.Ok()) return authResult;
+
+            var result = await allocationService.ReduceAllocationAsync(groupId, id, dto);
+            return Results.Json(result, statusCode: result.StatusCode);
+        }).RequireAuthorization();
+
+        //---------------------------------------------------------------Move allocation to another inventory item
+        group.MapPost("/allocations/{id:guid}/move", async (Guid id, AllocationMoveDto dto, ClaimsPrincipal user, IInventoryBackendService inventoryService, IAllocationBackendService allocationService) =>
+        {
+            var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
+            if (authResult != Results.Ok()) return authResult;
+
+            var result = await allocationService.MoveAllocationAsync(groupId, id, dto);
+            return Results.Json(result, statusCode: result.StatusCode);
+        }).RequireAuthorization();
+
         //---------------------------------------------------------------Get all shopping items
         group.MapGet("/shoppingListItems/getAll", async (IPublicUrlProvider urls, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {

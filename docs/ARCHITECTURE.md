@@ -89,7 +89,8 @@ The meal plan, pantry and shopping list of one household depend on each other. T
 * All amounts are compared in grams. Each ingredient has a gram conversion for every unit it can be measured in.
 * An **allocation** reserves part of a pantry item for one ingredient of a planned meal.
 * Every meal ingredient has at most **one shopping list item** with the amount still missing.
-* A pantry item of a specific product (for example a brand of flour) can cover a meal that needs its **base ingredient** (flour), not the other way round.
+* A pantry item of a specific product (for example a brand of flour) can cover a meal that needs its **base ingredient** (flour), not the other way round. The rule lives in `StockMatchingExtensions`.
+* **Set aside grams** of a pantry item are grams the household keeps for itself. They are never reserved automatically, only by hand.
 
 **What happens when…**
 
@@ -97,8 +98,10 @@ The meal plan, pantry and shopping list of one household depend on each other. T
 |---|---|
 | A meal is planned or its ingredients change | Free stock is reserved, items that expire first are used first (no expiry date = last). The rest goes on the shopping list. Freed stock goes to other meals that wait for it. |
 | Stock is added (manually, from the shopping list, or a quantity is increased) | It covers missing amounts of upcoming meals, the earliest meal first. Their shopping list items shrink or disappear. |
-| Stock is reduced or deleted | Reservations above the new amount are released, first from past meals, then from the meals furthest away. Those meals try other stock; what is still missing goes back on the shopping list. |
+| Stock is reduced or deleted | Set aside grams are used up first. Then reservations above the new amount are released, first from past meals, then from the meals furthest away. Those meals try other stock; what is still missing goes back on the shopping list. |
 | Bought items are moved to the pantry | The meal they were bought for gets only what it still needs, the rest is free for other meals. |
+| A reservation is reduced or cancelled by hand | The freed stock goes to the waiting meal the user picked, the rest is set aside. The meal that lost it tries other stock; what is still missing goes on the shopping list. |
+| A reservation is moved by hand | It moves to another item of the same base ingredient, also to a different brand, up to the unreserved amount there. The freed amount on the original item goes to waiting meals, the rest stays free. |
 | A meal is cooked | Reserved amounts are taken out of the pantry, empty items are removed. A cooked meal can no longer be edited (`409`). |
 | A meal or one of its ingredients is removed | Reservations are released. Unbought shopping items are deleted, bought ones are kept and unlinked. |
 

@@ -7,4 +7,6 @@ public class InventoryItemUpdateDto
     public decimal? Quantity { get; set; }
 
     public DateTime? ExpirationDate { get; set; }
+
+    public decimal? SetAsideGrams { get; set; }
 }

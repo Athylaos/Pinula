@@ -15,8 +15,16 @@ public static class StockMatchingExtensions
     public static IEnumerable<Guid> CoveredIngredientIds(this InventoryItem item) =>
         item.Ingredient.BaseIngredientId is { } baseId ? [item.IngredientId, baseId] : [item.IngredientId];
 
-    public static decimal FreeGrams(this InventoryItem item) =>
+    public static Guid KindId(this Ingredient ingredient) => ingredient.BaseIngredientId ?? ingredient.Id;
+
+    public static decimal MissingGrams(this MealPlanIngredient ingredient) =>
+        Math.Max((ingredient.Quantity * ingredient.ConversionFactor - ingredient.Allocations.Sum(a => a.AllocatedQuantityInGrams)).RoundQuantity(), 0);
+
+    public static decimal UnreservedGrams(this InventoryItem item) =>
         Math.Max(item.QuantityInGrams - item.Allocations.Sum(a => a.AllocatedQuantityInGrams), 0);
+
+    public static decimal FreeGrams(this InventoryItem item) =>
+        Math.Max(item.UnreservedGrams() - item.SetAsideGrams, 0);
 
     public static void FillQuantityInInventory(this IEnumerable<RecipeIngredientPreviewDto> ingredients, IReadOnlyCollection<InventoryItem> stock)
     {

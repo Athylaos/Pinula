@@ -12,7 +12,7 @@ public class FefoAllocator
     public FefoAllocator(IEnumerable<InventoryItem> items, ISet<Guid>? ignoredAllocationIds = null, TimeProvider? timeProvider = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _freeGrams = items.ToDictionary(i => i.Id, i => i.QuantityInGrams - i.Allocations.Where(a => ignoredAllocationIds is null || !ignoredAllocationIds.Contains(a.Id)).Sum(a => a.AllocatedQuantityInGrams));
+        _freeGrams = items.ToDictionary(i => i.Id, i => i.QuantityInGrams - i.SetAsideGrams - i.Allocations.Where(a => ignoredAllocationIds is null || !ignoredAllocationIds.Contains(a.Id)).Sum(a => a.AllocatedQuantityInGrams));
     }
 
     public AllocationOutcome Allocate(Guid mealPlanIngredientId, IReadOnlyCollection<InventoryItem> candidates, decimal gramsNeeded)

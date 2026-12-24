@@ -273,6 +273,7 @@ public partial class PinulaDbContext : DbContext
         {
             entity.Property(e => e.Quantity).HasPrecision(10, 3).IsRequired();
             entity.Property(e => e.QuantityInGrams).HasPrecision(10, 3).IsRequired();
+            entity.Property(e => e.SetAsideGrams).HasPrecision(10, 3);
 
             entity.HasOne(e => e.Group).WithMany(g => g.InventoryItems).HasForeignKey(e => e.GroupId);
             entity.HasOne(e => e.Ingredient).WithMany(i => i.InventoryItems).HasForeignKey(e => e.IngredientId);

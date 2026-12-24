@@ -1176,6 +1176,21 @@
   <data name="Error.Inventory.InvalidQuantity" xml:space="preserve">
     <value>Quantity must be greater than 0.</value>
   </data>
+  <data name="Error.Allocation.NotFound" xml:space="preserve">
+    <value>This reservation no longer exists.</value>
+  </data>
+  <data name="Error.Allocation.InvalidQuantity" xml:space="preserve">
+    <value>Enter a smaller amount than is reserved now.</value>
+  </data>
+  <data name="Error.Allocation.InvalidTarget" xml:space="preserve">
+    <value>A reservation can only be moved to another item of the same kind.</value>
+  </data>
+  <data name="Error.Allocation.MealNotWaiting" xml:space="preserve">
+    <value>This meal is no longer waiting for the ingredient.</value>
+  </data>
+  <data name="Error.Allocation.NoFreeStock" xml:space="preserve">
+    <value>The selected item has nothing free left.</value>
+  </data>
   <data name="Error.ShoppingList.NotFound" xml:space="preserve">
     <value>This item is no longer on the shopping list.</value>
   </data>

@@ -101,10 +101,13 @@ public class InventoryBackendService : IInventoryBackendService
 
     private async Task<GeneralResponse> UpdateInventoryItemCoreAsync(Guid groupId, InventoryItemUpdateDto dto)
     {
-        var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
+        if (dto.SetAsideGrams < 0) return new GeneralResponse { Successful = false, StatusCode = 400, Message = "Quantity cannot be negative", ErrorCode = ApiErrors.Inventory.InvalidQuantity };
+
+        var item = await _db.InventoryItems.Include(i => i.Allocations).FirstOrDefaultAsync(i => i.Id == dto.Id && i.GroupId == groupId);
         if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Inventory item not found", ErrorCode = ApiErrors.Inventory.NotFound };
 
         var originalGrams = item.QuantityInGrams;
+        var originalSetAsideGrams = item.SetAsideGrams;
 
         if (dto.Quantity.HasValue)
         {
@@ -132,10 +135,20 @@ public class InventoryBackendService : IInventoryBackendService
             item.ExpirationDate = DateTime.SpecifyKind(dto.ExpirationDate.Value, DateTimeKind.Utc);
         }
 
-        if (item.QuantityInGrams != originalGrams) await _stockAllocation.ReleaseExcessAsync(groupId, item, item.QuantityInGrams);
+        if (item.QuantityInGrams < originalGrams)
+            item.SetAsideGrams = Math.Max(item.SetAsideGrams - (originalGrams - item.QuantityInGrams), 0);
+
+        if (item.QuantityInGrams != originalGrams) await _stockAllocation.ReleaseExcessAsync(groupId, item, item.QuantityInGrams - item.SetAsideGrams);
 
         await _db.SaveChangesAsync();
-        if (item.QuantityInGrams > originalGrams) await _stockAllocation.CoverShortfallsAsync(groupId, [item.Id]);
+
+        if (dto.SetAsideGrams.HasValue)
+        {
+            item.SetAsideGrams = Math.Min(dto.SetAsideGrams.Value.RoundQuantity(), item.UnreservedGrams());
+            await _db.SaveChangesAsync();
+        }
+
+        if (item.QuantityInGrams > originalGrams || dto.SetAsideGrams < originalSetAsideGrams) await _stockAllocation.CoverShortfallsAsync(groupId, [item.Id]);
 
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Inventory item updated successfully" };
     }

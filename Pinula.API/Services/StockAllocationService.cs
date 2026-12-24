@@ -100,7 +100,7 @@ public class StockAllocationService : IStockAllocationService
         foreach (var need in needs)
         {
             var outcome = allocator.Allocate(need.Ingredient.Id, MatchingStock(inventoryItems, need.Ingredient.IngredientId), need.Grams);
-            _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
+            SaveAllocations(inventoryItems, outcome.Allocations);
 
             SyncShoppingItem(groupId, need, shoppingItems.GetValueOrDefault(need.Ingredient.Id), outcome.ShortfallGrams);
         }
@@ -206,7 +206,7 @@ public class StockAllocationService : IStockAllocationService
             var outcome = allocator.Allocate(shoppingItem.MealPlanIngredientId!.Value, MatchingStock(inventoryItems, shoppingItem.IngredientId), shoppingItem.QuantityInGrams);
             if (outcome.Allocations.Count == 0) continue;
 
-            _db.InventoryMealPlanAllocations.AddRange(outcome.Allocations);
+            SaveAllocations(inventoryItems, outcome.Allocations);
 
             var remainingQuantity = (shoppingItem.Quantity * outcome.ShortfallGrams / shoppingItem.QuantityInGrams).RoundQuantity();
             var remainingGrams = outcome.ShortfallGrams.RoundQuantity();
@@ -222,6 +222,35 @@ public class StockAllocationService : IStockAllocationService
         }
 
         await _db.SaveChangesAsync();
+    }
+
+    public async Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid excludedInventoryItemId)
+    {
+        var today = _timeProvider.GetUtcNow().UtcDateTime.Date;
+        var ingredients = await _db.MealPlanIngredients
+            .Include(i => i.Ingredient)
+            .Include(i => i.Allocations)
+            .Where(i => mealPlanIngredientIds.Contains(i.Id) && !i.MealPlan.IsCooked && i.MealPlan.Date >= today)
+            .OrderBy(i => i.MealPlan.Date)
+            .ThenBy(i => i.MealPlan.MealType)
+            .ThenBy(i => i.Id)
+            .ToListAsync();
+
+        var needs = ingredients.Select(i => new IngredientNeed(i, i.Ingredient.ShoppingCategoryId, i.MissingGrams())).ToList();
+        await AllocateNeedsAsync(groupId, needs, null, excludedInventoryItemId);
+        await _db.SaveChangesAsync();
+    }
+
+    private void SaveAllocations(IEnumerable<InventoryItem> inventoryItems, IEnumerable<InventoryMealPlanAllocation> allocations)
+    {
+        foreach (var allocation in allocations)
+        {
+            var existing = inventoryItems.First(i => i.Id == allocation.InventoryItemId).Allocations
+                .FirstOrDefault(a => a.MealPlanIngredientId == allocation.MealPlanIngredientId && _db.Entry(a).State != EntityState.Deleted);
+
+            if (existing is null) _db.InventoryMealPlanAllocations.Add(allocation);
+            else existing.AllocatedQuantityInGrams += allocation.AllocatedQuantityInGrams;
+        }
     }
 
     private static List<InventoryItem> MatchingStock(IEnumerable<InventoryItem> inventoryItems, Guid ingredientId) =>

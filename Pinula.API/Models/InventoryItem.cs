@@ -9,6 +9,7 @@ public class InventoryItem
 
     public decimal Quantity { get; set; }
     public decimal QuantityInGrams { get; set; }
+    public decimal SetAsideGrams { get; set; }
     public DateTime? ExpirationDate { get; set; }
 
     public virtual ICollection<InventoryMealPlanAllocation> Allocations { get; set; } = new List<InventoryMealPlanAllocation>();

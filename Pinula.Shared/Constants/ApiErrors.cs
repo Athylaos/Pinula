@@ -124,6 +124,15 @@ public static class ApiErrors
         public const string InvalidQuantity = "Error.Inventory.InvalidQuantity";
     }
 
+    public static class Allocation
+    {
+        public const string NotFound = "Error.Allocation.NotFound";
+        public const string InvalidQuantity = "Error.Allocation.InvalidQuantity";
+        public const string InvalidTarget = "Error.Allocation.InvalidTarget";
+        public const string MealNotWaiting = "Error.Allocation.MealNotWaiting";
+        public const string NoFreeStock = "Error.Allocation.NoFreeStock";
+    }
+
     public static class ShoppingList
     {
         public const string NotFound = "Error.ShoppingList.NotFound";

@@ -470,6 +470,11 @@ namespace Pinula.API.Migrations
                         .HasColumnType("numeric(10,3)")
                         .HasColumnName("quantity_in_grams");
 
+                    b.Property<decimal>("SetAsideGrams")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)")
+                        .HasColumnName("set_aside_grams");
+
                     b.Property<Guid>("UnitId")
                         .HasColumnType("uuid")
                         .HasColumnName("unit_id");

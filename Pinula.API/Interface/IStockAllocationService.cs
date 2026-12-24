@@ -15,4 +15,6 @@ public interface IStockAllocationService
     Task ReleaseExcessAsync(Guid groupId, InventoryItem item, decimal availableGrams);
 
     Task CoverShortfallsAsync(Guid groupId, IReadOnlyCollection<Guid> inventoryItemIds);
+
+    Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid excludedInventoryItemId);
 }

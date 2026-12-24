@@ -1176,6 +1176,21 @@
   <data name="Error.Inventory.InvalidQuantity" xml:space="preserve">
     <value>Množství musí být větší než 0.</value>
   </data>
+  <data name="Error.Allocation.NotFound" xml:space="preserve">
+    <value>Tato rezervace už neexistuje.</value>
+  </data>
+  <data name="Error.Allocation.InvalidQuantity" xml:space="preserve">
+    <value>Zadejte menší množství, než je teď rezervováno.</value>
+  </data>
+  <data name="Error.Allocation.InvalidTarget" xml:space="preserve">
+    <value>Rezervaci jde přesunout jen na jinou položku stejného druhu.</value>
+  </data>
+  <data name="Error.Allocation.MealNotWaiting" xml:space="preserve">
+    <value>Tohle jídlo už na surovinu nečeká.</value>
+  </data>
+  <data name="Error.Allocation.NoFreeStock" xml:space="preserve">
+    <value>Vybraná položka už nemá nic volného.</value>
+  </data>
   <data name="Error.ShoppingList.NotFound" xml:space="preserve">
     <value>Tato položka už v nákupním seznamu není.</value>
   </data>

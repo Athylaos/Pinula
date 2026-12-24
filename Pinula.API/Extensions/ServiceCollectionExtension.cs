@@ -159,6 +159,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IIngredientBackendService, IngredientBackendService>();
         services.AddScoped<IBarcodeLookupService, BarcodeLookupService>();
         services.AddScoped<IInventoryBackendService, InventoryBackendService>();
+        services.AddScoped<IAllocationBackendService, AllocationBackendService>();
         services.AddScoped<IMealPlanBackendService, MealPlanBackendService>();
         services.AddScoped<IRecipeBackendService, RecipeBackendService>();
         services.AddScoped<IUnitBackendService, UnitBackendService>();
