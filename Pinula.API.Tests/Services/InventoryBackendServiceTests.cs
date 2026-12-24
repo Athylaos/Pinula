@@ -929,4 +929,45 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     #endregion
+
+    #region Display
+
+    [Fact]
+    public async Task GetAll_BrandedStock_ReturnsCategoryAndDefaultUnitOfItsBase()
+    {
+        var bakingId = Guid.NewGuid();
+        _db.ShoppingCategories.Add(new ShoppingCategory { Id = bakingId, Code = "baking" });
+        var brandedId = AddBrandedFlour();
+        var flour = await _db.Ingredients.SingleAsync(i => i.Id == _flourId);
+        flour.ShoppingCategoryId = bakingId;
+        flour.DefaultUnitId = _pieceId;
+        await _db.SaveChangesAsync();
+        AddStock(200, brandedId);
+        AddStock(100);
+        await using var db = NewContext();
+
+        var items = await CreateService(db).GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
+
+        items.Should().OnlyContain(i => i.ShoppingCategory.Id == bakingId);
+        var branded = items.Single(i => i.Ingredient.Id == brandedId);
+        branded.BaseIngredient!.DefaultUnit.Id.Should().Be(_pieceId);
+        branded.BaseIngredient.DefaultUnit.ConversionFactor.Should().Be(50);
+        items.Single(i => i.Ingredient.Id == _flourId).Ingredient.DefaultUnit.ConversionFactor.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task GetAll_BaseWithoutDefaultUnitConversion_ReturnsZeroConversion()
+    {
+        var brandedId = AddBrandedFlour();
+        (await _db.Ingredients.SingleAsync(i => i.Id == _flourId)).DefaultUnitId = _literId;
+        await _db.SaveChangesAsync();
+        AddStock(200, brandedId);
+        await using var db = NewContext();
+
+        var items = await CreateService(db).GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
+
+        items.Single().BaseIngredient!.DefaultUnit.ConversionFactor.Should().Be(0);
+    }
+
+    #endregion
 }

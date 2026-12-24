@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Mapster;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,11 +25,6 @@ public class RecipeBackendServiceTests : IDisposable
     private readonly Guid _viewerId = Guid.NewGuid();
     private readonly Guid _adminId = Guid.NewGuid();
     private readonly Guid _pieceId = Guid.NewGuid();
-
-    static RecipeBackendServiceTests()
-    {
-        TypeAdapterConfig.GlobalSettings.Apply(new MappingConfig());
-    }
 
     public RecipeBackendServiceTests()
     {

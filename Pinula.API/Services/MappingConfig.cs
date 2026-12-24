@@ -20,6 +20,14 @@ public class MappingConfig : IRegister
         return string.Empty;
     }
 
+    private static void SetDefaultUnitConversion(Ingredient? ingredient, IngredientPreviewDto? preview)
+    {
+        if (ingredient is null || preview?.DefaultUnit is null) return;
+
+        preview.DefaultUnit.ConversionFactor = ingredient.IngredientUnits
+            .FirstOrDefault(u => u.UnitId == ingredient.DefaultUnitId)?.AmountInGrams ?? 0;
+    }
+
     public static string GetLanguageCode()
     {
         if (MapContext.Current != null &&
@@ -124,7 +132,7 @@ public class MappingConfig : IRegister
             .Map(d => d.Allocations,
                 src => src.Allocations.OrderBy(a => a.MealPlanIngredient.MealPlan.Date).ThenBy(a => a.MealPlanIngredient.MealPlan.MealType))
             .Map(d => d.ShoppingCategory,
-                src => src.Ingredient != null ? src.Ingredient.ShoppingCategory : null)
+                src => src.Ingredient != null ? (src.Ingredient.BaseIngredient ?? src.Ingredient).ShoppingCategory : null)
             .Map(d => d.BaseIngredient,
                 src => src.Ingredient != null ? src.Ingredient.BaseIngredient : null)
             .Map(d => d.AllocatedQuantityInGrams,
@@ -138,6 +146,9 @@ public class MappingConfig : IRegister
 
                     dest.Unit.ConversionFactor = matchingUnit?.AmountInGrams ?? 1;
                 }
+
+                SetDefaultUnitConversion(src.Ingredient, dest.Ingredient);
+                SetDefaultUnitConversion(src.Ingredient?.BaseIngredient, dest.BaseIngredient);
             });
 
         config.NewConfig<ShoppingListItem, ShoppingItemDisplayDto>()

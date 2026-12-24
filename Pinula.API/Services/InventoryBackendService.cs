@@ -39,7 +39,10 @@ public class InventoryBackendService : IInventoryBackendService
         var items = await _db.InventoryItems
             .Where(i => i.GroupId == groupId)
             .Include(i => i.Ingredient).ThenInclude(i => i.ShoppingCategory)
-            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient)
+            .Include(i => i.Ingredient).ThenInclude(i => i.DefaultUnit)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.ShoppingCategory)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.DefaultUnit)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.IngredientUnits.Where(u => u.UnitId == u.Ingredient.DefaultUnitId)).ThenInclude(u => u.Unit)
             .Include(i => i.Ingredient).ThenInclude(i => i.IngredientUnits).ThenInclude(i => i.Unit)
             .Include(i => i.Unit)
             .Include(i => i.Allocations).ThenInclude(a => a.MealPlanIngredient).ThenInclude(i => i.MealPlan).ThenInclude(m => m.Recipe)
