@@ -3878,8 +3878,46 @@ select.custom-select {
 /*---------- Inventory page ----------*/
 /* #region Inventory page */
 .pin-search-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-bottom: 24px;
 }
+
+    .pin-search-filter-bar .search-bar {
+        flex: 1 1 180px;
+        min-width: 0;
+    }
+
+    .pin-search-filter-bar .search-input {
+        min-width: 0;
+        text-overflow: ellipsis;
+    }
+
+.stock-filter {
+    flex: none;
+    min-height: 45px;
+    padding: 0 16px;
+    border: 1px solid rgba(240, 169, 74, 0.55);
+    border-radius: 23px;
+    background: transparent;
+    color: #f0a94a;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+    .stock-filter strong {
+        margin-left: 4px;
+    }
+
+    .stock-filter:hover {
+        background: rgba(240, 169, 74, 0.14);
+    }
+
+    .stock-filter.selected {
+        background: #f0a94a;
+        color: #1c1c1c;
+    }
 
 .stock-overview {
     margin: 0;
@@ -3945,6 +3983,7 @@ select.custom-select {
 
     .stock-row-main:focus-visible,
     .stock-consume:focus-visible,
+    .stock-filter:focus-visible,
     .stock-reservation:focus-visible {
         outline: 2px solid var(--accent-green);
         outline-offset: -2px;

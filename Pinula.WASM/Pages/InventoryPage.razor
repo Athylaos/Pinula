@@ -2,6 +2,7 @@
 @using Pinula.Shared.Constants
 @using Pinula.Shared.Interface
 @using Pinula.Shared.DTOs
+@using Pinula.Shared.Services
 @using Pinula.WASM.Components
 @using Pinula.WASM.Services
 @page "/inventory"
@@ -45,9 +46,15 @@
 
         <div class="pin-search-filter-bar">
                 <div class="search-bar" style="height: 45px;">
-                    <input type="text" class="search-input" placeholder="@Localizer["SearchInventoryIngredients"]" @bind="searchQuery" @bind:event="oninput"/>
+                    <input type="text" class="search-input" placeholder="@Localizer["SearchInventoryIngredients"]" @bind="searchQuery" @bind:event="oninput" @bind:after="collapsedMatches.Clear"/>
                     <img src="images/icons/search.png" alt="searchIcon"/>
                 </div>
+                @if (ExpiringCount > 0)
+                {
+                    <button type="button" class="stock-filter @(IsExpiringOnly ? "selected" : "")" aria-pressed="@(IsExpiringOnly ? "true" : "false")" @onclick="ToggleExpiring">
+                        @Localizer["ExpiringFilter"] <strong>@ExpiringCount</strong>
+                    </button>
+                }
         </div>
 
         @if (groups.Count == 0)
@@ -69,7 +76,7 @@
                         {
                             <InventoryGroupCard @key="group.Id"
                                                 Group="group"
-                                                IsExpanded="expandedGroups.Contains(group.Id)"
+                                                IsExpanded="IsExpanded(group.Id)"
                                                 OnToggle="() => ToggleGroup(group.Id)"
                                                 OnEdit="i => editedItem = i"
                                                 OnConsume="i => consumedItem = i"
@@ -120,6 +127,8 @@ else if (openAllocation is not null)
 @code {
     private List<InventoryItemDisplayDto> inventoryItems = new();
     private readonly HashSet<Guid> expandedGroups = [];
+    private readonly HashSet<Guid> collapsedMatches = [];
+    private bool showExpiring;
     private string searchQuery = string.Empty;
     private bool isLoading = true;
     private bool addInventoryItemVisible = false;
@@ -141,9 +150,23 @@ else if (openAllocation is not null)
     }
 
     private IEnumerable<InventoryItemDisplayDto> FilteredItems =>
-        string.IsNullOrWhiteSpace(searchQuery)
-            ? inventoryItems
-            : inventoryItems.Where(i => i.Ingredient.Name.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+        inventoryItems.Where(i => (!IsExpiringOnly || IsExpiring(i)) &&
+                                  SearchText.Matches(searchQuery, i.Ingredient.Name, i.BaseIngredient?.Name, i.Ingredient.Brand));
+
+    private int ExpiringCount => inventoryItems.Count(IsExpiring);
+    private bool IsExpiringOnly => showExpiring && ExpiringCount > 0;
+    private bool IsFiltering => IsExpiringOnly || !string.IsNullOrWhiteSpace(searchQuery);
+
+    private static bool IsExpiring(InventoryItemDisplayDto item) =>
+        item.ExpirationDate is { } date && (date.IsExpired() || date.ExpiresSoon());
+
+    private bool IsExpanded(Guid id) => IsFiltering ? !collapsedMatches.Contains(id) : expandedGroups.Contains(id);
+
+    private void ToggleExpiring()
+    {
+        showExpiring = !IsExpiringOnly;
+        collapsedMatches.Clear();
+    }
 
     private string Overview
     {
@@ -161,7 +184,8 @@ else if (openAllocation is not null)
 
     private void ToggleGroup(Guid id)
     {
-        if (!expandedGroups.Remove(id)) expandedGroups.Add(id);
+        var toggled = IsFiltering ? collapsedMatches : expandedGroups;
+        if (!toggled.Remove(id)) toggled.Add(id);
     }
 
     private void ToggleAddInventoryModal()

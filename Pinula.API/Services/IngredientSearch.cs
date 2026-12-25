@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 
 using Pinula.API.Context;
-using Pinula.API.Endpoints;
 using Pinula.API.Models;
 using Pinula.Shared.Enums;
+using Pinula.Shared.Services;
 
 namespace Pinula.API.Services;
 

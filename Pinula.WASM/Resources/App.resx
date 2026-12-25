@@ -1587,4 +1587,7 @@
   <data name="ExpiredOn" xml:space="preserve">
     <value>expired {0}</value>
   </data>
+  <data name="ExpiringFilter" xml:space="preserve">
+    <value>Expiring</value>
+  </data>
 </root>
