@@ -13,6 +13,7 @@ public static class CategoryProjections
         return c => new CategoryDisplayDto
         {
             Id = c.Id,
+            Code = c.Code,
             ParentCategoryId = c.ParentCategoryId,
             Name = c.Names.ContainsKey(lang)
                 ? (string.IsNullOrWhiteSpace(c.Names[lang]) ? (c.Names.ContainsKey("en") ? c.Names["en"] : "Category") : c.Names[lang])

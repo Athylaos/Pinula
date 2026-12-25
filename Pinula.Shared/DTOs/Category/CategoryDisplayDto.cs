@@ -4,6 +4,8 @@ namespace Pinula.Shared.DTOs
     {
         public Guid Id { get; set; }
 
+        public string? Code { get; set; }
+
         public string Name { get; set; } = string.Empty;
 
         public string PictureUrl { get; set; } = "default_category_picture.png";

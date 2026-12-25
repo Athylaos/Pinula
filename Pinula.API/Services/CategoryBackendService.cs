@@ -70,6 +70,7 @@ public class CategoryBackendService : ICategoryBackendService
         var categoryDto = new CategoryDisplayDto()
         {
             Id = categoryDb.Id,
+            Code = categoryDb.Code,
             ParentCategoryId = categoryDb.ParentCategoryId,
             Name = GetLocalizedName(categoryDb.Names, lang, fallback: "Category"),
             PictureUrl = BuildPictureUrl(baseUrl, categoryDb.PictureUrl),
@@ -79,6 +80,7 @@ public class CategoryBackendService : ICategoryBackendService
                 .Select(sub => new CategoryDisplayDto
                 {
                     Id = sub.Id,
+                    Code = sub.Code,
                     ParentCategoryId = sub.ParentCategoryId,
                     Name = GetLocalizedName(sub.Names, lang, fallback: "Subcategory"),
                     PictureUrl = BuildPictureUrl(baseUrl, sub.PictureUrl),

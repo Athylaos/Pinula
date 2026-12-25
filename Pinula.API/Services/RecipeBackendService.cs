@@ -220,8 +220,8 @@ public class RecipeBackendService : IRecipeBackendService
         }
 
         var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
-        var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
-        var dbCategories = await _db.Categories.Where(x => dto.CategoriesIds.Contains(x.Id)).ToListAsync();
+        var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        var dbCategories = await _db.Categories.ToDictionaryAsync(x => x.Id);
 
         string targetLang = lang == "en" ? "cs" : "en";
         var titleTranslated = await _translationService.TranslateTextAsync(dto.Title, targetLang) ?? dto.Title;
@@ -240,55 +240,14 @@ public class RecipeBackendService : IRecipeBackendService
             Difficulty = dto.Difficulty,
             RecipeCreated = DateTime.UtcNow,
             Rating = 0,
-            UsersRated = 0,
-
-            Calories = 0,
-            Proteins = 0,
-            Fats = 0,
-            SaturatedFats = 0,
-            Carbohydrates = 0,
-            Sugars = 0,
-            Fiber = 0,
-            Salt = 0,
-
-            IsGlutenFree = true,
-            IsLactoseFree = true,
-            IsVegan = true,
-            IsVegetarian = true
+            UsersRated = 0
         };
 
-        foreach (var i in dto.RecipeIngredients)
-        {
-            var dbIng = dbIngredients.FirstOrDefault(x => x.Id == i.Ingredient.Id);
-            if (dbIng != null)
-            {
-                decimal conversionFactor = conversionFactors[(i.Ingredient.Id, i.Unit.Id)];
-                decimal factor = (conversionFactor / 100) * (i.Quantity / dto.ServingsAmount);
+        var newIngredients = CreateRecipeIngredients(newRecipe.Id, dto, conversionFactors);
+        foreach (var recipeIngredient in newIngredients) newRecipe.RecipeIngredients.Add(recipeIngredient);
 
-                newRecipe.Calories += factor * dbIng.Calories;
-                newRecipe.Proteins += factor * dbIng.Proteins;
-                newRecipe.Fats += factor * dbIng.Fats;
-                newRecipe.SaturatedFats += factor * dbIng.SaturatedFats;
-                newRecipe.Carbohydrates += factor * dbIng.Carbohydrates;
-                newRecipe.Sugars += factor * dbIng.Sugars;
-                newRecipe.Fiber += factor * dbIng.Fiber;
-                newRecipe.Salt += factor * dbIng.Salt;
-
-                newRecipe.RecipeIngredients.Add(new RecipeIngredient
-                {
-                    RecipeId = newRecipe.Id,
-                    IngredientId = i.Ingredient.Id,
-                    Quantity = i.Quantity,
-                    UnitId = i.Unit.Id,
-                    ConversionFactor = conversionFactor
-                });
-
-                if (dbIng.IsGlutenFree != true) newRecipe.IsGlutenFree = false;
-                if (dbIng.IsLactoseFree != true) newRecipe.IsLactoseFree = false;
-                if (dbIng.IsVegan != true) newRecipe.IsVegan = false;
-                if (dbIng.IsVegetarian != true) newRecipe.IsVegetarian = false;
-            }
-        }
+        RecipeCalculator.ApplyIngredients(newRecipe, newIngredients, dbIngredients);
+        RecipeCalculator.ApplyCategories(newRecipe, dto.CategoriesIds, dbCategories);
 
         foreach (var step in dto.RecipeSteps)
         {
@@ -300,11 +259,6 @@ public class RecipeBackendService : IRecipeBackendService
                 Descriptions = new Dictionary<string, string> { { lang, step.Description }, { targetLang, descriptionTranslated } },
                 StepNumber = step.StepNumber
             });
-        }
-
-        foreach (var category in dbCategories)
-        {
-            newRecipe.Categories.Add(category);
         }
 
         _db.Recipes.Add(newRecipe);
@@ -357,52 +311,14 @@ public class RecipeBackendService : IRecipeBackendService
             existingRecipe.ServingUnitId = dto.ServingUnit;
             existingRecipe.Difficulty = dto.Difficulty;
 
-            existingRecipe.Calories = existingRecipe.Proteins = existingRecipe.Fats = existingRecipe.SaturatedFats = existingRecipe.Carbohydrates = existingRecipe.Sugars = existingRecipe.Fiber = existingRecipe.Salt = 0;
-
-            var categoriesToRemove = existingRecipe.Categories.Where(c => !dto.CategoriesIds.Contains(c.Id)).ToList();
-            foreach (var c in categoriesToRemove) existingRecipe.Categories.Remove(c);
-
-            var existingCatIds = existingRecipe.Categories.Select(c => c.Id).ToList();
-            var categoriesToAddIds = dto.CategoriesIds.Except(existingCatIds).ToList();
-
-            if (categoriesToAddIds.Any())
-            {
-                var catsToAdd = await _db.Categories.Where(c => categoriesToAddIds.Contains(c.Id)).ToListAsync();
-                foreach (var c in catsToAdd) existingRecipe.Categories.Add(c);
-            }
-
             var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
-            var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToListAsync();
-            var newIngredients = new List<RecipeIngredient>();
+            var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+            var dbCategories = await _db.Categories.ToDictionaryAsync(x => x.Id);
+            var newIngredients = CreateRecipeIngredients(existingRecipe.Id, dto, conversionFactors);
 
-            foreach (var i in dto.RecipeIngredients)
-            {
-                var dbIng = dbIngredients.FirstOrDefault(x => x.Id == i.Ingredient.Id);
-                decimal conversionFactor = conversionFactors[(i.Ingredient.Id, i.Unit.Id)];
+            RecipeCalculator.ApplyIngredients(existingRecipe, newIngredients, dbIngredients);
+            RecipeCalculator.ApplyCategories(existingRecipe, dto.CategoriesIds, dbCategories);
 
-                if (dbIng != null)
-                {
-                    decimal factor = (conversionFactor / 100) * (i.Quantity / dto.ServingsAmount);
-
-                    existingRecipe.Calories += factor * dbIng.Calories;
-                    existingRecipe.Proteins += factor * dbIng.Proteins;
-                    existingRecipe.Fats += factor * dbIng.Fats;
-                    existingRecipe.SaturatedFats += factor * dbIng.SaturatedFats;
-                    existingRecipe.Carbohydrates += factor * dbIng.Carbohydrates;
-                    existingRecipe.Sugars += factor * dbIng.Sugars;
-                    existingRecipe.Fiber += factor * dbIng.Fiber;
-                    existingRecipe.Salt += factor * dbIng.Salt;
-                }
-
-                newIngredients.Add(new RecipeIngredient
-                {
-                    RecipeId = existingRecipe.Id,
-                    IngredientId = i.Ingredient.Id,
-                    Quantity = i.Quantity,
-                    UnitId = i.Unit.Id,
-                    ConversionFactor = conversionFactor
-                });
-            }
             _db.RecipeIngredients.AddRange(newIngredients);
 
             var newSteps = new List<RecipeStep>();
@@ -679,6 +595,16 @@ public class RecipeBackendService : IRecipeBackendService
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.RecipeIngredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
         return dto.RecipeIngredients.All(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) > 0) ? conversionFactors : null;
     }
+
+    private static List<RecipeIngredient> CreateRecipeIngredients(Guid recipeId, RecipeCreateDto dto, Dictionary<(Guid IngredientId, Guid UnitId), decimal> conversionFactors) =>
+        dto.RecipeIngredients.Select(i => new RecipeIngredient
+        {
+            RecipeId = recipeId,
+            IngredientId = i.Ingredient.Id,
+            Quantity = i.Quantity,
+            UnitId = i.Unit.Id,
+            ConversionFactor = conversionFactors[(i.Ingredient.Id, i.Unit.Id)]
+        }).ToList();
 
     private static GeneralResponse UnitNotFoundResponse() =>
         new() { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.Recipe.UnitNotFound };

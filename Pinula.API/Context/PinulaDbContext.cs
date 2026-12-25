@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using Pinula.API.Models;
+using Pinula.Shared.Constants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
@@ -79,6 +80,9 @@ public partial class PinulaDbContext : DbContext
         {
             entity.Property(e => e.Names).HasColumnType("jsonb").IsRequired();
             entity.Property(e => e.PictureUrl).HasDefaultValue("default_category_picture.png");
+            entity.Property(e => e.Code).HasMaxLength(CategoryCodes.MaxLength);
+
+            entity.HasIndex(e => e.Code).IsUnique();
 
             entity.HasOne(d => d.ParentCategory).WithMany(p => p.ChildCategories).HasForeignKey(d => d.ParentCategoryId);
         });

@@ -29,6 +29,7 @@ Meal plans, pantry and shopping list belong to a `Group` (household), not to a u
 * **Amounts:** recipe and meal plan ingredients store the quantity in their unit plus the gram conversion at that time (`ConversionFactor`). Pantry items, shopping list items and reservations store grams directly (`QuantityInGrams`). Quantities have 3 decimal places, conversions 6.
 * **Soft delete:** recipes, comments and used ingredients have `IsDeleted`, so old meal plans and comments keep working. `IsApproved` and `Checked` are moderation flags.
 * **Hierarchies:** `Category.ParentCategoryId` builds the category tree, `Ingredient.BaseIngredientId` links a specific product to its generic ingredient.
+* **Recipe categories:** saving a recipe also adds the parents of its categories. Diets with a `Category.Code` (`VEGAN`, `HIGH_PROTEIN`, ...) are assigned from the ingredients and nutrition by `RecipeCalculator`, never picked by the user.
 * **One shopping item per meal ingredient:** a unique index on `ShoppingListItem.MealPlanIngredientId`.
 * **UTC:** dates coming from the client (such as expiry dates) are stored as UTC.
 
@@ -37,6 +38,8 @@ Meal plans, pantry and shopping list belong to a `Group` (household), not to a u
 ## Reference data
 
 Units and shop sections must exist before ingredients can be created. There is no seeder for them. On staging and production they were inserted with a SQL script or restored from a database dump. Units can also be added later in the admin UI.
+
+Recipe categories and diet codes are in `tools/data-generator/sql/insert_recipe_categories.sql`. After running it, call `POST /script/recalculate-recipes` once to update existing recipes. `POST /script/import-recipes` imports prepared recipes as unapproved.
 
 `NutriDbSeeder` can import ingredients from a JSON file with Czech nutrition data. It is a one-off helper and is not run on startup.
 

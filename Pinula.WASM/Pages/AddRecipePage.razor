@@ -301,13 +301,17 @@
 
     private List<CategorySelectableBlazor> MapDtoToSelectableTree(IEnumerable<CategoryDisplayDto> dtos)
     {
-        return dtos.Select(dto => new CategorySelectableBlazor
-        {
-            Category = dto,
-            IsSelected = false,
-            IsExpanded = false,
-            ChildCategories = MapDtoToSelectableTree(dto.ChildCategories)
-        }).ToList();
+        return dtos
+            .Where(dto => !CategoryCodes.IsAssignedDiet(dto.Code))
+            .Select(dto => new CategorySelectableBlazor
+            {
+                Category = dto,
+                IsSelected = false,
+                IsExpanded = false,
+                ChildCategories = MapDtoToSelectableTree(dto.ChildCategories)
+            })
+            .Where(c => c.Category.Code != CategoryCodes.Diets || c.ChildCategories.Count > 0)
+            .ToList();
     }
 
     private void ExpandSelectedCategories(List<CategorySelectableBlazor> categories, List<Guid> categoryIds)

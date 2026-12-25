@@ -479,6 +479,31 @@ public class RecipeBackendServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_RecomputesDietsAndCategories()
+    {
+        var ingredientId = AddIngredient(isDeleted: false);
+        await _db.Ingredients.Where(i => i.Id == ingredientId).ExecuteUpdateAsync(u => u.SetProperty(i => i.IsVegetarian, true));
+        var courses = new Category { Id = Guid.NewGuid(), Names = new(), PictureUrl = "c.png" };
+        var soups = new Category { Id = Guid.NewGuid(), Names = new(), PictureUrl = "c.png", ParentCategoryId = courses.Id };
+        var vegan = new Category { Id = Guid.NewGuid(), Names = new(), PictureUrl = "c.png", Code = CategoryCodes.Vegan };
+        var vegetarian = new Category { Id = Guid.NewGuid(), Names = new(), PictureUrl = "c.png", Code = CategoryCodes.Vegetarian };
+        _db.Categories.AddRange(courses, soups, vegan, vegetarian);
+        await _db.SaveChangesAsync();
+
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        await _db.Recipes.Where(r => r.Id == recipeId).ExecuteUpdateAsync(u => u.SetProperty(r => r.IsVegan, true));
+        var dto = RecipeDtoWith(ingredientId);
+        dto.CategoriesIds = [soups.Id, vegan.Id];
+
+        (await CreateService().UpdateRecipeAsync(recipeId, _authorId, dto, null, "en")).Successful.Should().BeTrue();
+
+        var recipe = await _db.Recipes.AsNoTracking().Include(r => r.Categories).SingleAsync(r => r.Id == recipeId);
+        recipe.IsVegan.Should().BeFalse();
+        recipe.IsVegetarian.Should().BeTrue();
+        recipe.Categories.Select(c => c.Id).Should().BeEquivalentTo([soups.Id, courses.Id, vegetarian.Id]);
+    }
+
+    [Fact]
     public async Task Update_IgnoresConversionFactorFromClient()
     {
         var recipeId = AddRecipe(isApproved: true, isDeleted: false);

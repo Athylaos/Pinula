@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -124,28 +126,24 @@ public static class ScriptEndpoint
 
         }).RequireAuthorization(AuthorizationPolicies.AdminOnly).DisableAntiforgery();
 
-
-        // POST /script/fix-ingredient-image-urls
         group.MapPost("/fix-ingredient-image-urls", async (PinulaDbContext db, IWebHostEnvironment env) =>
         {
             var uploadFolder = Path.Combine(env.WebRootPath, "images", "ingredients");
             if (!Directory.Exists(uploadFolder))
                 return Results.NotFound("Folder wwwroot/images/ingredients does not exist.");
 
-            // Načteme všechny .webp soubory na disku
             var imageFiles = Directory.GetFiles(uploadFolder, "*.webp");
             int updatedCount = 0;
 
             foreach (var filePath in imageFiles)
             {
-                var fileName = Path.GetFileName(filePath); // např. "be750f4d-a989-4052-b970-e59ad31c5ba0.webp"
+                var fileName = Path.GetFileName(filePath);
                 var idStr = Path.GetFileNameWithoutExtension(fileName);
 
                 if (Guid.TryParse(idStr, out var ingredientId))
                 {
                     var ingredient = await db.Ingredients.FirstOrDefaultAsync(i => i.Id == ingredientId);
 
-                    // Pokud surovina existuje a má výchozí/prázdnou fotku, opravíme ji
                     if (ingredient != null && (string.IsNullOrEmpty(ingredient.ImageUrl) || ingredient.ImageUrl.Contains("default")))
                     {
                         ingredient.ImageUrl = fileName;
@@ -159,6 +157,15 @@ public static class ScriptEndpoint
 
         }).RequireAuthorization(AuthorizationPolicies.AdminOnly).DisableAntiforgery();
 
+
+        group.MapPost("/import-recipes", async (List<DGRecipeImportDto> dtos, ClaimsPrincipal user, IRecipeImportService service) =>
+            Results.Ok(await service.ImportAsync(user.GetUserId(), dtos)))
+            .RequireAuthorization(AuthorizationPolicies.AdminOnly);
+
+
+        group.MapPost("/recalculate-recipes", async (IRecipeImportService service) =>
+            Results.Ok(await service.RecalculateAllAsync()))
+            .RequireAuthorization(AuthorizationPolicies.AdminOnly);
     }
 
 }
