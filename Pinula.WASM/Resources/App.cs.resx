@@ -1260,9 +1260,6 @@
   <data name="Email" xml:space="preserve">
     <value>E-mail</value>
   </data>
-  <data name="RequiredForRecipe" xml:space="preserve">
-    <value>Vyžadováno pro recept</value>
-  </data>
   <data name="SearchingForIngredients" xml:space="preserve">
     <value>Vyhledávání surovin</value>
   </data>
@@ -1589,5 +1586,23 @@
   </data>
   <data name="ExpiringFilter" xml:space="preserve">
     <value>Brzy projde</value>
+  </data>
+  <data name="Purchased" xml:space="preserve">
+    <value>Koupeno</value>
+  </data>
+  <data name="PurchasedCount" xml:space="preserve">
+    <value>koupeno: {0}</value>
+  </data>
+  <data name="AddedManually" xml:space="preserve">
+    <value>Přidáno ručně</value>
+  </data>
+  <data name="OnlyProduct" xml:space="preserve">
+    <value>jen {0}</value>
+  </data>
+  <data name="ShoppingListEmpty" xml:space="preserve">
+    <value>Nákupní seznam je prázdný</value>
+  </data>
+  <data name="ShoppingListEmptyDescription" xml:space="preserve">
+    <value>Naplánujte jídlo, nebo přidejte surovinu tlačítkem plus.</value>
   </data>
 </root>

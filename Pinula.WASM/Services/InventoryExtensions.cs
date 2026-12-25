@@ -23,6 +23,17 @@ public static class InventoryExtensions
     public static string FormatQuantity(decimal quantity, string unitName) =>
         $"{quantity.ToString(quantity >= 10 ? "0" : "0.##")} {unitName}";
 
+    public static string FormatTotal(IReadOnlyCollection<(decimal Quantity, decimal Grams, UnitPreviewDto Unit)> amounts, IngredientPreviewDto kind)
+    {
+        var unit = amounts.First().Unit;
+        if (amounts.All(a => a.Unit.Id == unit.Id)) return FormatQuantity(amounts.Sum(a => a.Quantity), unit.Name);
+
+        var grams = amounts.Sum(a => a.Grams);
+        return kind.DefaultUnit is { ConversionFactor: > 0 } defaultUnit
+            ? FormatQuantity(grams / defaultUnit.ConversionFactor, defaultUnit.Name)
+            : FormatQuantity(grams, "g");
+    }
+
     public static bool IsExpired(this DateTime expiration) => expiration.Date < DateTime.Today;
 
     public static bool ExpiresSoon(this DateTime expiration) =>

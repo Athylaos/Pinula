@@ -16,7 +16,7 @@ public interface IInventoryBackendService
     Task<List<ShoppingItemDisplayDto>> GetAllShoppingListItemsAsync(Guid groupId, string baseUrl, string lang);
     Task<GeneralResponse> CreateShoppingListItemAsync(Guid groupId, ShoppingItemCreateDto dto);
     Task<GeneralResponse> DeleteShoppingListItemAsync(Guid groupId, Guid id);
-    Task<GeneralResponse> ToggleShoppingListItemPurchasedAsync(Guid groupId, Guid id);
+    Task<GeneralResponse> SetShoppingListItemsPurchasedAsync(Guid groupId, ShoppingItemsPurchasedDto dto);
 
     Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems);
 }

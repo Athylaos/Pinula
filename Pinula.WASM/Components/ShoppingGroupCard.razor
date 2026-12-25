@@ -1,0 +1,54 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<article class="stock-card @(IsPurchased ? "purchased" : "")">
+    @if (Group.Items.Count == 1)
+    {
+        <ShoppingItemRow Item="Group.Items[0]" IsPending="IsPending(Group.Items[0])" OnPurchased="OnPurchased" OnRemove="OnRemove" />
+    }
+    else
+    {
+        <StockRow Title="@Group.Kind.Name" ImageUrl="@(Group.Kind.ImageUrl ?? "")" IsExpanded="IsExpanded" OnClick="OnToggle">
+            <Leading>
+                <input type="checkbox" class="custom-checkbox stock-check" checked="@IsPurchased" disabled="@Group.Items.Any(IsPending)"
+                       aria-label="@Localizer["Purchased"]: @Group.Kind.Name" @onchange="() => OnPurchased.InvokeAsync(Group.Items)" />
+            </Leading>
+            <Details>
+                @if (Group.Meals.Count > 0)
+                {
+                    <small class="stock-meals">@string.Join(", ", Group.Meals)</small>
+                }
+                else
+                {
+                    <small class="stock-note">@Localizer["AddedManually"]</small>
+                }
+            </Details>
+            <Amount>
+                <strong>@Group.Total</strong>
+            </Amount>
+        </StockRow>
+
+        @if (IsExpanded)
+        {
+            @foreach (var item in Group.Items)
+            {
+                <ShoppingItemRow @key="item.Id" Item="item" IsInGroup="true" IsPending="IsPending(item)" OnPurchased="OnPurchased" OnRemove="OnRemove" />
+            }
+        }
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ShoppingGroup Group { get; set; } = null!;
+    [Parameter] public IReadOnlySet<Guid> PendingIds { get; set; } = new HashSet<Guid>();
+    [Parameter] public bool IsExpanded { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<ShoppingItemDisplayDto>> OnPurchased { get; set; }
+    [Parameter] public EventCallback<ShoppingItemDisplayDto> OnRemove { get; set; }
+
+    private bool IsPurchased => Group.Items[0].IsPurchased;
+
+    private bool IsPending(ShoppingItemDisplayDto item) => PendingIds.Contains(item.Id);
+}

@@ -30,15 +30,6 @@ public class InventoryGroup
             .ThenBy(g => g.Kind.Name)
             .ToList();
 
-    private string Format(Func<InventoryItemDisplayDto, decimal> grams)
-    {
-        var unit = Items[0].Unit;
-        if (Items.All(i => i.Unit.Id == unit.Id))
-            return InventoryExtensions.FormatQuantity(Items.Sum(i => grams(i) / i.GramsPerUnit()), unit.Name);
-
-        var defaultUnit = Kind.DefaultUnit;
-        return defaultUnit is { ConversionFactor: > 0 }
-            ? InventoryExtensions.FormatQuantity(Items.Sum(grams) / defaultUnit.ConversionFactor, defaultUnit.Name)
-            : InventoryExtensions.FormatQuantity(Items.Sum(grams), "g");
-    }
+    private string Format(Func<InventoryItemDisplayDto, decimal> grams) =>
+        InventoryExtensions.FormatTotal(Items.Select(i => (grams(i) / i.GramsPerUnit(), grams(i), i.Unit)).ToList(), Kind);
 }

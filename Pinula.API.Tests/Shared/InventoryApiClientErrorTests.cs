@@ -39,7 +39,7 @@ public class InventoryApiClientErrorTests
     {
         var client = CreateClient(() => throw new HttpRequestException("connection refused"));
 
-        var result = await client.ChangeShoppingItemPurchasedAsync(Guid.NewGuid());
+        var result = await client.SetShoppingItemsPurchasedAsync(new ShoppingItemsPurchasedDto { Ids = [Guid.NewGuid()] });
 
         result.Successful.Should().BeFalse();
         result.ErrorCode.Should().Be(ApiErrors.Network);

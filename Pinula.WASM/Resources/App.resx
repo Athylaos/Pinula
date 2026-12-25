@@ -1260,9 +1260,6 @@
   <data name="Email" xml:space="preserve">
     <value>Email</value>
   </data>
-  <data name="RequiredForRecipe" xml:space="preserve">
-    <value>Required for recipe</value>
-  </data>
   <data name="SearchingForIngredients" xml:space="preserve">
     <value>Searching for ingredients</value>
   </data>
@@ -1589,5 +1586,23 @@
   </data>
   <data name="ExpiringFilter" xml:space="preserve">
     <value>Expiring</value>
+  </data>
+  <data name="Purchased" xml:space="preserve">
+    <value>Bought</value>
+  </data>
+  <data name="PurchasedCount" xml:space="preserve">
+    <value>bought: {0}</value>
+  </data>
+  <data name="AddedManually" xml:space="preserve">
+    <value>Added manually</value>
+  </data>
+  <data name="OnlyProduct" xml:space="preserve">
+    <value>only {0}</value>
+  </data>
+  <data name="ShoppingListEmpty" xml:space="preserve">
+    <value>Your shopping list is empty</value>
+  </data>
+  <data name="ShoppingListEmptyDescription" xml:space="preserve">
+    <value>Plan a meal or add an ingredient with the plus button.</value>
   </data>
 </root>

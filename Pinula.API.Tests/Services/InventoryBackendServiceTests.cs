@@ -164,7 +164,7 @@ public class InventoryBackendServiceTests : IDisposable
     [InlineData("deleteStock", ApiErrors.Inventory.NotFound)]
     [InlineData("updateStock", ApiErrors.Inventory.NotFound)]
     [InlineData("deleteShopping", ApiErrors.ShoppingList.NotFound)]
-    [InlineData("toggleShopping", ApiErrors.ShoppingList.NotFound)]
+    [InlineData("purchaseShopping", ApiErrors.ShoppingList.NotFound)]
     public async Task ItemOfAnotherGroup_ReturnsNotFoundAndStaysUnchanged(string operation, string errorCode)
     {
         var stockId = AddStock(500);
@@ -178,7 +178,7 @@ public class InventoryBackendServiceTests : IDisposable
             "deleteStock" => await service.DeleteInventoryItemAsync(otherGroupId, stockId),
             "updateStock" => await service.UpdateInventoryItemAsync(otherGroupId, new(){Id = stockId, ExpirationDate = null, Quantity = 100}),
             "deleteShopping" => await service.DeleteShoppingListItemAsync(otherGroupId, shoppingItemId),
-            "toggleShopping" => await service.ToggleShoppingListItemPurchasedAsync(otherGroupId, shoppingItemId),
+            "purchaseShopping" => await service.SetShoppingListItemsPurchasedAsync(otherGroupId, new() { Ids = [shoppingItemId], IsPurchased = true }),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
@@ -198,7 +198,7 @@ public class InventoryBackendServiceTests : IDisposable
     [InlineData("updateStock")]
     [InlineData("deleteStock")]
     [InlineData("deleteShopping")]
-    [InlineData("toggleShopping")]
+    [InlineData("purchaseShopping")]
     [InlineData("convert")]
     public async Task StockChangingOperations_LockTheirGroupOnceInsideTransaction(string operation)
     {
@@ -221,7 +221,7 @@ public class InventoryBackendServiceTests : IDisposable
             "updateStock" => await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 100 }),
             "deleteStock" => await service.DeleteInventoryItemAsync(_groupId, stockId),
             "deleteShopping" => await service.DeleteShoppingListItemAsync(_groupId, shoppingItemId),
-            "toggleShopping" => await service.ToggleShoppingListItemPurchasedAsync(_groupId, shoppingItemId),
+            "purchaseShopping" => await service.SetShoppingListItemsPurchasedAsync(_groupId, new() { Ids = [shoppingItemId], IsPurchased = true }),
             "convert" => await service.ConvertShoppingItemsToPantryAsync(_groupId,
             [
                 new()
@@ -967,6 +967,46 @@ public class InventoryBackendServiceTests : IDisposable
         var items = await CreateService(db).GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
 
         items.Single().BaseIngredient!.DefaultUnit.ConversionFactor.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetAllShoppingItems_BrandedProduct_ReturnsCategoryAndDefaultUnitOfItsBase()
+    {
+        var bakingId = Guid.NewGuid();
+        _db.ShoppingCategories.Add(new ShoppingCategory { Id = bakingId, Code = "baking" });
+        var brandedId = AddBrandedFlour();
+        var flour = await _db.Ingredients.SingleAsync(i => i.Id == _flourId);
+        flour.ShoppingCategoryId = bakingId;
+        flour.DefaultUnitId = _pieceId;
+        _db.ShoppingListItems.Add(new ShoppingListItem
+        {
+            Id = Guid.NewGuid(), GroupId = _groupId, IngredientId = brandedId, UnitId = _gramId, ShoppingCategoryId = _categoryId,
+            Quantity = 200, QuantityInGrams = 200
+        });
+        await _db.SaveChangesAsync();
+        await using var db = NewContext();
+
+        var item = (await CreateService(db).GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs")).Single();
+
+        item.ShoppingCategory.Id.Should().Be(bakingId);
+        item.BaseIngredient!.DefaultUnit.Id.Should().Be(_pieceId);
+        item.BaseIngredient.DefaultUnit.ConversionFactor.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task SetPurchased_ChangesOnlyRequestedItemsAndSkipsDeletedOnes()
+    {
+        var first = AddShoppingItem(100);
+        var second = AddShoppingItem(200);
+        var other = AddShoppingItem(300);
+        await using var db = NewContext();
+
+        var result = await CreateService(db).SetShoppingListItemsPurchasedAsync(_groupId, new() { Ids = [first, second, Guid.NewGuid()], IsPurchased = true });
+
+        result.Successful.Should().BeTrue();
+        await using var check = NewContext();
+        (await check.ShoppingListItems.Where(i => i.IsPurchased).Select(i => i.Id).ToListAsync()).Should().BeEquivalentTo([first, second]);
+        (await check.ShoppingListItems.SingleAsync(i => i.Id == other)).IsPurchased.Should().BeFalse();
     }
 
     #endregion

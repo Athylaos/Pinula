@@ -1,0 +1,58 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<div class="stock-item">
+    <StockRow Title="@Title" Subtitle="@Subtitle" ImageUrl="@(IsInGroup ? null : Item.Ingredient.ImageUrl ?? "")">
+        <Leading>
+            <input type="checkbox" class="custom-checkbox stock-check" checked="@Item.IsPurchased" disabled="@IsPending"
+                   aria-label="@Localizer["Purchased"]: @Item.Ingredient.Name @Item.Ingredient.Brand @MealName" @onchange="() => OnPurchased.InvokeAsync([Item])" />
+        </Leading>
+        <Details>
+            @if (IsInGroup || MealName is null)
+            {
+                <small class="stock-note">@(MealName is null ? IsInGroup ? null : Localizer["AddedManually"] : MealDate)</small>
+            }
+            else
+            {
+                <small class="stock-meals">@MealName, @MealDate</small>
+            }
+        </Details>
+        <Amount>
+            <strong>@InventoryExtensions.FormatQuantity(Item.Quantity, Item.Unit.Name)</strong>
+        </Amount>
+        <Action>
+            <button type="button" class="stock-remove" title="@Localizer["Remove"]" aria-label="@Localizer["Remove"]: @Item.Ingredient.Name @Item.Ingredient.Brand @MealName"
+                    disabled="@IsPending" @onclick="() => OnRemove.InvokeAsync(Item)">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </Action>
+    </StockRow>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ShoppingItemDisplayDto Item { get; set; } = null!;
+    [Parameter] public bool IsInGroup { get; set; }
+    [Parameter] public bool IsPending { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<ShoppingItemDisplayDto>> OnPurchased { get; set; }
+    [Parameter] public EventCallback<ShoppingItemDisplayDto> OnRemove { get; set; }
+
+    private string? MealName => string.IsNullOrWhiteSpace(Item.RecipeAllocationName) ? null : Item.RecipeAllocationName;
+    private string? MealDate => Item.MealPlanDate is { } date ? DateOnly.FromDateTime(date).FormatMealDate() : null;
+
+    private string Title => IsInGroup ? MealName ?? Localizer["AddedManually"] : Item.Ingredient.Name;
+
+    private string? Subtitle
+    {
+        get
+        {
+            if (!IsInGroup) return Item.Ingredient.Brand;
+            if (Item.BaseIngredient is null) return null;
+
+            var isBrandEnough = !string.IsNullOrWhiteSpace(Item.Ingredient.Brand) &&
+                                string.Equals(Item.Ingredient.Name, Item.BaseIngredient.Name, StringComparison.CurrentCultureIgnoreCase);
+            return Localizer["OnlyProduct", isBrandEnough ? Item.Ingredient.Brand! : $"{Item.Ingredient.Name} {Item.Ingredient.Brand}".Trim()];
+        }
+    }
+}

@@ -154,10 +154,17 @@ public class MappingConfig : IRegister
         config.NewConfig<ShoppingListItem, ShoppingItemDisplayDto>()
             .Map(d => d.BaseIngredient,
                 src => src.Ingredient.BaseIngredient)
+            .Map(d => d.ShoppingCategory,
+                src => src.Ingredient.BaseIngredient != null ? src.Ingredient.BaseIngredient.ShoppingCategory : src.ShoppingCategory ?? src.Ingredient.ShoppingCategory)
             .Map(d => d.RecipeAllocationName,
                 src => src.MealPlanIngredientId.HasValue ? HelperFunctions.GetLocalizedName(src.MealPlanIngredient.MealPlan.Recipe.Titles, GetLanguageCode()) : string.Empty)
             .Map(d => d.MealPlanDate,
-                src => src.MealPlanIngredient.MealPlan.Date);
+                src => src.MealPlanIngredient.MealPlan.Date)
+            .AfterMapping((src, dest) =>
+            {
+                SetDefaultUnitConversion(src.Ingredient, dest.Ingredient);
+                SetDefaultUnitConversion(src.Ingredient.BaseIngredient, dest.BaseIngredient);
+            });
 
         #endregion
 

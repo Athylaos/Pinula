@@ -203,7 +203,11 @@ public class InventoryBackendService : IInventoryBackendService
         var items = await _db.ShoppingListItems
             .Where(i => i.GroupId == groupId)
             .Include(i => i.Ingredient).ThenInclude(i => i.ShoppingCategory)
-            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient)
+            .Include(i => i.Ingredient).ThenInclude(i => i.DefaultUnit)
+            .Include(i => i.Ingredient).ThenInclude(i => i.IngredientUnits.Where(u => u.UnitId == u.Ingredient.DefaultUnitId)).ThenInclude(u => u.Unit)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.ShoppingCategory)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.DefaultUnit)
+            .Include(i => i.Ingredient).ThenInclude(i => i.BaseIngredient!).ThenInclude(b => b.IngredientUnits.Where(u => u.UnitId == u.Ingredient.DefaultUnitId)).ThenInclude(u => u.Unit)
             .Include(i => i.Unit)
             .Include(i => i.ShoppingCategory)
             .Include(i => i.MealPlanIngredient).ThenInclude(mpi => mpi.MealPlan).ThenInclude(mp => mp.Recipe)
@@ -260,18 +264,18 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping item deleted successfully" };
     }
 
-    public Task<GeneralResponse> ToggleShoppingListItemPurchasedAsync(Guid groupId, Guid id) =>
-        _db.ExecuteLockedAsync(_groupLock, groupId, () => ToggleShoppingListItemPurchasedCoreAsync(groupId, id));
+    public Task<GeneralResponse> SetShoppingListItemsPurchasedAsync(Guid groupId, ShoppingItemsPurchasedDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => SetShoppingListItemsPurchasedCoreAsync(groupId, dto));
 
-    private async Task<GeneralResponse> ToggleShoppingListItemPurchasedCoreAsync(Guid groupId, Guid id)
+    private async Task<GeneralResponse> SetShoppingListItemsPurchasedCoreAsync(Guid groupId, ShoppingItemsPurchasedDto dto)
     {
-        var item = await _db.ShoppingListItems.FirstOrDefaultAsync(i => i.Id == id && i.GroupId == groupId);
-        if (item is null) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found", ErrorCode = ApiErrors.ShoppingList.NotFound };
+        var items = await _db.ShoppingListItems.Where(i => i.GroupId == groupId && dto.Ids.Contains(i.Id)).ToListAsync();
+        if (items.Count == 0) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Shopping list item not found", ErrorCode = ApiErrors.ShoppingList.NotFound };
 
-        item.IsPurchased = !item.IsPurchased;
+        foreach (var item in items) item.IsPurchased = dto.IsPurchased;
         await _db.SaveChangesAsync();
 
-        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping item status toggled successfully" };
+        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping items updated successfully" };
     }
 
     public Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems) =>

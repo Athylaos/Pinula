@@ -120,12 +120,12 @@ public static class InventoryEndpoint
         }).RequireAuthorization();
 
         //---------------------------------------------------------------Change purchased
-        group.MapPut("/shoppingListItems/changePurchased/{id:guid}", async (Guid id, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
+        group.MapPut("/shoppingListItems/purchased", async (ShoppingItemsPurchasedDto dto, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {
             var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
             if (authResult != Results.Ok()) return authResult;
 
-            var result = await inventoryService.ToggleShoppingListItemPurchasedAsync(groupId, id);
+            var result = await inventoryService.SetShoppingListItemsPurchasedAsync(groupId, dto);
             return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
