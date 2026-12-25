@@ -1173,6 +1173,9 @@
   <data name="Error.Allocation.NoFreeStock" xml:space="preserve">
     <value>Vybraná položka už nemá nic volného.</value>
   </data>
+  <data name="Error.Allocation.StockChanged" xml:space="preserve">
+    <value>Zásoby se mezitím změnily. Otevřete nabídku znovu.</value>
+  </data>
   <data name="Error.ShoppingList.NotFound" xml:space="preserve">
     <value>Tato položka už v nákupním seznamu není.</value>
   </data>

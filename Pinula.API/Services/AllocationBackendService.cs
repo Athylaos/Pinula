@@ -6,6 +6,7 @@ using Pinula.API.Interface;
 using Pinula.API.Models;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
 
 namespace Pinula.API.Services;
 
@@ -119,6 +120,173 @@ public class AllocationBackendService(PinulaDbContext db, IGroupLock groupLock, 
 
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Allocation moved" };
     }
+
+    public async Task<List<AllocationProposalDto>?> GetProposalAsync(Guid groupId, Guid mealPlanId, string lang)
+    {
+        if (await stockAllocation.HasPastMealsToReleaseAsync(groupId, mealPlanId))
+        {
+            await db.ExecuteLockedAsync(groupLock, groupId, async () =>
+            {
+                await stockAllocation.ReleasePastMealsAsync(groupId, mealPlanId);
+                return true;
+            });
+        }
+
+        var mealPlan = await db.MealPlans
+            .AsNoTracking()
+            .Include(m => m.MealPlanIngredients).ThenInclude(i => i.Ingredient)
+            .Include(m => m.MealPlanIngredients).ThenInclude(i => i.Unit)
+            .Include(m => m.MealPlanIngredients).ThenInclude(i => i.Allocations)
+            .FirstOrDefaultAsync(m => m.Id == mealPlanId && m.GroupId == groupId);
+        if (mealPlan is null) return null;
+
+        var missing = mealPlan.IsCooked ? [] : mealPlan.MealPlanIngredients.Where(i => i.MissingGrams() > 0).ToList();
+        var kindIds = missing.Select(i => i.Ingredient.KindId()).Distinct().ToList();
+
+        var stock = await db.InventoryItems
+            .AsNoTracking()
+            .Include(i => i.Ingredient)
+            .Include(i => i.Allocations).ThenInclude(a => a.MealPlanIngredient).ThenInclude(i => i.MealPlan).ThenInclude(m => m.Recipe)
+            .Where(i => i.GroupId == groupId)
+            .WhereCoversAny(kindIds)
+            .ToListAsync();
+
+        // Exact products choose first, a base ingredient can use any brand.
+        var allocator = new FefoAllocator(stock, timeProvider: timeProvider);
+        var suggestions = missing
+            .OrderBy(i => i.Ingredient.BaseIngredientId is null)
+            .ThenBy(i => i.Id)
+            .SelectMany(i => allocator.Allocate(i.Id, stock.Where(s => s.Covers(i.IngredientId)).ToList(), i.MissingGrams()).Allocations)
+            .ToDictionary(a => (a.MealPlanIngredientId, a.InventoryItemId), a => a.AllocatedQuantityInGrams);
+
+        return mealPlan.MealPlanIngredients
+            .Select(i => new AllocationProposalDto
+            {
+                MealPlanIngredientId = i.Id,
+                IngredientName = HelperFunctions.GetLocalizedName(i.Ingredient.Names, lang),
+                Brand = i.Ingredient.Brand,
+                UnitName = HelperFunctions.GetLocalizedName(i.Unit.Names, lang),
+                ConversionFactor = i.ConversionFactor,
+                NeededGrams = (i.Quantity * i.ConversionFactor).RoundQuantity(),
+                ReservedGrams = i.Allocations.Sum(a => a.AllocatedQuantityInGrams),
+                MissingGrams = i.MissingGrams(),
+                Sources = missing.Contains(i) ? BuildSources(i, stock, suggestions, lang) : []
+            })
+            .OrderBy(p => p.IngredientName)
+            .ToList();
+    }
+
+    private static List<AllocationSourceDto> BuildSources(MealPlanIngredient ingredient, IEnumerable<InventoryItem> stock,
+        IReadOnlyDictionary<(Guid MealPlanIngredientId, Guid InventoryItemId), decimal> suggestions, string lang)
+    {
+        var sources = new List<AllocationSourceDto>();
+
+        foreach (var item in stock.Where(s => s.Ingredient.KindId() == ingredient.Ingredient.KindId()))
+        {
+            var freeGrams = item.FreeGrams();
+            Add(item, AllocationSourceKind.Free, freeGrams, suggestions.GetValueOrDefault((ingredient.Id, item.Id)));
+            Add(item, AllocationSourceKind.SetAside, item.UnreservedGrams() - freeGrams);
+
+            foreach (var allocation in item.Allocations.Where(a => a.MealPlanIngredient.MealPlanId != ingredient.MealPlanId))
+                Add(item, AllocationSourceKind.OtherMeal, allocation.AllocatedQuantityInGrams, allocation: allocation);
+        }
+
+        // Meals furthest away are offered first, same as when stock is reduced.
+        return sources
+            .OrderBy(s => s.Kind)
+            .ThenBy(s => s.IsSubstitute)
+            .ThenByDescending(s => s.Date)
+            .ThenBy(s => s.ExpirationDate ?? DateTime.MaxValue)
+            .ThenBy(s => s.InventoryItemId)
+            .ToList();
+
+        void Add(InventoryItem item, AllocationSourceKind kind, decimal grams, decimal suggestedGrams = 0, InventoryMealPlanAllocation? allocation = null)
+        {
+            if (grams <= 0) return;
+
+            var meal = allocation?.MealPlanIngredient.MealPlan;
+            sources.Add(new AllocationSourceDto
+            {
+                InventoryItemId = item.Id,
+                Kind = kind,
+                IngredientName = HelperFunctions.GetLocalizedName(item.Ingredient.Names, lang),
+                Brand = item.Ingredient.Brand,
+                ExpirationDate = item.ExpirationDate,
+                IsSubstitute = !item.Covers(ingredient.IngredientId),
+                AvailableGrams = grams,
+                SuggestedGrams = suggestedGrams,
+                AllocationId = allocation?.Id,
+                RecipeName = meal is null ? null : HelperFunctions.GetLocalizedName(meal.Recipe.Titles, lang),
+                Date = meal is null ? null : DateOnly.FromDateTime(meal.Date),
+                MealType = meal?.MealType
+            });
+        }
+    }
+
+    public Task<GeneralResponse> ConfirmProposalAsync(Guid groupId, Guid mealPlanId, AllocationConfirmDto dto) =>
+        db.ExecuteLockedAsync(groupLock, groupId, () => ConfirmProposalCoreAsync(groupId, mealPlanId, dto));
+
+    private async Task<GeneralResponse> ConfirmProposalCoreAsync(Guid groupId, Guid mealPlanId, AllocationConfirmDto dto)
+    {
+        await stockAllocation.ReleasePastMealsAsync(groupId, mealPlanId);
+
+        var mealPlan = await db.MealPlans
+            .Include(m => m.MealPlanIngredients).ThenInclude(i => i.Ingredient)
+            .Include(m => m.MealPlanIngredients).ThenInclude(i => i.Allocations)
+            .FirstOrDefaultAsync(m => m.Id == mealPlanId && m.GroupId == groupId);
+        if (mealPlan is null) return Failure(404, "Meal plan not found", ApiErrors.MealPlan.NotFound);
+        if (mealPlan.IsCooked) return Failure(409, "Meal plan already marked as cooked", ApiErrors.MealPlan.AlreadyCooked);
+
+        var itemIds = dto.Sources.Select(s => s.InventoryItemId).Distinct().ToList();
+        var items = await db.InventoryItems
+            .Include(i => i.Ingredient)
+            .Include(i => i.Allocations).ThenInclude(a => a.MealPlanIngredient)
+            .Where(i => i.GroupId == groupId && itemIds.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id);
+
+        var affectedIngredientIds = new HashSet<Guid>();
+
+        foreach (var source in dto.Sources)
+        {
+            var requestedGrams = source.Grams.RoundQuantity();
+            if (requestedGrams <= 0) return Failure(400, "Invalid quantity", ApiErrors.Allocation.InvalidQuantity);
+
+            var ingredient = mealPlan.MealPlanIngredients.FirstOrDefault(i => i.Id == source.MealPlanIngredientId);
+            if (ingredient is null || !items.TryGetValue(source.InventoryItemId, out var item)) return StockChanged();
+            if (item.Ingredient.KindId() != ingredient.Ingredient.KindId()) return Failure(400, "Stock is of a different kind", ApiErrors.Allocation.InvalidTarget);
+
+            var allocation = source.Kind == AllocationSourceKind.OtherMeal
+                ? item.Allocations.FirstOrDefault(a => a.Id == source.AllocationId && a.MealPlanIngredient.MealPlanId != mealPlanId)
+                : null;
+            var availableGrams = source.Kind switch
+            {
+                AllocationSourceKind.Free => item.FreeGrams(),
+                AllocationSourceKind.SetAside => Math.Min(item.SetAsideGrams, item.UnreservedGrams()),
+                _ => allocation?.AllocatedQuantityInGrams ?? 0
+            };
+            if (requestedGrams > availableGrams) return StockChanged();
+
+            var grams = Math.Min(requestedGrams, ingredient.MissingGrams());
+            if (grams <= 0) continue;
+
+            if (source.Kind == AllocationSourceKind.SetAside) item.SetAsideGrams -= grams;
+            if (allocation is not null)
+            {
+                affectedIngredientIds.Add(allocation.MealPlanIngredientId);
+                SetGrams(allocation, allocation.AllocatedQuantityInGrams - grams);
+            }
+
+            Reserve(item, ingredient, grams);
+        }
+
+        await db.SaveChangesAsync();
+        await stockAllocation.ShrinkShoppingItemsAsync(groupId, dto.Sources.Select(s => s.MealPlanIngredientId).ToHashSet());
+        await stockAllocation.CoverFromOtherStockAsync(groupId, affectedIngredientIds);
+
+        return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Stock reserved" };
+    }
+
+    private static GeneralResponse StockChanged() => Failure(409, "Stock changed in the meantime", ApiErrors.Allocation.StockChanged);
 
     private Task<InventoryMealPlanAllocation?> FindAllocationAsync(Guid groupId, Guid id) => db.InventoryMealPlanAllocations
         .Include(a => a.InventoryItem).ThenInclude(i => i.Ingredient)

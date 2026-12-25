@@ -681,7 +681,7 @@ public class MealPlanBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetMealPlan_CountsStockReservedForPastMealAsFree()
+    public async Task GetMealPlan_CountsOwnReservationAndStockReservedForPastMeal()
     {
         AddStock(_flourId, 500, Soon);
         await CreatePlanAsync(Grams(_flourId, 400));
@@ -691,8 +691,8 @@ public class MealPlanBackendServiceTests : IDisposable
         var before = await CreateService(db, now: MealDay).GetMealPlanAsync(_groupId, planId, "http://localhost", "cs");
         var after = await CreateService(db, now: DayAfterMeal).GetMealPlanAsync(_groupId, planId, "http://localhost", "cs");
 
-        before!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(50);
-        after!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(450);
+        before!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(100);
+        after!.Ingredients!.Single(i => i.IngredientId == _flourId).QuantityInInventory.Should().Be(500);
     }
 
     #endregion

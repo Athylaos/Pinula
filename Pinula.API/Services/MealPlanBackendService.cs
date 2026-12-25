@@ -40,6 +40,7 @@ public class MealPlanBackendService : IMealPlanBackendService
             .Include(mp => mp.Recipe)
             .Include(mp => mp.MealPlanIngredients).ThenInclude(i => i.Unit)
             .Include(mp => mp.MealPlanIngredients).ThenInclude(i => i.Ingredient)
+            .Include(mp => mp.MealPlanIngredients).ThenInclude(i => i.Allocations)
             .Include(mp => mp.Users)
             .FirstOrDefaultAsync(mp => mp.Id == id && mp.GroupId == groupId);
 
@@ -54,12 +55,12 @@ public class MealPlanBackendService : IMealPlanBackendService
             var inventoryItemsDb = await _db.InventoryItems
                 .AsNoTracking()
                 .Include(i => i.Ingredient)
-                .IncludeCurrentAllocations(_timeProvider.GetUtcToday())
+                .IncludeCurrentAllocations(_timeProvider.GetUtcToday(), id)
                 .Where(i => i.GroupId == groupId)
                 .WhereCoversAny(ingredientIds)
                 .ToListAsync();
 
-            mealplan.Ingredients.FillQuantityInInventory(inventoryItemsDb);
+            mealplan.Ingredients.FillQuantityInInventory(inventoryItemsDb, mealPlanDb.MealPlanIngredients);
         }
 
         return mealplan;

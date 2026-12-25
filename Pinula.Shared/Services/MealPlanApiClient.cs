@@ -61,6 +61,23 @@ namespace Pinula.Shared.Services
         public Task<GeneralResponse> MarkAsCookedAsync(Guid id) =>
             ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/markAsCooked/{id}", null), _logger, "marking meal plan as cooked");
 
+        public async Task<List<AllocationProposalDto>?> GetAllocationProposalAsync(Guid id)
+        {
+            try
+            {
+                var response = await _httpClient.GetFromJsonAsync<List<AllocationProposalDto>>($"{BaseUrl}/{id}/allocationProposal");
+                return response ?? new();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error while getting allocation proposal: {ex.Message}");
+                return null;
+            }
+        }
+
+        public Task<GeneralResponse> ConfirmAllocationsAsync(Guid id, AllocationConfirmDto dto) =>
+            ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/{id}/allocations", dto), _logger, "reserving stock for meal");
+
         public Task<GeneralResponse> CreateGroupAsync(GroupCreateDto dto) =>
             ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/group/create", dto), _logger, "creating group");
 

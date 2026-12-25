@@ -9,4 +9,8 @@ public interface IAllocationBackendService
     Task<GeneralResponse> ReduceAllocationAsync(Guid groupId, Guid id, AllocationUpdateDto dto);
 
     Task<GeneralResponse> MoveAllocationAsync(Guid groupId, Guid id, AllocationMoveDto dto);
+
+    Task<List<AllocationProposalDto>?> GetProposalAsync(Guid groupId, Guid mealPlanId, string lang);
+
+    Task<GeneralResponse> ConfirmProposalAsync(Guid groupId, Guid mealPlanId, AllocationConfirmDto dto);
 }

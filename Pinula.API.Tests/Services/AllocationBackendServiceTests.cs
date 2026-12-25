@@ -12,6 +12,7 @@ using Pinula.API.Services;
 using Pinula.API.Tests.TestHelpers;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
+using Pinula.Shared.Enums;
 
 namespace Pinula.API.Tests.Services;
 
@@ -356,5 +357,138 @@ public class AllocationBackendServiceTests : IDisposable
 
         meals!.Select(m => (m.MealPlanIngredientId, m.MissingGrams, m.IsOnShoppingList)).Should().Equal((partlyId, 150, true), (declinedId, 300, false));
         meals![0].Should().BeEquivalentTo(new { RecipeName = "Pancakes", IngredientName = "Oat drink original", Brand = "Alpro", Date = new DateOnly(2030, 1, 10) });
+    }
+
+    private Guid PlanOf(Guid ingredientId) => _db.MealPlanIngredients.AsNoTracking().Single(i => i.Id == ingredientId).MealPlanId;
+
+    private Task<GeneralResponse> ConfirmAsync(Guid mealId, params ConfirmedSourceDto[] sources)
+    {
+        foreach (var source in sources) source.MealPlanIngredientId = mealId;
+        return RunAsync(s => s.ConfirmProposalAsync(_groupId, PlanOf(mealId), new() { Sources = [.. sources] }));
+    }
+
+    [Fact]
+    public async Task Proposal_SuggestsOnlyFreeStockThatRecipeAcceptsAndListsTheRest()
+    {
+        var alnaturaId = AddStock(500);
+        _db.InventoryItems.Single().SetAsideGrams = 100;
+        var otherMealId = AddMeal(300, inDays: 4);
+        var allocationId = Reserve(alnaturaId, otherMealId, 300);
+        var alproId = AddStock(400, _alproId);
+        AddStock(900, _flourId);
+        AddStock(900, groupId: _otherGroupId);
+        var mealId = AddMeal(1000, ingredientId: _alnaturaId);
+
+        var proposal = (await RunAsync(s => s.GetProposalAsync(_groupId, PlanOf(mealId), "en")))!.Single();
+
+        proposal.Should().BeEquivalentTo(new { NeededGrams = 1000m, ReservedGrams = 0m, MissingGrams = 1000m });
+        proposal.Sources.Select(s => (s.InventoryItemId, s.Kind, s.IsSubstitute, s.AvailableGrams, s.SuggestedGrams, s.AllocationId)).Should().Equal(
+            (alnaturaId, AllocationSourceKind.Free, false, 100, 100, null),
+            (alproId, AllocationSourceKind.Free, true, 400, 0, null),
+            (alnaturaId, AllocationSourceKind.SetAside, false, 100, 0, null),
+            (alnaturaId, AllocationSourceKind.OtherMeal, false, 300, 0, allocationId));
+        proposal.Sources[^1].Should().BeEquivalentTo(new { RecipeName = "Pancakes", Date = new DateOnly(2030, 1, 14) });
+    }
+
+    [Fact]
+    public async Task Proposal_DoesNotSuggestSameStockTwiceWithinOneMeal()
+    {
+        AddStock(500);
+        var baseId = AddMeal(400);
+        var exactId = Guid.NewGuid();
+        _db.MealPlanIngredients.Add(new MealPlanIngredient { Id = exactId, MealPlanId = PlanOf(baseId), IngredientId = _alnaturaId, UnitId = _gramId, Quantity = 300, ConversionFactor = 1 });
+        _db.SaveChanges();
+
+        var proposal = await RunAsync(s => s.GetProposalAsync(_groupId, PlanOf(baseId), "en"));
+
+        proposal!.Single(p => p.MealPlanIngredientId == exactId).Sources.Single().SuggestedGrams.Should().Be(300);
+        proposal!.Single(p => p.MealPlanIngredientId == baseId).Sources.Single().SuggestedGrams.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task Confirm_ReservesChosenStockAndSendsRobbedMealToShoppingList()
+    {
+        var stockId = AddStock(1000);
+        _db.InventoryItems.Single().SetAsideGrams = 200;
+        var otherMealId = AddMeal(700, inDays: 4);
+        var allocationId = Reserve(stockId, otherMealId, 700);
+        var alproId = AddStock(50, _alproId);
+        var mealId = AddMeal(600, 600);
+
+        var result = await ConfirmAsync(mealId,
+            new() { InventoryItemId = stockId, Kind = AllocationSourceKind.Free, Grams = 100 },
+            new() { InventoryItemId = stockId, Kind = AllocationSourceKind.SetAside, Grams = 150 },
+            new() { InventoryItemId = stockId, Kind = AllocationSourceKind.OtherMeal, AllocationId = allocationId, Grams = 250 });
+
+        result.Successful.Should().BeTrue();
+        (await AllocationsAsync()).Should().BeEquivalentTo(new Dictionary<(Guid, Guid), decimal>
+        {
+            [(stockId, mealId)] = 500, [(stockId, otherMealId)] = 450, [(alproId, otherMealId)] = 50
+        });
+        (await SetAsideAsync(stockId)).Should().Be(50);
+        (await ShoppingAsync()).Should().BeEquivalentTo(new Dictionary<Guid, decimal> { [mealId] = 100, [otherMealId] = 200 });
+    }
+
+    [Fact]
+    public async Task Confirm_SubstituteBrand_IsReservedOnlyUpToTheNeed()
+    {
+        var alproId = AddStock(500, _alproId);
+        var mealId = AddMeal(300, 300, _alnaturaId);
+
+        await ConfirmAsync(mealId, new ConfirmedSourceDto { InventoryItemId = alproId, Kind = AllocationSourceKind.Free, Grams = 400 });
+
+        (await AllocationsAsync())[(alproId, mealId)].Should().Be(300);
+        (await ShoppingAsync()).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("moreThanFree", 409, ApiErrors.Allocation.StockChanged)]
+    [InlineData("releasedReservation", 409, ApiErrors.Allocation.StockChanged)]
+    [InlineData("itemOfOtherGroup", 409, ApiErrors.Allocation.StockChanged)]
+    [InlineData("otherKind", 400, ApiErrors.Allocation.InvalidTarget)]
+    [InlineData("zero", 400, ApiErrors.Allocation.InvalidQuantity)]
+    [InlineData("cooked", 409, ApiErrors.MealPlan.AlreadyCooked)]
+    public async Task Confirm_InvalidSource_IsRejectedAndReservesNothing(string kind, int statusCode, string errorCode)
+    {
+        var stockId = AddStock(500);
+        var mealId = AddMeal(900, isCooked: kind == "cooked");
+        var source = new ConfirmedSourceDto { InventoryItemId = stockId, Kind = AllocationSourceKind.Free, Grams = 100 };
+        if (kind == "moreThanFree") source.Grams = 501;
+        if (kind == "releasedReservation") (source.Kind, source.AllocationId) = (AllocationSourceKind.OtherMeal, Guid.NewGuid());
+        if (kind == "itemOfOtherGroup") source.InventoryItemId = AddStock(500, groupId: _otherGroupId);
+        if (kind == "otherKind") source.InventoryItemId = AddStock(500, _flourId);
+        if (kind == "zero") source.Grams = 0;
+
+        var result = await ConfirmAsync(mealId, new() { InventoryItemId = stockId, Kind = AllocationSourceKind.Free, Grams = 100 }, source);
+
+        (result.StatusCode, result.ErrorCode).Should().Be((statusCode, errorCode));
+        (await AllocationsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task PastMeal_KeepsOwnReservationWhileItsProposalIsUsed()
+    {
+        var stockId = AddStock(500);
+        var mealId = AddMeal(400, inDays: -1);
+        Reserve(stockId, mealId, 100);
+        var olderMealId = AddMeal(400, inDays: -2);
+        Reserve(stockId, olderMealId, 400);
+
+        var proposal = (await RunAsync(s => s.GetProposalAsync(_groupId, PlanOf(mealId), "en")))!.Single();
+        proposal.ReservedGrams.Should().Be(100);
+        proposal.Sources.Should().ContainSingle().Which.SuggestedGrams.Should().Be(300);
+
+        await ConfirmAsync(mealId, new ConfirmedSourceDto { InventoryItemId = stockId, Kind = AllocationSourceKind.Free, Grams = 300 });
+
+        (await AllocationsAsync()).Should().Equal(new Dictionary<(Guid, Guid), decimal> { [(stockId, mealId)] = 400 });
+    }
+
+    [Fact]
+    public async Task MealPlanOfAnotherGroup_HasNoProposalAndCannotBeReserved()
+    {
+        var mealId = AddMeal(100, groupId: _otherGroupId);
+
+        (await RunAsync(s => s.GetProposalAsync(_groupId, PlanOf(mealId), "en"))).Should().BeNull();
+        (await ConfirmAsync(mealId)).ErrorCode.Should().Be(ApiErrors.MealPlan.NotFound);
     }
 }

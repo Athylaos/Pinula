@@ -14,6 +14,8 @@ namespace Pinula.Shared.Interface
         Task<GeneralResponse> RemoveRecipeFromPlanAsync(Guid mealPlanId);
         Task<GeneralResponse> UpdateMealPlanAsync(MealPlanUpdateDto dto);
         Task<GeneralResponse> MarkAsCookedAsync(Guid id);
+        Task<List<AllocationProposalDto>?> GetAllocationProposalAsync(Guid id);
+        Task<GeneralResponse> ConfirmAllocationsAsync(Guid id, AllocationConfirmDto dto);
 
         Task<GeneralResponse> CreateGroupAsync(GroupCreateDto dto);
         Task<GeneralResponse> JoinGroupAsync(string code);

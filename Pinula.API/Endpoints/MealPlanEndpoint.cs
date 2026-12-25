@@ -88,6 +88,28 @@ namespace Pinula.API.Endpoints
                 return Results.Json(result, statusCode: result.StatusCode);
             }).RequireAuthorization();
 
+            //---------------------------------------------------------------Propose stock to reserve for a meal
+            group.MapGet("/{id:guid}/allocationProposal", async (Guid id, ClaimsPrincipal user, IMealPlanBackendService mealPlanService, IAllocationBackendService allocationService) =>
+            {
+                var (authResult, groupId) = await mealPlanService.ValidateAuthUserInGroup(user);
+                if (authResult != Results.Ok()) return authResult;
+
+                var proposal = await allocationService.GetProposalAsync(groupId, id, CultureInfo.CurrentCulture.TwoLetterISOLanguageName);
+                return proposal is not null
+                    ? Results.Ok(proposal)
+                    : Results.Json(new GeneralResponse { StatusCode = 404, Message = "Meal plan not found", ErrorCode = ApiErrors.MealPlan.NotFound }, statusCode: 404);
+            }).RequireAuthorization();
+
+            //---------------------------------------------------------------Reserve chosen stock for a meal
+            group.MapPost("/{id:guid}/allocations", async (Guid id, AllocationConfirmDto dto, ClaimsPrincipal user, IMealPlanBackendService mealPlanService, IAllocationBackendService allocationService) =>
+            {
+                var (authResult, groupId) = await mealPlanService.ValidateAuthUserInGroup(user);
+                if (authResult != Results.Ok()) return authResult;
+
+                var result = await allocationService.ConfirmProposalAsync(groupId, id, dto);
+                return Results.Json(result, statusCode: result.StatusCode);
+            }).RequireAuthorization();
+
             //---------------------------------------------------------------Create group
             group.MapPost("/group/create", async (GroupCreateDto dto, ClaimsPrincipal user, IMealPlanBackendService mealPlanService) =>
             {

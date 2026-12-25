@@ -131,6 +131,7 @@ public static class ApiErrors
         public const string InvalidTarget = "Error.Allocation.InvalidTarget";
         public const string MealNotWaiting = "Error.Allocation.MealNotWaiting";
         public const string NoFreeStock = "Error.Allocation.NoFreeStock";
+        public const string StockChanged = "Error.Allocation.StockChanged";
     }
 
     public static class ShoppingList

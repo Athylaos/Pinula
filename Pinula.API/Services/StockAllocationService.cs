@@ -224,7 +224,7 @@ public class StockAllocationService : IStockAllocationService
         await _db.SaveChangesAsync();
     }
 
-    public async Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid excludedInventoryItemId)
+    public async Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid? excludedInventoryItemId = null)
     {
         var today = _timeProvider.GetUtcToday();
         var ingredients = await _db.MealPlanIngredients
@@ -241,13 +241,13 @@ public class StockAllocationService : IStockAllocationService
         await _db.SaveChangesAsync();
     }
 
-    public async Task<bool> HasPastMealsToReleaseAsync(Guid groupId) =>
-        await PastReservations(groupId).AnyAsync() || await PastShoppingItems(groupId).AnyAsync();
+    public async Task<bool> HasPastMealsToReleaseAsync(Guid groupId, Guid? keptMealPlanId = null) =>
+        await PastReservations(groupId, keptMealPlanId).AnyAsync() || await PastShoppingItems(groupId, keptMealPlanId).AnyAsync();
 
-    public async Task ReleasePastMealsAsync(Guid groupId)
+    public async Task ReleasePastMealsAsync(Guid groupId, Guid? keptMealPlanId = null)
     {
-        var allocations = await PastReservations(groupId).ToListAsync();
-        var shoppingItems = await PastShoppingItems(groupId).ToListAsync();
+        var allocations = await PastReservations(groupId, keptMealPlanId).ToListAsync();
+        var shoppingItems = await PastShoppingItems(groupId, keptMealPlanId).ToListAsync();
         if (allocations.Count == 0 && shoppingItems.Count == 0) return;
 
         _db.InventoryMealPlanAllocations.RemoveRange(allocations);
@@ -270,16 +270,34 @@ public class StockAllocationService : IStockAllocationService
         await _db.SaveChangesAsync();
     }
 
-    private IQueryable<InventoryMealPlanAllocation> PastReservations(Guid groupId)
+    public async Task ShrinkShoppingItemsAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds)
     {
-        var today = _timeProvider.GetUtcToday();
-        return _db.InventoryMealPlanAllocations.Where(a => a.InventoryItem.GroupId == groupId && a.MealPlanIngredient.MealPlan.Date < today);
+        var shoppingItems = await _db.ShoppingListItems
+            .Include(s => s.MealPlanIngredient).ThenInclude(i => i.Ingredient)
+            .Include(s => s.MealPlanIngredient).ThenInclude(i => i.Allocations)
+            .Where(s => s.GroupId == groupId && !s.IsPurchased && s.MealPlanIngredientId.HasValue && mealPlanIngredientIds.Contains(s.MealPlanIngredientId.Value))
+            .ToListAsync();
+
+        foreach (var shoppingItem in shoppingItems)
+        {
+            var ingredient = shoppingItem.MealPlanIngredient;
+            var need = new IngredientNeed(ingredient, ingredient.Ingredient.ShoppingCategoryId, ingredient.MissingGrams());
+            SyncShoppingItem(groupId, need, shoppingItem, need.Grams);
+        }
+
+        await _db.SaveChangesAsync();
     }
 
-    private IQueryable<ShoppingListItem> PastShoppingItems(Guid groupId)
+    private IQueryable<InventoryMealPlanAllocation> PastReservations(Guid groupId, Guid? keptMealPlanId)
     {
         var today = _timeProvider.GetUtcToday();
-        return _db.ShoppingListItems.Where(s => s.GroupId == groupId && s.MealPlanIngredientId.HasValue && s.MealPlanIngredient.MealPlan.Date < today);
+        return _db.InventoryMealPlanAllocations.Where(a => a.InventoryItem.GroupId == groupId && a.MealPlanIngredient.MealPlan.Date < today && a.MealPlanIngredient.MealPlanId != keptMealPlanId);
+    }
+
+    private IQueryable<ShoppingListItem> PastShoppingItems(Guid groupId, Guid? keptMealPlanId)
+    {
+        var today = _timeProvider.GetUtcToday();
+        return _db.ShoppingListItems.Where(s => s.GroupId == groupId && s.MealPlanIngredientId.HasValue && s.MealPlanIngredient.MealPlan.Date < today && s.MealPlanIngredient.MealPlanId != keptMealPlanId);
     }
 
     private void SaveAllocations(IEnumerable<InventoryItem> inventoryItems, IEnumerable<InventoryMealPlanAllocation> allocations)
