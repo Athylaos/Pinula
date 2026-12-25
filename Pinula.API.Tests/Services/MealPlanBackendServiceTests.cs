@@ -565,6 +565,47 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("pantry")]
+    [InlineData("shoppingList")]
+    public async Task PastMeal_LosesUnpurchasedItemsAndKeepsPurchasedUnlinked(string view)
+    {
+        await CreatePlanAsync(Grams(_flourId, 400), Grams(_eggId, 100));
+        await CreatePlanOnAsync(new DateOnly(2029, 12, 2), BeforeMeals, Grams(_flourId, 300));
+        await _db.ShoppingListItems.Where(i => i.IngredientId == _eggId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsPurchased, true));
+
+        await using (var db = NewContext())
+            await CreateInventoryService(db, MealDay).GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs");
+        (await ShoppingListAsync()).Should().HaveCount(3).And.OnlyContain(i => i.MealPlanIngredientId != null);
+
+        await using (var db = NewContext())
+        {
+            var service = CreateInventoryService(db, DayAfterMeal);
+            if (view == "pantry") await service.GetAllInventoryItemsAsync(_groupId, "http://localhost", "cs");
+            else (await service.GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs")).Should().HaveCount(2);
+        }
+
+        var items = await ShoppingListAsync();
+        items.Should().HaveCount(2);
+        items.Single(i => i.IngredientId == _flourId).QuantityInGrams.Should().Be(300);
+        var purchased = items.Single(i => i.IngredientId == _eggId);
+        purchased.IsPurchased.Should().BeTrue();
+        purchased.MealPlanIngredientId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ManualShoppingItem_StaysOnListWhenMealsPass()
+    {
+        await using var db = NewContext();
+        await CreateInventoryService(db, BeforeMeals).CreateShoppingListItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 100 });
+        await CreatePlanAsync(Grams(_eggId, 100));
+
+        var items = await CreateInventoryService(db, DayAfterMeal).GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs");
+
+        items.Should().ContainSingle().Which.Ingredient.Id.Should().Be(_flourId);
+    }
+
     [Fact]
     public async Task MealOfToday_KeepsReservationWhenPantryIsShown()
     {
@@ -615,11 +656,18 @@ public class MealPlanBackendServiceTests : IDisposable
         (await ShoppingListAsync()).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task Update_PastMealMovedToFuture_ReservesStockAgain()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Update_PastMealMovedToFuture_ReservesStockAndFillsShoppingListAgain(bool wasReleased)
     {
         var flour = AddStock(_flourId, 300, Soon);
         var planId = await CreatePlanAsync(Grams(_flourId, 400));
+        if (wasReleased)
+        {
+            await using var view = NewContext();
+            (await CreateInventoryService(view, DayAfterMeal).GetAllShoppingListItemsAsync(_groupId, "http://localhost", "cs")).Should().BeEmpty();
+        }
 
         await using (var db = NewContext())
         {

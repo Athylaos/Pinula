@@ -133,7 +133,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
         if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
-        await _stockAllocation.ReleasePastReservationsAsync(groupId);
+        await _stockAllocation.ReleasePastMealsAsync(groupId);
 
         var newMPId = Guid.NewGuid();
         var mealPlan = new MealPlan
@@ -191,7 +191,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                 .Where(si => si.MealPlanIngredientId.HasValue && mpiIds.Contains(si.MealPlanIngredientId.Value))
                 .ToListAsync();
 
-            RemoveOrUnlinkShoppingItems(shoppingListItems);
+            _db.ShoppingListItems.RemoveOrUnlinkFromMeal(shoppingListItems);
         }
 
         _db.MealPlans.Remove(mealPlan);
@@ -199,15 +199,6 @@ public class MealPlanBackendService : IMealPlanBackendService
         await _stockAllocation.CoverShortfallsAsync(groupId, freedInventoryItemIds);
 
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Meal plan deleted" };
-    }
-
-    private void RemoveOrUnlinkShoppingItems(IEnumerable<ShoppingListItem> shoppingItems)
-    {
-        foreach (var item in shoppingItems)
-        {
-            if (item.IsPurchased) item.MealPlanIngredientId = null;
-            else _db.ShoppingListItems.Remove(item);
-        }
     }
 
     public Task<GeneralResponse> UpdateMealPlanAsync(Guid groupId, Guid id, MealPlanUpdateDto dto) =>
@@ -240,7 +231,7 @@ public class MealPlanBackendService : IMealPlanBackendService
         var conversionFactors = await _db.GetConversionFactorsAsync(dto.Ingredients.Select(i => (i.Ingredient.Id, i.Unit.Id)).ToList());
         if (dto.Ingredients.Any(i => conversionFactors.GetValueOrDefault((i.Ingredient.Id, i.Unit.Id)) <= 0)) return new GeneralResponse { Successful = false, StatusCode = 404, Message = "Some units are not defined for their ingredient.", ErrorCode = ApiErrors.MealPlan.UnitNotFound };
 
-        await _stockAllocation.ReleasePastReservationsAsync(groupId);
+        await _stockAllocation.ReleasePastMealsAsync(groupId);
 
         var today = _timeProvider.GetUtcToday();
         var newDate = DateTime.SpecifyKind(dto.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
@@ -262,7 +253,7 @@ public class MealPlanBackendService : IMealPlanBackendService
                 freedInventoryItemIds.UnionWith(allocations.Select(a => a.InventoryItemId));
 
                 var shoppingItems = await _db.ShoppingListItems.Where(s => s.MealPlanIngredientId == mpi.Id).ToListAsync();
-                RemoveOrUnlinkShoppingItems(shoppingItems);
+                _db.ShoppingListItems.RemoveOrUnlinkFromMeal(shoppingItems);
 
                 _db.MealPlanIngredients.Remove(mpi);
             }

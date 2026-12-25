@@ -36,7 +36,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<List<InventoryItemDisplayDto>> GetAllInventoryItemsAsync(Guid groupId, string baseUrl, string lang)
     {
-        await ReleasePastReservationsAsync(groupId);
+        await ReleasePastMealsAsync(groupId);
 
         var items = await _db.InventoryItems
             .Where(i => i.GroupId == groupId)
@@ -54,13 +54,13 @@ public class InventoryBackendService : IInventoryBackendService
         return items.AdaptWithLangAndBaseUrl<List<InventoryItemDisplayDto>>(baseUrl, lang);
     }
 
-    private async Task ReleasePastReservationsAsync(Guid groupId)
+    private async Task ReleasePastMealsAsync(Guid groupId)
     {
-        if (!await _stockAllocation.HasPastReservationsAsync(groupId)) return;
+        if (!await _stockAllocation.HasPastMealsToReleaseAsync(groupId)) return;
 
         await _db.ExecuteLockedAsync(_groupLock, groupId, async () =>
         {
-            await _stockAllocation.ReleasePastReservationsAsync(groupId);
+            await _stockAllocation.ReleasePastMealsAsync(groupId);
             return true;
         });
     }
@@ -198,7 +198,7 @@ public class InventoryBackendService : IInventoryBackendService
 
     public async Task<List<ShoppingItemDisplayDto>> GetAllShoppingListItemsAsync(Guid groupId, string baseUrl, string lang)
     {
-        await ReleasePastReservationsAsync(groupId);
+        await ReleasePastMealsAsync(groupId);
 
         var items = await _db.ShoppingListItems
             .Where(i => i.GroupId == groupId)
