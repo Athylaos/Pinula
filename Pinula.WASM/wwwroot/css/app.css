@@ -60,15 +60,32 @@ article.content {
     overflow-x: hidden;
 }
 
+html {
+    -webkit-tap-highlight-color: transparent;
+}
+
 input:focus,
-button:focus,
 textarea:focus,
 select:focus {
-    outline: none !important;
+    outline: none;
     box-shadow: none !important;
-    background-color: var(--evergreen);
-    filter: brightness(1.2);
-    transition: filter 0.2s ease;
+}
+
+input:focus:where(:not([type="checkbox"], [type="radio"], [type="range"])),
+textarea:focus,
+select:focus,
+.search-bar:focus-within {
+    border-color: var(--accent-green);
+}
+
+button:focus:not(:focus-visible) {
+    outline: none;
+}
+
+button:focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+    outline: 2px solid var(--accent-green);
+    outline-offset: 2px;
 }
 
 *::-webkit-scrollbar {
@@ -1185,8 +1202,6 @@ html, * {
 
 .otp-input:focus {
     border-color: var(--accent-green);
-    background-color: var(--evergreen);
-    box-shadow: 0 0 12px rgba(140, 207, 149, 0.15), inset 0 0 0 1px var(--pine-teal);
     transform: translateY(-2px);
 }
 
@@ -1747,9 +1762,6 @@ select.custom-select {
 }
     .icon-btn:hover {
         scale: 1.1;
-    }
-    .icon-btn:focus{
-        background-color:transparent;
     }
     .icon-btn .info-icon{
         opacity:1;
@@ -2533,7 +2545,6 @@ select.custom-select {
 
     .btn-add-to-calendar:active {
         transform: scale(0.97);
-        background: var(--pine-teal);
     }
     .btn-add-to-calendar:hover {
         transform: scale(1.03);
