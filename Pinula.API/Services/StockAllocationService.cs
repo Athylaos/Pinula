@@ -241,14 +241,17 @@ public class StockAllocationService : IStockAllocationService
         await _db.SaveChangesAsync();
     }
 
-    public Task<bool> HasPastReservationsAsync(Guid groupId) => PastReservations(groupId).AnyAsync();
+    public async Task<bool> HasPastMealsToReleaseAsync(Guid groupId) =>
+        await PastReservations(groupId).AnyAsync() || await PastShoppingItems(groupId).AnyAsync();
 
-    public async Task ReleasePastReservationsAsync(Guid groupId)
+    public async Task ReleasePastMealsAsync(Guid groupId)
     {
         var allocations = await PastReservations(groupId).ToListAsync();
-        if (allocations.Count == 0) return;
+        var shoppingItems = await PastShoppingItems(groupId).ToListAsync();
+        if (allocations.Count == 0 && shoppingItems.Count == 0) return;
 
         _db.InventoryMealPlanAllocations.RemoveRange(allocations);
+        _db.ShoppingListItems.RemoveOrUnlinkFromMeal(shoppingItems);
         await _db.SaveChangesAsync();
         await CoverShortfallsAsync(groupId, allocations.Select(a => a.InventoryItemId).ToHashSet());
     }
@@ -271,6 +274,12 @@ public class StockAllocationService : IStockAllocationService
     {
         var today = _timeProvider.GetUtcToday();
         return _db.InventoryMealPlanAllocations.Where(a => a.InventoryItem.GroupId == groupId && a.MealPlanIngredient.MealPlan.Date < today);
+    }
+
+    private IQueryable<ShoppingListItem> PastShoppingItems(Guid groupId)
+    {
+        var today = _timeProvider.GetUtcToday();
+        return _db.ShoppingListItems.Where(s => s.GroupId == groupId && s.MealPlanIngredientId.HasValue && s.MealPlanIngredient.MealPlan.Date < today);
     }
 
     private void SaveAllocations(IEnumerable<InventoryItem> inventoryItems, IEnumerable<InventoryMealPlanAllocation> allocations)
