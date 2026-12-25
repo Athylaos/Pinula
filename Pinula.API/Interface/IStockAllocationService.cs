@@ -20,8 +20,6 @@ public interface IStockAllocationService
 
     Task ReleasePastMealsAsync(Guid groupId, Guid? keptMealPlanId = null);
 
-    Task ReserveForPastMealAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds);
-
     Task CoverFromOtherStockAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds, Guid? excludedInventoryItemId = null);
 
     Task ShrinkShoppingItemsAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds);

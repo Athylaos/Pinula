@@ -633,12 +633,11 @@ public class MealPlanBackendServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, 500, 100)]
-    [InlineData(false, 500, 100)]
-    [InlineData(true, 300, 0)]
-    public async Task MarkAsCooked_PastMeal_DeductsWhatIsStillInPantry(bool wasReleased, int stock, int left)
+    [InlineData(true, 500)]
+    [InlineData(false, 100)]
+    public async Task MarkAsCooked_PastMeal_DeductsOnlyWhatIsStillReserved(bool wasReleased, int left)
     {
-        AddStock(_flourId, stock, Soon);
+        AddStock(_flourId, 500, Soon);
         var planId = await CreatePlanAsync(Grams(_flourId, 400));
         if (wasReleased)
         {

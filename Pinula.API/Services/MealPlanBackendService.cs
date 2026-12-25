@@ -328,8 +328,6 @@ public class MealPlanBackendService : IMealPlanBackendService
 
         if (ingredientIds.Any())
         {
-            if (mealPlan.Date < _timeProvider.GetUtcToday()) await _stockAllocation.ReserveForPastMealAsync(groupId, ingredientIds);
-
             var allocations = await _db.InventoryMealPlanAllocations
                 .Include(a => a.InventoryItem)
                 .Where(a => ingredientIds.Contains(a.MealPlanIngredientId))

@@ -19,6 +19,11 @@
     OnSave="SaveMealPlan">
 </EditMealPopup>
 
+@if (proposal is not null)
+{
+    <ReserveStockPopup Proposal="proposal" IsCooking="isCooking" OnConfirm="ConfirmReservation" OnClose="CloseReservePopup" />
+}
+
 <LoadingView IsLoading="isLoading" IsFullScreen="true" Text="@Localizer["LoadingRecipe"]">
     @if (mealPlan is not null && recipe is not null)
     {
@@ -74,6 +79,14 @@
                                 </li>
                             }
                         </ul>
+
+                        @if (!mealPlan.IsCooked)
+                        {
+                            <button type="button" class="btn-accent-secondary btn-reserve-stock" disabled="@isBusy" @onclick="OpenReservePopup">
+                                <img src="images/icons/fridge.png" class="btn-edit-icon" alt="" />
+                                @Localizer["ReserveFromPantry"]
+                            </button>
+                        }
                     </div>
 
                     <div class="steps-section">
@@ -98,7 +111,7 @@
         </div>
 
         <div class="floating-action-bar">
-            <button class="btn-add-to-calendar" @onclick="CookMealPlan" style="background: var(--pine-teal);">
+            <button class="btn-add-to-calendar" disabled="@isBusy" @onclick="CookMealPlan" style="background: var(--pine-teal);">
                 <img src="images/icons/check-mark.png" class="fas fa-check" style="filter: invert(100%);"/>
                 <span>@Localizer["MarkAsCooked"]</span>
             </button>
@@ -117,6 +130,9 @@
 
     private bool isLoading = false;
     private bool isVisibleEditPopup = false;
+    private bool isBusy;
+    private bool isCooking;
+    private List<AllocationProposalDto>? proposal;
     private string statusMsg = string.Empty;
     
     private int currentActiveStep = 1;
@@ -162,7 +178,59 @@
         editMealPopup.Open(mealPlan);
     }
 
+    private async Task OpenReservePopup()
+    {
+        isCooking = false;
+        proposal = await LoadProposalAsync();
+    }
+
+    private void CloseReservePopup() => proposal = null;
+
+    private async Task<List<AllocationProposalDto>?> LoadProposalAsync()
+    {
+        isBusy = true;
+        statusMsg = string.Empty;
+        var result = await MealPlanApiClient.GetAllocationProposalAsync(Id);
+        if (result is null) statusMsg = Localizer[ApiErrors.Http.Server];
+        isBusy = false;
+        return result;
+    }
+
+    private async Task ConfirmReservation(AllocationConfirmDto dto)
+    {
+        statusMsg = string.Empty;
+        if (dto.Sources.Count > 0)
+        {
+            var result = await MealPlanApiClient.ConfirmAllocationsAsync(Id, dto);
+            if (!result.Successful)
+            {
+                CloseReservePopup();
+                ShowError(result);
+                return;
+            }
+        }
+
+        if (isCooking) await MarkAsCooked();
+        CloseReservePopup();
+        if (!isCooking) mealPlan = await MealPlanApiClient.GetMealPlanAsync(Id) ?? mealPlan;
+    }
+
     public async Task CookMealPlan()
+    {
+        var offer = await LoadProposalAsync();
+        if (offer is null) return;
+
+        if (offer.Any(p => p.MissingGrams > 0 && p.Sources.Count > 0))
+        {
+            isCooking = true;
+            proposal = offer;
+            return;
+        }
+
+        await MarkAsCooked();
+    }
+
+    private async Task MarkAsCooked()
     {
         statusMsg = string.Empty;
         var result = await MealPlanApiClient.MarkAsCookedAsync(Id);

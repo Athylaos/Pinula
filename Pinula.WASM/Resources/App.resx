@@ -1608,4 +1608,40 @@
   <data name="ShoppingListEmptyDescription" xml:space="preserve">
     <value>Plan a meal or add an ingredient with the plus button.</value>
   </data>
+  <data name="ReserveFromPantry" xml:space="preserve">
+    <value>Reserve from pantry</value>
+  </data>
+  <data name="ReserveBeforeCooked" xml:space="preserve">
+    <value>Some ingredients are not reserved, but you have them in the pantry. Pick what you used and we will subtract it.</value>
+  </data>
+  <data name="EverythingReserved" xml:space="preserve">
+    <value>All ingredients are already reserved.</value>
+  </data>
+  <data name="NothingToReserve" xml:space="preserve">
+    <value>There is nothing in the pantry to reserve right now.</value>
+  </data>
+  <data name="FullyCovered" xml:space="preserve">
+    <value>covered</value>
+  </data>
+  <data name="NeededAndReserved" xml:space="preserve">
+    <value>Needed {0}, reserved {1}</value>
+  </data>
+  <data name="SetAsideForYou" xml:space="preserve">
+    <value>set aside</value>
+  </data>
+  <data name="DifferentProduct" xml:space="preserve">
+    <value>different product than the recipe asks for</value>
+  </data>
+  <data name="NotInPantry" xml:space="preserve">
+    <value>Not in the pantry</value>
+  </data>
+  <data name="FinishWithoutIt" xml:space="preserve">
+    <value>Reserved only</value>
+  </data>
+  <data name="SubtractAndFinish" xml:space="preserve">
+    <value>Subtract and finish</value>
+  </data>
+  <data name="Reserve" xml:space="preserve">
+    <value>Reserve</value>
+  </data>
 </root>

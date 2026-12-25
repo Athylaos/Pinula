@@ -1,0 +1,150 @@
+@using System.Globalization
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Enums
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["ReserveFromPantry"]" Icon="fridge.png" Narrow="true" OnClose="OnClose">
+    <ChildContent>
+        <div class="dialog-form">
+            @if (IsCooking)
+            {
+                <p class="dialog-notice">@Localizer["ReserveBeforeCooked"]</p>
+            }
+            else if (selection.Ingredients.Count == 0)
+            {
+                <p class="dialog-notice">@Localizer[Unavailable.Count == 0 ? "EverythingReserved" : "NothingToReserve"]</p>
+            }
+
+            @foreach (var ingredient in selection.Ingredients)
+            {
+                var remaining = selection.RemainingGrams(ingredient);
+                <section @key="ingredient.MealPlanIngredientId">
+                    <div class="reserve-heading">
+                        <h3>
+                            @ingredient.IngredientName
+                            <small class="ingredient-brand">@ingredient.Brand</small>
+                        </h3>
+                        <span class="@(remaining > 0 ? "missing" : "")">
+                            @(remaining > 0 ? Localizer["Missing", Format(ingredient, remaining)] : Localizer["FullyCovered"])
+                        </span>
+                    </div>
+                    <p class="reserve-need">@Localizer["NeededAndReserved", Format(ingredient, ingredient.NeededGrams), Format(ingredient, ingredient.ReservedGrams)]</p>
+
+                    @foreach (var source in ingredient.Sources)
+                    {
+                        var grams = selection.Grams(source);
+                        var available = selection.AvailableGrams(source);
+                        var name = $"{source.IngredientName} {source.Brand}".Trim();
+                        <div class="reserve-source @(grams > 0 ? "selected" : "")" @key="source">
+                            <label>
+                                <input type="checkbox" class="custom-checkbox stock-check" checked="@(grams > 0)" disabled="@(isSaving || available <= 0)"
+                                       @onchange="e => Toggle(ingredient, source, e.Value is true)" />
+                                <span>
+                                    <strong>@source.IngredientName</strong>
+                                    <small class="ingredient-brand">@source.Brand</small>
+                                    @if (source.Kind == AllocationSourceKind.OtherMeal)
+                                    {
+                                        <small class="reserve-warning">@Localizer["ReservedFor", source.RecipeName!, source.Date!.Value.FormatMealDate()]</small>
+                                    }
+                                    else if (source.Kind == AllocationSourceKind.SetAside)
+                                    {
+                                        <small class="reserve-warning">@Localizer["SetAsideForYou"]</small>
+                                    }
+                                    @if (source.IsSubstitute)
+                                    {
+                                        <small class="reserve-warning">@Localizer["DifferentProduct"]</small>
+                                    }
+                                    <ExpirationText Date="source.ExpirationDate" />
+                                </span>
+                            </label>
+                            @if (grams > 0)
+                            {
+                                <span class="reserve-amount">
+                                    <span>
+                                        <input type="number" min="0" step="any" inputmode="decimal" disabled="@isSaving" aria-label="@name, @ingredient.UnitName"
+                                               value="@ToQuantity(ingredient, grams)" @onchange="e => SetQuantity(ingredient, source, e.Value)" />
+                                        @ingredient.UnitName
+                                    </span>
+                                    <small>@Localizer["OutOf", Format(ingredient, available)]</small>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="reserve-amount">@Format(ingredient, available)</span>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (Unavailable.Count > 0)
+            {
+                <p class="dialog-hint">@Localizer["NotInPantry"]: @string.Join(", ", Unavailable)</p>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        @foreach (var meal in selection.RobbedMeals)
+        {
+            <p class="dialog-hint" @key="meal">@Localizer["MissingWillBeCovered", meal]</p>
+        }
+        @if (IsCooking)
+        {
+            <div class="dialog-field-row">
+                <button type="button" class="dialog-secondary" disabled="@isSaving" @onclick="() => SaveAsync(new())">@Localizer["FinishWithoutIt"]</button>
+                <button type="button" class="dialog-submit" disabled="@(isSaving || selection.IsEmpty)" @onclick="() => SaveAsync(selection.ToDto())">@Localizer["SubtractAndFinish"]</button>
+            </div>
+        }
+        else if (selection.Ingredients.Count > 0)
+        {
+            <button type="button" class="dialog-submit" disabled="@(isSaving || selection.IsEmpty)" @onclick="() => SaveAsync(selection.ToDto())">@Localizer["Reserve"]</button>
+        }
+        else
+        {
+            <button type="button" class="dialog-submit" @onclick="OnClose">@Localizer["Close"]</button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AllocationProposalDto> Proposal { get; set; } = [];
+    [Parameter] public bool IsCooking { get; set; }
+    [Parameter] public EventCallback<AllocationConfirmDto> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private StockSelection selection = new([]);
+    private bool isSaving;
+
+    private List<string> Unavailable => Proposal.Where(p => p.MissingGrams > 0 && p.Sources.Count == 0).Select(p => p.IngredientName).ToList();
+
+    protected override void OnInitialized() => selection = new(Proposal);
+
+    private static decimal Factor(AllocationProposalDto ingredient) => ingredient.ConversionFactor > 0 ? ingredient.ConversionFactor : 1;
+
+    private static string Format(AllocationProposalDto ingredient, decimal grams) =>
+        InventoryExtensions.FormatQuantity(grams / Factor(ingredient), ingredient.UnitName);
+
+    private static string ToQuantity(AllocationProposalDto ingredient, decimal grams) =>
+        (grams / Factor(ingredient)).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private void Toggle(AllocationProposalDto ingredient, AllocationSourceDto source, bool isPicked)
+    {
+        if (isPicked) selection.Pick(ingredient, source);
+        else selection.SetGrams(ingredient, source, 0);
+    }
+
+    private void SetQuantity(AllocationProposalDto ingredient, AllocationSourceDto source, object? value)
+    {
+        if (decimal.TryParse(value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity))
+            selection.SetGrams(ingredient, source, quantity * Factor(ingredient));
+    }
+
+    private async Task SaveAsync(AllocationConfirmDto dto)
+    {
+        isSaving = true;
+        await OnConfirm.InvokeAsync(dto);
+        isSaving = false;
+    }
+}

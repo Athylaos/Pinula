@@ -256,20 +256,6 @@ public class StockAllocationService : IStockAllocationService
         await CoverShortfallsAsync(groupId, allocations.Select(a => a.InventoryItemId).ToHashSet());
     }
 
-    public async Task ReserveForPastMealAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds)
-    {
-        var ingredients = await _db.MealPlanIngredients
-            .Include(i => i.Ingredient)
-            .Include(i => i.Allocations)
-            .Where(i => mealPlanIngredientIds.Contains(i.Id))
-            .OrderBy(i => i.Id)
-            .ToListAsync();
-
-        var needs = ingredients.Select(i => new IngredientNeed(i, i.Ingredient.ShoppingCategoryId, i.MissingGrams())).ToList();
-        await AllocateNeedsAsync(groupId, needs, null);
-        await _db.SaveChangesAsync();
-    }
-
     public async Task ShrinkShoppingItemsAsync(Guid groupId, IReadOnlyCollection<Guid> mealPlanIngredientIds)
     {
         var shoppingItems = await _db.ShoppingListItems
