@@ -1,6 +1,7 @@
 <Solution>
+  <Project Path="Pinula.Admin/Pinula.Admin.csproj" />
   <Project Path="Pinula.API.Tests/Pinula.API.Tests.csproj" />
-  <Project Path="Pinula.API/Pinula.API.csproj"/>
-  <Project Path="Pinula.Shared/Pinula.Shared.csproj"/>
-  <Project Path="Pinula.WASM/Pinula.WASM.csproj"/>
+  <Project Path="Pinula.API/Pinula.API.csproj" />
+  <Project Path="Pinula.Shared/Pinula.Shared.csproj" />
+  <Project Path="Pinula.WASM/Pinula.WASM.csproj" />
 </Solution>

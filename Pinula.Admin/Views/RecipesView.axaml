@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:Pinula.Admin.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:DataType="vm:RecipesViewModel"
+             x:Class="Pinula.Admin.Views.RecipesView">
+    <StackPanel Spacing="12">
+        <TextBlock Text="{Binding RecipeTitle}" FontSize="20"></TextBlock>
+
+        <TextBox Text="{Binding RecipeTitle}" />
+
+        <Button Content="Schválit" Command="{Binding CheckRecipeCommand}"></Button>
+
+        <TextBlock Text="{Binding CheckedRecipesCount, StringFormat='Schváleno {0} z 864'}" FontSize="20" />
+    </StackPanel>
+</UserControl>
+
