@@ -1,0 +1,145 @@
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.WASM.Services
+@inject IStringLocalizer<App> Localizer
+
+<Dialog Title="@Localizer["UnpackShopping"]" Icon="shopping-list.png" Narrow="true" OnClose="OnCancel">
+    <ChildContent>
+        <div class="dialog-form">
+            <div class="scanned-product unpack-product">
+                <img src="@Item.Ingredient.ImageUrl" alt="" onerror="this.onerror=null;this.src='images/icons/food-ingredient.png'" />
+                <div>
+                    <strong>@Item.Ingredient.Name</strong>
+                    <span class="ingredient-brand">@Item.Ingredient.Brand</span>
+                </div>
+            </div>
+
+            @if (wanted.Count > 0)
+            {
+                <div class="unpack-note">
+                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                    <div>
+                        <strong>@Localizer["IsOnShoppingList"]</strong>
+                        @foreach (var item in wanted)
+                        {
+                            <span @key="item.Id">@Describe(item): @InventoryExtensions.FormatQuantity(item.Quantity, item.Unit.Name)</span>
+                        }
+                    </div>
+                </div>
+            }
+            @if (otherProducts.Count > 0)
+            {
+                <div class="unpack-note warning">
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                    <div>
+                        <strong>@Localizer["OtherProductOnList"]</strong>
+                        @foreach (var item in otherProducts)
+                        {
+                            <span @key="item.Id">@Describe(item): @($"{item.Ingredient.Name} {item.Ingredient.Brand}".Trim())</span>
+                        }
+                        <span>@Localizer["OtherProductStays"]</span>
+                    </div>
+                </div>
+            }
+
+            <div class="dialog-field">
+                <label for="unpack-quantity">@Localizer["Quantity"]</label>
+                <div class="unpack-amount">
+                    <div class="stepper">
+                        <button type="button" aria-label="@Localizer["Decrease"]" disabled="@(Item.Quantity is null || Item.Quantity <= Step)" @onclick="() => Item.Quantity -= Step"><i class="bi bi-dash-lg"></i></button>
+                        <input id="unpack-quantity" type="number" min="0" step="any" inputmode="decimal" @bind="Item.Quantity" @bind:event="oninput" />
+                        <button type="button" aria-label="@Localizer["Increase"]" @onclick="() => Item.Quantity = (Item.Quantity ?? 0) + Step"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                    <select aria-label="@Localizer["Unit"]" @bind="Item.UnitId">
+                        @foreach (var unit in Item.Ingredient.IngredientUnits)
+                        {
+                            <option value="@unit.Id">@unit.Name</option>
+                        }
+                    </select>
+                </div>
+                @if (Item.Grams > 0)
+                {
+                    <small>@(FreeGrams < Item.Grams ? Localizer["TotalAndFree", Item.FormatGrams(Item.Grams), Item.FormatGrams(FreeGrams)] : Localizer["TotalAmount", Item.FormatGrams(Item.Grams)])</small>
+                }
+            </div>
+
+            <div class="dialog-field">
+                <label for="unpack-expiration">@Localizer["ExpirationDate"]</label>
+                <input id="unpack-expiration" type="date" @bind="Item.ExpirationDate" />
+                <div class="unpack-dates">
+                    @foreach (var (label, date) in quickDates)
+                    {
+                        var isSelected = Item.ExpirationDate == date;
+                        <button type="button" class="@(isSelected ? "selected" : "")" aria-pressed="@(isSelected ? "true" : "false")" @onclick="() => Item.ExpirationDate = isSelected ? null : date">@Localizer[label]</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        @if (warning is not null)
+        {
+            <p class="dialog-warning" role="alert">@warning</p>
+        }
+        <div class="dialog-actions">
+            <button type="button" class="dialog-submit" @onclick="ConfirmAsync">@Localizer[OnRemove.HasDelegate ? "SaveChanges" : "AddAndScanNext"]</button>
+            @if (OnRemove.HasDelegate)
+            {
+                <button type="button" class="dialog-remove" @onclick="OnRemove">@Localizer["Remove"]</button>
+            }
+            else
+            {
+                <button type="button" class="dialog-secondary" @onclick="OnCancel">@Localizer["DoNotAdd"]</button>
+            }
+        </div>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public UnpackedItem Item { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyCollection<ShoppingItemDisplayDto> ShoppingItems { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyCollection<UnpackedItem> OtherItems { get; set; } = [];
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly (string Label, DateOnly Date)[] quickDates =
+    [
+        ("In3Days", DateOnly.FromDateTime(DateTime.Today.AddDays(3))),
+        ("InWeek", DateOnly.FromDateTime(DateTime.Today.AddDays(7))),
+        ("In2Weeks", DateOnly.FromDateTime(DateTime.Today.AddDays(14))),
+        ("InMonth", DateOnly.FromDateTime(DateTime.Today.AddMonths(1)))
+    ];
+
+    private List<ShoppingItemDisplayDto> wanted = [];
+    private List<ShoppingItemDisplayDto> otherProducts = [];
+    private string? warning;
+
+    private decimal Step => Item.Unit?.Code is "g" or "ml" ? 50 : 1;
+
+    private decimal FreeGrams =>
+        Item.Grams - new ShoppingCoverage(ShoppingItems, [.. OtherItems, Item]).CoveredBy(Item).Sum(c => c.Grams);
+
+    protected override void OnInitialized()
+    {
+        var coverage = new ShoppingCoverage(ShoppingItems, OtherItems);
+        var missing = ShoppingItems.Where(i => coverage.MissingGrams(i) > 0).OrderBy(i => i.MealPlanDate ?? DateTime.MaxValue).ToList();
+
+        wanted = missing.Where(i => ShoppingCoverage.Matches(Item.Ingredient, i)).ToList();
+        if (wanted.Count == 0 && Item.Ingredient.BaseIngredientId is { } baseId)
+            otherProducts = missing.Where(i => i.Ingredient.BaseIngredientId == baseId).ToList();
+    }
+
+    private string Describe(ShoppingItemDisplayDto item) =>
+        string.IsNullOrWhiteSpace(item.RecipeAllocationName) || item.MealPlanDate is not { } date
+            ? Localizer["AddedManually"]
+            : $"{item.RecipeAllocationName}, {DateOnly.FromDateTime(date).FormatMealDate()}";
+
+    private async Task ConfirmAsync()
+    {
+        warning = Item.Grams <= 0 ? Localizer["EnterQuantity"]
+            : Item.ExpirationDate < DateOnly.FromDateTime(DateTime.Today) ? Localizer["ExpirationDateCannotBeInPast"]
+            : null;
+        if (warning is null) await OnConfirm.InvokeAsync();
+    }
+}

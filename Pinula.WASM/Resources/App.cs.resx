@@ -723,9 +723,6 @@
   <data name="DeleteFromPantry" xml:space="preserve">
     <value>Odstranit ze spíže</value>
   </data>
-  <data name="AddShoppingListItemsToPantry" xml:space="preserve">
-    <value>Přidat zakoupené položky do spíže</value>
-  </data>
   <data name="CreateIngredient" xml:space="preserve">
     <value>Vytvořit surovinu</value>
   </data>
@@ -782,15 +779,6 @@
   </data>
   <data name="BackToSearch" xml:space="preserve">
     <value>Zpátky na hledání</value>
-  </data>
-  <data name="MoveToPantry" xml:space="preserve">
-    <value>Přesunout do spíže</value>
-  </data>
-  <data name="SetExpirationDatesDescription" xml:space="preserve">
-    <value>Přesuňte nakoupené suroviny do spíže. Můžete přidat datum spotřeby.</value>
-  </data>
-  <data name="ConfirmTransfer" xml:space="preserve">
-    <value>Potvrdit přesun</value>
   </data>
   <data name="OriginalLanguageen" xml:space="preserve">
     <value>angličtině</value>
@@ -1500,9 +1488,6 @@
   <data name="LeaveGroupConfirm" xml:space="preserve">
     <value>Opravdu opustit?</value>
   </data>
-  <data name="NoPurchasedItems" xml:space="preserve">
-    <value>Nejdřív v seznamu označte, co jste koupili.</value>
-  </data>
   <data name="FreeStock" xml:space="preserve">
     <value>volné</value>
   </data>
@@ -1643,5 +1628,113 @@
   </data>
   <data name="Reserve" xml:space="preserve">
     <value>Rezervovat</value>
+  </data>
+  <data name="UnpackShopping" xml:space="preserve">
+    <value>Vybalit nákup</value>
+  </data>
+  <data name="AddWithoutCode" xml:space="preserve">
+    <value>Přidat bez kódu</value>
+  </data>
+  <data name="FinishScanning" xml:space="preserve">
+    <value>Zkontrolovat ({0})</value>
+  </data>
+  <data name="ContinueWithoutScanning" xml:space="preserve">
+    <value>Bez skenování</value>
+  </data>
+  <data name="IsOnShoppingList" xml:space="preserve">
+    <value>Je na nákupním seznamu</value>
+  </data>
+  <data name="OtherProductOnList" xml:space="preserve">
+    <value>Na seznamu je jiný produkt</value>
+  </data>
+  <data name="OtherProductStays" xml:space="preserve">
+    <value>Ten na seznamu zůstane.</value>
+  </data>
+  <data name="TotalAmount" xml:space="preserve">
+    <value>Celkem {0}</value>
+  </data>
+  <data name="TotalAndFree" xml:space="preserve">
+    <value>Celkem {0}, volných zůstane {1}</value>
+  </data>
+  <data name="In3Days" xml:space="preserve">
+    <value>3 dny</value>
+  </data>
+  <data name="InWeek" xml:space="preserve">
+    <value>Týden</value>
+  </data>
+  <data name="In2Weeks" xml:space="preserve">
+    <value>2 týdny</value>
+  </data>
+  <data name="InMonth" xml:space="preserve">
+    <value>Měsíc</value>
+  </data>
+  <data name="AddAndScanNext" xml:space="preserve">
+    <value>Přidat a skenovat další</value>
+  </data>
+  <data name="DoNotAdd" xml:space="preserve">
+    <value>Nepřidávat</value>
+  </data>
+  <data name="Decrease" xml:space="preserve">
+    <value>Ubrat</value>
+  </data>
+  <data name="Increase" xml:space="preserve">
+    <value>Přidat</value>
+  </data>
+  <data name="Unscanned" xml:space="preserve">
+    <value>Nenaskenované</value>
+  </data>
+  <data name="UnscannedHint" xml:space="preserve">
+    <value>Zaškrtli jste je v obchodě, ale nenaskenovali.</value>
+  </data>
+  <data name="HaveEverything" xml:space="preserve">
+    <value>Mám všechno</value>
+  </data>
+  <data name="HaveIt" xml:space="preserve">
+    <value>Mám, do spíže</value>
+  </data>
+  <data name="ReturnToList" xml:space="preserve">
+    <value>Vrátit na seznam</value>
+  </data>
+  <data name="DoNotReturn" xml:space="preserve">
+    <value>Nevracet</value>
+  </data>
+  <data name="WillBeReturned" xml:space="preserve">
+    <value>vrátí se na seznam</value>
+  </data>
+  <data name="ToPantry" xml:space="preserve">
+    <value>Do spíže</value>
+  </data>
+  <data name="ToPantryHint" xml:space="preserve">
+    <value>Koupené zmizí z nákupního seznamu.</value>
+  </data>
+  <data name="NothingToUnpack" xml:space="preserve">
+    <value>Zatím tu nic není.</value>
+  </data>
+  <data name="Scan" xml:space="preserve">
+    <value>Skenovat</value>
+  </data>
+  <data name="NoExpiration" xml:space="preserve">
+    <value>bez data</value>
+  </data>
+  <data name="NotOnShoppingList" xml:space="preserve">
+    <value>nebylo na seznamu</value>
+  </data>
+  <data name="FromShoppingList" xml:space="preserve">
+    <value>z nákupního seznamu</value>
+  </data>
+  <data name="SaveToPantry" xml:space="preserve">
+    <value>Uložit do spíže ({0})</value>
+  </data>
+  <data name="UnpackingNotSaved" xml:space="preserve">
+    <value>Nákup není uložený</value>
+  </data>
+  <data name="UnpackingNotSavedHint" xml:space="preserve">
+    <value>Můžete ho nechat rozdělaný a dokončit ho později na tomto zařízení.</value>
+  </data>
+  <data name="FinishLater" xml:space="preserve">
+    <value>Dokončit později</value>
+  </data>
+  <data name="DiscardUnpacking" xml:space="preserve">
+    <value>Zahodit nákup</value>
   </data>
 </root>

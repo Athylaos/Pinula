@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 @inject IStringLocalizer<App> Localizer
 
-<Dialog Title="@Localizer["ScanBarcode"]" OnClose="OnClose">
+<Dialog Title="@(Title ?? Localizer["ScanBarcode"])" Icon="@Icon" Narrow="@(Actions is not null)" OnClose="OnClose">
     <ChildContent>
         <div class="scanner-view" hidden="@(cameraMessage is not null)">
             <video @ref="video" class="@(isChecking ? "is-loading" : "")" muted playsinline></video>
@@ -25,9 +25,27 @@
             <p class="dialog-warning" role="alert">@errorMessage</p>
             <button type="button" class="dialog-secondary scanner-again" @onclick="RestartAsync">@Localizer["ScanAgain"]</button>
         }
+        @Details
+        @if (Actions is not null)
+        {
+            @ManualEntry
+        }
     </ChildContent>
     <Footer>
-        <form class="dialog-field" novalidate @onsubmit="SubmitManualAsync">
+        @(Actions ?? ManualEntry)
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public Func<string, Task<string?>> OnScanned { get; set; } = null!;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public RenderFragment? Details { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private RenderFragment ManualEntry =>
+        @<form class="dialog-field" novalidate @onsubmit="SubmitManualAsync">
             <label for="scanner-code">@Localizer["EnterBarcodeManually"]</label>
             <div class="dialog-field-row">
                 <input id="scanner-code" type="text" inputmode="numeric" autocomplete="off" maxlength="20" @bind="manualCode" @bind:event="oninput" />
@@ -37,13 +55,7 @@
             {
                 <small role="alert">@Localizer["InvalidBarcode"]</small>
             }
-        </form>
-    </Footer>
-</Dialog>
-
-@code {
-    [Parameter, EditorRequired] public Func<string, Task<string?>> OnScanned { get; set; } = null!;
-    [Parameter] public EventCallback OnClose { get; set; }
+        </form>;
 
     private ElementReference video;
     private IJSObjectReference? module;

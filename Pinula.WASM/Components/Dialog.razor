@@ -2,7 +2,7 @@
 @inject IStringLocalizer<App> Localizer
 
 <div class="modal-overlay dialog-overlay">
-    <div class="glass-modal dialog @(Narrow ? "dialog-narrow" : "")" role="dialog" aria-modal="true" aria-label="@Title">
+    <div class="glass-modal dialog @(Narrow ? "dialog-narrow" : Wide ? "dialog-wide" : "")" role="dialog" aria-modal="true" aria-label="@Title">
         <div class="dialog-header">
             @if (Icon is not null)
             {
@@ -33,6 +33,7 @@
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter] public string? Icon { get; set; }
     [Parameter] public bool Narrow { get; set; }
+    [Parameter] public bool Wide { get; set; }
     [Parameter] public RenderFragment? Toolbar { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }

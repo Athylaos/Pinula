@@ -1,0 +1,398 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Localization
+@using Pinula.Shared.DTOs
+@using Pinula.Shared.Interface
+@using Pinula.WASM.Services
+@inject IInventoryApiClient InventoryApiClient
+@inject IIngredientApiClient IngredientApiClient
+@inject ILocalStorage LocalStorage
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IStringLocalizer<App> Localizer
+
+@switch (step)
+{
+    case Step.Scan:
+        <BarcodeScannerDialog @key="scanCount" Title="@Localizer["UnpackShopping"]" Icon="shopping-list.png" OnScanned="LookupAsync" OnClose="FinishScanningAsync">
+            <Details>
+                @if (lastAdded is not null)
+                {
+                    <div class="unpack-note unpack-added" role="status">
+                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                        <div>
+                            <strong>@lastAdded.Ingredient.Name</strong>
+                            <span>@FormatQuantity(lastAdded) <ExpirationText Date="ToDateTime(lastAdded.ExpirationDate)" /></span>
+                        </div>
+                        <button type="button" class="dialog-link" @onclick="() => Edit(lastAdded)">@Localizer["Edit"]</button>
+                    </div>
+                }
+            </Details>
+            <Actions>
+                <div class="dialog-field-row">
+                    <button type="button" class="dialog-secondary" @onclick="() => step = Step.Search"><i class="bi bi-search" aria-hidden="true"></i> @Localizer["AddWithoutCode"]</button>
+                    <button type="button" class="dialog-submit" @onclick="FinishScanningAsync">
+                        @(draft.Items.Count > 0 ? Localizer["FinishScanning", draft.Items.Count] : Localizer["ContinueWithoutScanning"])
+                    </button>
+                </div>
+            </Actions>
+        </BarcodeScannerDialog>
+        break;
+
+    case Step.Search:
+        <IngredientPickerDialog Title="@Localizer["AddWithoutCode"]" ConfirmText="@Localizer["AddToPantry"]" ProductsFirst="true" OnConfirm="AddSearchedAsync" OnClose="ScanNext">
+            <ExtraFields>
+                <label class="ingredient-form-date">
+                    @Localizer["ExpirationDate"]
+                    <input type="date" @bind="searchedExpiration" />
+                </label>
+            </ExtraFields>
+        </IngredientPickerDialog>
+        break;
+
+    case Step.Unknown:
+        <UnknownProductDialog Barcode="@scannedCode" Lookup="unknownProduct!" OnCreate="() => step = Step.Create" OnClose="() => step = Step.Search" />
+        break;
+
+    case Step.Create:
+        <CreateIngredientPopup Barcode="@scannedCode" Prefill="unknownProduct" OnCreated="UseCreatedAsync" OnFound="OpenProduct" OnClose="ScanNext" />
+        break;
+
+    case Step.Product:
+        <UnpackProductDialog Item="openItem!"
+                             ShoppingItems="shoppingItems"
+                             OtherItems="OtherItems"
+                             OnConfirm="ConfirmProductAsync"
+                             OnRemove="@(editedItem is null ? default : EventCallback.Factory.Create(this, RemoveEditedAsync))"
+                             OnCancel="CloseProduct" />
+        break;
+
+    case Step.Review:
+        <Dialog Title="@Localizer["UnpackShopping"]" Icon="shopping-list.png" Wide="true" OnClose="LeaveAsync">
+            <ChildContent>
+                <div class="unpack-columns">
+                    @if (Unscanned.Count > 0)
+                    {
+                        <section class="unpack-list">
+                            <div class="unpack-heading">
+                                <h3>@Localizer["Unscanned"]</h3>
+                                @if (Unscanned.Any(i => !draft.ReturnedIds.Contains(i.Id)))
+                                {
+                                    <button type="button" class="dialog-link" @onclick="TakeAllAsync">@Localizer["HaveEverything"]</button>
+                                }
+                            </div>
+                            <p>@Localizer["UnscannedHint"]</p>
+                            @foreach (var item in Unscanned)
+                            {
+                                var isReturned = draft.ReturnedIds.Contains(item.Id);
+                                <div class="stock-card" @key="item.Id">
+                                    <StockRow Title="@item.Ingredient.Name" Subtitle="@item.Ingredient.Brand" ImageUrl="@(item.Ingredient.ImageUrl ?? "")">
+                                        <Details>
+                                            <small class="@(isReturned ? "reserve-warning" : "stock-note")">@(isReturned ? Localizer["WillBeReturned"] : DescribeSource(item))</small>
+                                        </Details>
+                                        <Amount>
+                                            <strong>@FormatMissing(item)</strong>
+                                        </Amount>
+                                    </StockRow>
+                                    <div class="unpack-buttons">
+                                        <button type="button" class="dialog-secondary" @onclick="() => ToggleReturnedAsync(item)">@Localizer[isReturned ? "DoNotReturn" : "ReturnToList"]</button>
+                                        <button type="button" class="dialog-submit" @onclick="() => TakeAsync(item)">@Localizer["HaveIt"]</button>
+                                    </div>
+                                </div>
+                            }
+                        </section>
+                    }
+                    <section class="unpack-list">
+                        <div class="unpack-heading">
+                            <h3>@Localizer["ToPantry"]</h3>
+                            <button type="button" class="dialog-link" @onclick="ScanNext"><i class="bi bi-upc-scan" aria-hidden="true"></i> @Localizer["Scan"]</button>
+                        </div>
+                        <p>@Localizer[draft.Items.Count > 0 ? "ToPantryHint" : "NothingToUnpack"]</p>
+                        @foreach (var item in draft.Items)
+                        {
+                            <div class="stock-card" @key="item">
+                                <StockRow Title="@item.Ingredient.Name" Subtitle="@item.Ingredient.Brand" ImageUrl="@(item.Ingredient.ImageUrl ?? "")" OnClick="() => Edit(item)">
+                                    <Details>
+                                        <small class="stock-note">@DescribeCovered(item)</small>
+                                    </Details>
+                                    <Amount>
+                                        <strong>@FormatQuantity(item)</strong>
+                                        @if (item.ExpirationDate is null)
+                                        {
+                                            <small>@Localizer["NoExpiration"]</small>
+                                        }
+                                        else
+                                        {
+                                            <ExpirationText Date="ToDateTime(item.ExpirationDate)" />
+                                        }
+                                    </Amount>
+                                    <Action>
+                                        <button type="button" class="dialog-icon-button" aria-label="@Localizer["Edit"]: @item.Ingredient.Name @item.Ingredient.Brand" @onclick="() => Edit(item)">
+                                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                                        </button>
+                                    </Action>
+                                </StockRow>
+                            </div>
+                        }
+                    </section>
+                </div>
+            </ChildContent>
+            <Footer>
+                @if (error is not null)
+                {
+                    <p class="dialog-warning" role="alert">@error</p>
+                }
+                <button type="button" class="dialog-submit" disabled="@(isSaving || draft.IsEmpty)" @onclick="SaveAsync">
+                    @(draft.Items.Count > 0 ? Localizer["SaveToPantry", draft.Items.Count] : Localizer["SaveChanges"])
+                </button>
+            </Footer>
+        </Dialog>
+        break;
+
+    case Step.Leave:
+        <Dialog Title="@Localizer["UnpackingNotSaved"]" Narrow="true" OnClose="() => step = Step.Review">
+            <ChildContent>
+                <p>@Localizer["UnpackingNotSavedHint"]</p>
+            </ChildContent>
+            <Footer>
+                <div class="dialog-actions">
+                    <button type="button" class="dialog-submit" @onclick="OnClose">@Localizer["FinishLater"]</button>
+                    <button type="button" class="dialog-remove" @onclick="DiscardAsync">@Localizer["DiscardUnpacking"]</button>
+                </div>
+            </Footer>
+        </Dialog>
+        break;
+}
+
+@code {
+    [Parameter] public EventCallback OnSaved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private enum Step { Loading, Scan, Search, Unknown, Create, Product, Review, Leave }
+
+    private Step step = Step.Loading;
+    private Step productOrigin;
+    private UnpackDraft draft = new();
+    private List<ShoppingItemDisplayDto> shoppingItems = [];
+    private ShoppingCoverage coverage = new([], []);
+    private UnpackedItem? openItem;
+    private UnpackedItem? editedItem;
+    private UnpackedItem? lastAdded;
+    private BarcodeLookupResponse? unknownProduct;
+    private string scannedCode = string.Empty;
+    private string draftKey = string.Empty;
+    private DateOnly? searchedExpiration;
+    private string? error;
+    private int scanCount;
+    private bool isSaving;
+
+    private List<ShoppingItemDisplayDto> Unscanned => shoppingItems.Where(i => i.IsPurchased && coverage.MissingGrams(i) > 0).ToList();
+    private List<UnpackedItem> OtherItems => draft.Items.Where(i => i != editedItem).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        draftKey = $"unpack_draft_{user.FindFirst("nameid")?.Value}";
+
+        shoppingItems = await InventoryApiClient.GetAllShoppingItemsAsync();
+        draft = await LoadDraftAsync();
+        draft.ReturnedIds.IntersectWith(shoppingItems.Select(i => i.Id));
+        Recalculate();
+        step = draft.IsEmpty ? Step.Scan : Step.Review;
+    }
+
+    private async Task<UnpackDraft> LoadDraftAsync()
+    {
+        try
+        {
+            var json = await LocalStorage.GetStringAsync(draftKey);
+            return string.IsNullOrEmpty(json) ? new() : JsonSerializer.Deserialize<UnpackDraft>(json) ?? new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+
+    private void Recalculate() => coverage = new ShoppingCoverage(shoppingItems, draft.Items);
+
+    private async Task StoreDraftAsync()
+    {
+        Recalculate();
+        await LocalStorage.SetStringAsync(draftKey, draft.IsEmpty ? string.Empty : JsonSerializer.Serialize(draft));
+    }
+
+    private async Task<string?> LookupAsync(string code)
+    {
+        var lookup = await IngredientApiClient.LookupBarcodeAsync(code);
+        if (!lookup.Successful) return Localizer.Error(ApiError.FromResponse(lookup));
+
+        if (lookup.Ingredient is not null)
+        {
+            OpenProduct(lookup.Ingredient);
+        }
+        else
+        {
+            scannedCode = code;
+            unknownProduct = lookup;
+            step = Step.Unknown;
+        }
+
+        StateHasChanged();
+        return null;
+    }
+
+    private async Task UseCreatedAsync(Guid id)
+    {
+        var created = await IngredientApiClient.GetFilteredIngredientPreviewsAsync(new IngredientFilterParameters { Id = id });
+        if (created.Count > 0) OpenProduct(created[0]);
+        else ScanNext();
+    }
+
+    private void OpenProduct(IngredientPreviewDto ingredient)
+    {
+        var wanted = shoppingItems.Where(i => coverage.MissingGrams(i) > 0 && ShoppingCoverage.Matches(ingredient, i)).ToList();
+        editedItem = null;
+        openItem = UnpackedItem.FromScan(ingredient, wanted);
+        productOrigin = Step.Scan;
+        step = Step.Product;
+    }
+
+    private void Edit(UnpackedItem item)
+    {
+        editedItem = item;
+        openItem = item.Copy();
+        productOrigin = step;
+        step = Step.Product;
+    }
+
+    private Task ConfirmProductAsync()
+    {
+        if (editedItem is not null) draft.Items.Remove(editedItem);
+        lastAdded = draft.Add(openItem!);
+        CloseProduct();
+        return StoreDraftAsync();
+    }
+
+    private Task RemoveEditedAsync()
+    {
+        if (lastAdded == editedItem) lastAdded = null;
+        draft.Items.Remove(editedItem!);
+        CloseProduct();
+        return StoreDraftAsync();
+    }
+
+    private void CloseProduct()
+    {
+        editedItem = null;
+        openItem = null;
+        if (productOrigin == Step.Review) step = Step.Review;
+        else ScanNext();
+    }
+
+    private async Task AddSearchedAsync(RecipeIngredientDisplayDto item)
+    {
+        lastAdded = draft.Add(new UnpackedItem { Ingredient = item.Ingredient, UnitId = item.Unit.Id, Quantity = item.Quantity, ExpirationDate = searchedExpiration });
+        searchedExpiration = null;
+        await StoreDraftAsync();
+    }
+
+    private void ScanNext()
+    {
+        unknownProduct = null;
+        scanCount++;
+        step = Step.Scan;
+    }
+
+    private async Task FinishScanningAsync()
+    {
+        if (draft.IsEmpty && Unscanned.Count == 0) await OnClose.InvokeAsync();
+        else step = Step.Review;
+    }
+
+    private Task TakeAsync(ShoppingItemDisplayDto item)
+    {
+        Take(item);
+        return StoreDraftAsync();
+    }
+
+    private Task TakeAllAsync()
+    {
+        foreach (var item in Unscanned.Where(i => !draft.ReturnedIds.Contains(i.Id)).ToList()) Take(item);
+        return StoreDraftAsync();
+    }
+
+    private void Take(ShoppingItemDisplayDto item)
+    {
+        draft.ReturnedIds.Remove(item.Id);
+        draft.Add(UnpackedItem.FromList(item, coverage.MissingGrams(item)));
+    }
+
+    private Task ToggleReturnedAsync(ShoppingItemDisplayDto item)
+    {
+        if (!draft.ReturnedIds.Remove(item.Id)) draft.ReturnedIds.Add(item.Id);
+        return StoreDraftAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaving = true;
+        error = null;
+        var result = await InventoryApiClient.UnpackShoppingAsync(new ShoppingUnpackDto
+        {
+            Items = draft.Items.Select(i => new InventoryItemCreateDto
+            {
+                ShoppingListItemId = i.ShoppingListItemId,
+                IngredientId = i.Ingredient.Id,
+                UnitId = i.UnitId,
+                Quantity = i.Quantity ?? 0,
+                ExpirationDate = ToDateTime(i.ExpirationDate)
+            }).ToList(),
+            ReturnedIds = [.. draft.ReturnedIds]
+        });
+        isSaving = false;
+
+        if (!result.Successful)
+        {
+            error = Localizer.Error(ApiError.FromResponse(result));
+            return;
+        }
+
+        draft = new();
+        await StoreDraftAsync();
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task LeaveAsync()
+    {
+        if (draft.IsEmpty) await OnClose.InvokeAsync();
+        else step = Step.Leave;
+    }
+
+    private async Task DiscardAsync()
+    {
+        draft = new();
+        await StoreDraftAsync();
+        await OnClose.InvokeAsync();
+    }
+
+    private string DescribeSource(ShoppingItemDisplayDto item) =>
+        string.IsNullOrWhiteSpace(item.RecipeAllocationName) || item.MealPlanDate is not { } date
+            ? Localizer["AddedManually"]
+            : $"{item.RecipeAllocationName}, {DateOnly.FromDateTime(date).FormatMealDate()}";
+
+    private string DescribeCovered(UnpackedItem item)
+    {
+        var covered = coverage.CoveredBy(item);
+        if (covered.Count == 0) return Localizer["NotOnShoppingList"];
+
+        var meals = covered.Select(c => c.ShoppingItem.RecipeAllocationName).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
+        return meals.Count > 0 ? string.Join(", ", meals) : Localizer["FromShoppingList"];
+    }
+
+    private string FormatMissing(ShoppingItemDisplayDto item) =>
+        InventoryExtensions.FormatQuantity(item.Quantity * coverage.MissingGrams(item) / item.QuantityInGrams, item.Unit.Name);
+
+    private static string FormatQuantity(UnpackedItem item) => InventoryExtensions.FormatQuantity(item.Quantity ?? 0, item.Unit?.Name ?? string.Empty);
+
+    private static DateTime? ToDateTime(DateOnly? date) => date?.ToDateTime(TimeOnly.MinValue);
+}

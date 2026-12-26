@@ -31,7 +31,7 @@
                     <img src="images/icons/plus.png" alt="plus"/>
                     <!--<span>@Localizer[""]</span>-->
                 </button>
-                <button class="btn-group-action" title="@Localizer["AddShoppingListItemsToPantry"]" @onclick="OpenShoppingListItemsToPantryPopup">
+                <button class="btn-group-action" title="@Localizer["UnpackShopping"]" aria-label="@Localizer["UnpackShopping"]" @onclick="() => isUnpacking = true">
                     <img src="images/icons/shopping-list.png" alt="plus"/>
                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     <img src="images/icons/fridge.png" alt="plus"/>
@@ -86,18 +86,18 @@
     OnItemAdded="AddShoppingItem">
 </AddShoppingListItemPopup>
 
-<ShoppingListItemsToPantryPopup
-    @ref="_popupRef"
-    ItemsCreated="AddShoppingListItemsToPantry">
-</ShoppingListItemsToPantryPopup>
+@if (isUnpacking)
+{
+    <UnpackShoppingPopup OnSaved="FinishUnpackingAsync" OnClose="() => isUnpacking = false" />
+}
 
 <ToastTop StatusMessage="@statusMsg" Positive="false" VisibleFor="5" />
 
 @code {
-    private ShoppingListItemsToPantryPopup? _popupRef;
     private List<ShoppingItemDisplayDto> ShoppingItems = new();
     private bool isLoading = true;
     private bool addToShoppingListVisible = false;
+    private bool isUnpacking;
     private string statusMsg = string.Empty;
     private readonly HashSet<Guid> _pendingItems = new();
     private readonly HashSet<(Guid KindId, bool IsPurchased)> expandedGroups = [];
@@ -186,32 +186,10 @@
         if (result.ErrorCode == ApiErrors.ShoppingList.NotFound) await LoadShoppingList();
     }
 
-    private void OpenShoppingListItemsToPantryPopup()
+    private Task FinishUnpackingAsync()
     {
-        var itemsToConvert = ShoppingItems.Where(si => si.IsPurchased).ToList();
-
-        statusMsg = string.Empty;
-        if (!itemsToConvert.Any())
-        {
-            statusMsg = Localizer["NoPurchasedItems"];
-            return;
-        }
-
-        _popupRef?.Open(itemsToConvert);
-    }
-
-    private async Task AddShoppingListItemsToPantry(List<InventoryItemCreateDto> dtos)
-    {
-        statusMsg = string.Empty;
-        var result = await InventoryApiClient.UnpackShoppingAsync(new() { Items = dtos });
-        if (!result.Successful)
-        {
-            ShowError(result);
-            return;
-        }
-
-        _popupRef?.Close();
-        await LoadShoppingList();
+        isUnpacking = false;
+        return LoadShoppingList();
     }
 
     private void ShowError(GeneralResponse response)

@@ -6050,34 +6050,145 @@ select.custom-select {
         color: white;
     }
 
-.transfer-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 170px;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 10px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    background: #2a2a2a;
-}
-
-    .transfer-item input {
-        background-color: #212121;
-    }
-
-.transfer-item-name {
+.unpack-note {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #2a352c;
+    line-height: 1.4;
 }
 
-    .transfer-item-name small {
-        color: var(--accent-green);
-        font-weight: 600;
+    .unpack-note > div {
+        flex: 1;
+        min-width: 0;
     }
+
+    .unpack-note strong,
+    .unpack-note div > span {
+        display: block;
+    }
+
+    .unpack-note i {
+        color: var(--accent-green);
+    }
+
+    .unpack-note.warning {
+        background: #3a3020;
+    }
+
+        .unpack-note.warning i {
+            color: #ffb454;
+        }
+
+.unpack-added {
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.unpack-product {
+    margin: 0;
+}
+
+    .unpack-product strong {
+        font-size: 1.2rem;
+        line-height: 1.25;
+    }
+
+.unpack-amount {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+}
+
+    .dialog-field .unpack-amount .stepper input {
+        width: 64px;
+        height: 42px;
+        padding: 0;
+        border: none;
+        background: transparent;
+    }
+
+.unpack-dates {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+    .dialog .unpack-dates button {
+        flex: 1;
+        min-height: 44px;
+        padding: 0 4px;
+        border: 1px solid #4a5a4e;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--text-porcelain);
+        font-weight: 600;
+        filter: none;
+    }
+
+        .dialog .unpack-dates button.selected {
+            border-color: var(--accent-green);
+            background: rgba(39, 112, 46, 0.35);
+        }
+
+.unpack-columns {
+    display: grid;
+    gap: 24px;
+}
+
+.unpack-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+    .unpack-heading h3 {
+        margin: 0;
+        font-family: 'Alegreya', serif;
+        font-size: 1.5rem;
+        font-weight: 700;
+    }
+
+.unpack-list {
+    min-width: 0;
+}
+
+    .unpack-list > p {
+        margin: 0;
+        color: #a5aca7;
+    }
+
+    .unpack-list .stock-card {
+        margin-top: 8px;
+    }
+
+    .unpack-list .reserve-warning {
+        color: #ffb454;
+    }
+
+.unpack-buttons {
+    display: flex;
+    gap: 8px;
+    padding: 0 12px 12px;
+}
+
+    .dialog .unpack-buttons button {
+        flex: 1;
+        height: 44px;
+        padding: 0 8px;
+    }
+
+@media (min-width: 800px) {
+    .dialog-wide {
+        max-width: 980px;
+    }
+
+    .unpack-columns {
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    }
+}
 
 .dialog button.group-code {
     display: flex;
@@ -6135,12 +6246,6 @@ select.custom-select {
     .group-card input {
         background-color: #212121;
     }
-
-@media (max-width: 400px) {
-    .transfer-item {
-        grid-template-columns: 1fr;
-    }
-}
 
 @media (min-width: 641px) {
     .dialog-narrow {
