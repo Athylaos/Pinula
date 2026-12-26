@@ -1,19 +1,78 @@
+using System.Threading.Tasks;
+
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+
+using Pinula.Admin.Services;
+using Pinula.Shared.Constants;
+using Pinula.Shared.DTOs;
+using Pinula.Shared.Interface;
 
 namespace Pinula.Admin.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
-    private readonly RecipesViewModel _recipes = new();
-    private readonly IngredientsViewModel _ingredients = new();
+    private readonly IUserApiClient _users;
+    private readonly ILocalStorage _storage;
+    private readonly LoginViewModel _login;
+    private readonly RecipesViewModel _recipes;
+    private readonly IngredientsViewModel _ingredients;
+    private readonly ProductsViewModel _products;
+
+    public ReviewLanguage Language { get; }
+
+    public bool IsLoggedIn => CurrentPage is not null && CurrentPage != _login;
+    public bool IsRecipesActive => CurrentPage == _recipes;
+    public bool IsIngredientsActive => CurrentPage == _ingredients;
+    public bool IsProductsActive => CurrentPage == _products;
 
     [ObservableProperty]
-    public partial ViewModelBase CurrentPage { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsLoggedIn))]
+    [NotifyPropertyChangedFor(nameof(IsRecipesActive))]
+    [NotifyPropertyChangedFor(nameof(IsIngredientsActive))]
+    [NotifyPropertyChangedFor(nameof(IsProductsActive))]
+    public partial ViewModelBase? CurrentPage { get; set; }
 
-    public MainViewModel()
+    public MainViewModel(
+        IUserApiClient users,
+        ILocalStorage storage,
+        SessionState session,
+        ReviewLanguage language,
+        LoginViewModel login,
+        RecipesViewModel recipes,
+        IngredientsViewModel ingredients,
+        ProductsViewModel products)
     {
-        CurrentPage = _recipes;
+        _users = users;
+        _storage = storage;
+        Language = language;
+        _login = login;
+        _recipes = recipes;
+        _ingredients = ingredients;
+        _products = products;
+
+        _login.LoggedIn += () => CurrentPage = _recipes;
+        // the request may have come from a background thread
+        session.Expired += () => Dispatcher.UIThread.Post(() => ShowLogin("Your session has expired. Sign in again."));
+    }
+
+    public async Task InitializeAsync()
+    {
+        await Language.LoadAsync();
+
+        if (string.IsNullOrEmpty(await _storage.GetTokenAsync()))
+        {
+            ShowLogin();
+            return;
+        }
+
+        UserDisplayDto? user = await _users.GetCurrentUserAsync();
+        if (user?.Role == Roles.Admin)
+            CurrentPage = _recipes;
+        else if (CurrentPage != _login)
+            ShowLogin("Could not restore your session. Is the API running?");
     }
 
     [RelayCommand]
@@ -21,4 +80,20 @@ public partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void ShowIngredients() => CurrentPage = _ingredients;
+
+    [RelayCommand]
+    private void ShowProducts() => CurrentPage = _products;
+
+    [RelayCommand]
+    private async Task LogoutAsync()
+    {
+        await _users.Logout();
+        ShowLogin();
+    }
+
+    private void ShowLogin(string? message = null)
+    {
+        _login.ErrorMessage = message;
+        CurrentPage = _login;
+    }
 }

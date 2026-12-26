@@ -21,6 +21,7 @@ usersecrets.json
 .env
 
 !Pinula.WASM/wwwroot/appsettings*.json
+!Pinula.Admin/appsettings.json
 
 # Python / Tools
 tools/**/.venv/

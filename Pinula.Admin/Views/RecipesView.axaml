@@ -11,7 +11,7 @@
 
         <TextBox Text="{Binding RecipeTitle}" />
 
-        <Button Content="Schválit" Command="{Binding CheckRecipeCommand}"></Button>
+        <Button Content="Schválit" Classes="primary" Command="{Binding CheckRecipeCommand}" />
 
         <TextBlock Text="{Binding CheckedRecipesCount, StringFormat='Schváleno {0} z 864'}" FontSize="20" />
     </StackPanel>

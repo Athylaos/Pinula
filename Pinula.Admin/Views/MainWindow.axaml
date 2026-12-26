@@ -7,20 +7,37 @@
         x:Class="Pinula.Admin.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="Pinula.Admin">
-
-    <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
-        <vm:MainViewModel />
-    </Design.DataContext>
+        Title="Pinula.Admin"
+        Background="{StaticResource PageBackground}">
 
     <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="12">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="Recepty" Command="{Binding ShowRecipesCommand}" />
-                <Button Content="Suroviny" Command="{Binding ShowIngredientsCommand}" />
-            </StackPanel>
+        <Border DockPanel.Dock="Top" IsVisible="{Binding IsLoggedIn}" Padding="12" Background="{StaticResource HeaderBackground}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="Sign out"
+                        Classes="nav"
+                        Command="{Binding LogoutCommand}" />
+                <ComboBox DockPanel.Dock="Right"
+                          ItemsSource="{Binding Language.Available}"
+                          SelectedItem="{Binding Language.Current}"
+                          DisplayMemberBinding="{Binding NativeName}"
+                          ToolTip.Tip="Review language"
+                          VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Recipes"
+                            Classes="nav"
+                            Classes.active="{Binding IsRecipesActive}"
+                            Command="{Binding ShowRecipesCommand}" />
+                    <Button Content="Ingredients"
+                            Classes="nav"
+                            Classes.active="{Binding IsIngredientsActive}"
+                            Command="{Binding ShowIngredientsCommand}" />
+                    <Button Content="Products"
+                            Classes="nav"
+                            Classes.active="{Binding IsProductsActive}"
+                            Command="{Binding ShowProductsCommand}" />
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <ContentControl Content="{Binding CurrentPage}" Margin="24" />
