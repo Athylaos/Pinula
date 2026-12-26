@@ -103,6 +103,6 @@ public class InventoryApiClient : IInventoryApiClient
     public Task<GeneralResponse> SetShoppingItemsPurchasedAsync(ShoppingItemsPurchasedDto dto) =>
         ApiRequest.SendAsync(() => _httpClient.PutAsJsonAsync($"{BaseUrl}/shoppingListItems/purchased", dto), _logger, "changing purchased status of shopping list items");
 
-    public Task<GeneralResponse> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos) =>
-        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/shoppingListItemsToPantry", dtos), _logger, "moving shopping list items to pantry");
+    public Task<GeneralResponse> UnpackShoppingAsync(ShoppingUnpackDto dto) =>
+        ApiRequest.SendAsync(() => _httpClient.PostAsJsonAsync($"{BaseUrl}/unpack", dto), _logger, "unpacking shopping");
 }

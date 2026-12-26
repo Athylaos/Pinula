@@ -18,5 +18,5 @@ public interface IInventoryApiClient
     public Task<GeneralResponse> DeleteShoppingItemAsync(Guid id);
     public Task<GeneralResponse> SetShoppingItemsPurchasedAsync(ShoppingItemsPurchasedDto dto);
 
-    public Task<GeneralResponse> AddShoppingListItemToPantry(List<InventoryItemCreateDto> dtos);
+    public Task<GeneralResponse> UnpackShoppingAsync(ShoppingUnpackDto dto);
 }

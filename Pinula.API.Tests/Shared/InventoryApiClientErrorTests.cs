@@ -28,7 +28,7 @@ public class InventoryApiClientErrorTests
     {
         var client = CreateClient(() => Response(HttpStatusCode.BadGateway, "<html></html>", "text/html"));
 
-        var result = await client.AddShoppingListItemToPantry([]);
+        var result = await client.UnpackShoppingAsync(new());
 
         result.Successful.Should().BeFalse();
         result.ErrorCode.Should().Be(ApiErrors.Http.Server);

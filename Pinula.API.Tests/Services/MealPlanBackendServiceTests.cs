@@ -870,8 +870,8 @@ public class MealPlanBackendServiceTests : IDisposable
         {
             var inventory = new InventoryBackendService(db, NullLogger<InventoryBackendService>.Instance, Mock.Of<IGroupLock>(),
                 new StockAllocationService(db, TimeProvider.System));
-            var result = await inventory.ConvertShoppingItemsToPantryAsync(_groupId,
-                [new() { ShoppingListItemId = purchasedId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 }]);
+            var result = await inventory.UnpackShoppingAsync(_groupId,
+                new() { Items = [new() { ShoppingListItemId = purchasedId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 }] });
             result.Successful.Should().BeTrue();
         }
 

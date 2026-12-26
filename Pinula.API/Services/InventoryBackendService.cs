@@ -278,44 +278,24 @@ public class InventoryBackendService : IInventoryBackendService
         return new GeneralResponse { Successful = true, StatusCode = 200, Message = "Shopping items updated successfully" };
     }
 
-    public Task<GeneralResponse> ConvertShoppingItemsToPantryAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems) =>
-        _db.ExecuteLockedAsync(_groupLock, groupId, () => ConvertShoppingItemsToPantryCoreAsync(groupId, inventoryItems));
+    public Task<GeneralResponse> UnpackShoppingAsync(Guid groupId, ShoppingUnpackDto dto) =>
+        _db.ExecuteLockedAsync(_groupLock, groupId, () => UnpackShoppingCoreAsync(groupId, dto));
 
-    private async Task<GeneralResponse> ConvertShoppingItemsToPantryCoreAsync(Guid groupId, List<InventoryItemCreateDto> inventoryItems)
+    private async Task<GeneralResponse> UnpackShoppingCoreAsync(Guid groupId, ShoppingUnpackDto dto)
     {
-        var shoppingItemIds = inventoryItems
-            .Where(i => i.ShoppingListItemId.HasValue)
-            .Select(i => i.ShoppingListItemId!.Value)
-            .ToList();
-
-        var shoppingItemsDb = await _db.ShoppingListItems
-            .Where(i => i.GroupId == groupId && shoppingItemIds.Contains(i.Id))
-            .ToDictionaryAsync(i => i.Id);
-
-        var itemsToMove = inventoryItems
-            .Where(i => i.ShoppingListItemId.HasValue && shoppingItemsDb.ContainsKey(i.ShoppingListItemId.Value))
-            .ToList();
-
-        var (newItems, error) = await BuildInventoryItemsAsync(groupId, itemsToMove, allowDeletedIngredients: true);
+        var (newItems, error) = await BuildInventoryItemsAsync(groupId, dto.Items, allowDeletedIngredients: true);
         if (error is not null) return error;
 
-        var movedStock = new List<MovedStock>();
-
-        foreach (var (dto, newItem) in itemsToMove.Zip(newItems))
-        {
-            var shoppingItem = shoppingItemsDb[dto.ShoppingListItemId!.Value];
-
-            _db.InventoryItems.Add(newItem);
-
-            if (shoppingItem.MealPlanIngredientId.HasValue) movedStock.Add(new MovedStock(newItem, shoppingItem.MealPlanIngredientId.Value));
-
-            _db.ShoppingListItems.Remove(shoppingItem);
-        }
-
-        await _stockAllocation.AllocateMovedStockAsync(movedStock);
+        _db.InventoryItems.AddRange(newItems);
         await _db.SaveChangesAsync();
-        await _stockAllocation.CoverShortfallsAsync(groupId, newItems.Select(i => i.Id).ToList());
 
-        return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Items successfully moved to pantry" };
+        var purchases = dto.Items.Zip(newItems, (source, item) => new PurchasedStock(item.Id, source.ShoppingListItemId)).ToList();
+        await _stockAllocation.CoverShoppingListAsync(groupId, purchases);
+
+        var returnedItems = await _db.ShoppingListItems.Where(i => i.GroupId == groupId && dto.ReturnedIds.Contains(i.Id)).ToListAsync();
+        foreach (var item in returnedItems) item.IsPurchased = false;
+        await _db.SaveChangesAsync();
+
+        return new GeneralResponse { Successful = true, StatusCode = 201, Message = "Shopping successfully moved to pantry" };
     }
 }

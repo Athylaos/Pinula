@@ -129,13 +129,13 @@ public static class InventoryEndpoint
             return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
 
-        //---------------------------------------------------------------Make inventory items from shopping items
-        group.MapPost("/shoppingListItemsToPantry", async (List<InventoryItemCreateDto> inventoryItems, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
+        //---------------------------------------------------------------Unpack shopping
+        group.MapPost("/unpack", async (ShoppingUnpackDto dto, ClaimsPrincipal user, IInventoryBackendService inventoryService) =>
         {
             var (authResult, groupId) = await inventoryService.ValidateAuthUserInGroup(user);
             if (authResult != Results.Ok()) return authResult;
 
-            var result = await inventoryService.ConvertShoppingItemsToPantryAsync(groupId, inventoryItems);
+            var result = await inventoryService.UnpackShoppingAsync(groupId, dto);
             return Results.Json(result, statusCode: result.StatusCode);
         }).RequireAuthorization();
     }

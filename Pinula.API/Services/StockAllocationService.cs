@@ -147,34 +147,107 @@ public class StockAllocationService : IStockAllocationService
         return (ingredient.Quantity * ingredient.ConversionFactor - allocatedGrams).RoundQuantity();
     }
 
-    public async Task AllocateMovedStockAsync(IReadOnlyCollection<MovedStock> movedStock)
+    public async Task CoverShoppingListAsync(Guid groupId, IReadOnlyCollection<PurchasedStock> purchases)
     {
-        if (movedStock.Count == 0) return;
+        if (purchases.Count == 0) return;
 
-        var mealPlanIngredientIds = movedStock.Select(m => m.MealPlanIngredientId).Distinct().ToList();
-        var mealPlanIngredients = await _db.MealPlanIngredients
+        var inventoryItemIds = purchases.Select(p => p.InventoryItemId).ToList();
+        var inventoryItems = await _db.InventoryItems
+            .Include(i => i.Ingredient)
             .Include(i => i.Allocations)
-            .Where(i => mealPlanIngredientIds.Contains(i.Id))
+            .Where(i => i.GroupId == groupId && inventoryItemIds.Contains(i.Id))
             .ToListAsync();
 
-        var neededGrams = mealPlanIngredients.ToDictionary(i => i.Id, i => RemainingNeed(i));
+        var coveredIngredientIds = inventoryItems.SelectMany(i => i.CoveredIngredientIds()).Distinct().ToList();
+        var shoppingItems = await _db.ShoppingListItems
+            .Include(s => s.MealPlanIngredient).ThenInclude(i => i.MealPlan)
+            .Include(s => s.MealPlanIngredient).ThenInclude(i => i.Allocations)
+            .Where(s => s.GroupId == groupId && coveredIngredientIds.Contains(s.IngredientId))
+            .ToListAsync();
 
-        foreach (var (item, mealPlanIngredientId) in movedStock)
+        var confirmedStock = purchases
+            .Where(p => p.ShoppingListItemId.HasValue)
+            .ToLookup(p => p.ShoppingListItemId!.Value, p => inventoryItems.First(i => i.Id == p.InventoryItemId));
+
+        var today = _timeProvider.GetUtcToday();
+        var byWaitingMeal = shoppingItems.ToLookup(s => s.MealPlanIngredientId.HasValue && !s.MealPlanIngredient.MealPlan.IsCooked && s.MealPlanIngredient.MealPlan.Date >= today);
+
+        CoverMeals(byWaitingMeal[true], inventoryItems, confirmedStock);
+        CoverOtherItems(byWaitingMeal[false], inventoryItems, confirmedStock);
+        await _db.SaveChangesAsync();
+    }
+
+    private void CoverMeals(IEnumerable<ShoppingListItem> shoppingItems, List<InventoryItem> inventoryItems, ILookup<Guid, InventoryItem> confirmedStock)
+    {
+        var allocator = new FefoAllocator(inventoryItems, timeProvider: _timeProvider);
+        var mealItems = shoppingItems
+            .OrderBy(s => s.MealPlanIngredient.MealPlan.Date)
+            .ThenBy(s => s.MealPlanIngredient.MealPlan.MealType)
+            .ThenBy(s => s.Id)
+            .ToList();
+
+        foreach (var shoppingItem in mealItems)
+            Cover(shoppingItem, confirmedStock[shoppingItem.Id].Where(i => i.Covers(shoppingItem.IngredientId)).ToList());
+
+        foreach (var shoppingItem in mealItems.Where(s => _db.Entry(s).State != EntityState.Deleted))
+            Cover(shoppingItem, MatchingStock(inventoryItems, shoppingItem.IngredientId));
+
+        void Cover(ShoppingListItem shoppingItem, List<InventoryItem> stock)
         {
-            var grams = Math.Min(item.QuantityInGrams, neededGrams[mealPlanIngredientId]);
-            if (grams <= 0) continue;
+            if (stock.Count == 0) return;
 
-            neededGrams[mealPlanIngredientId] -= grams;
+            var neededGrams = Math.Min(shoppingItem.QuantityInGrams, shoppingItem.MealPlanIngredient.MissingGrams());
+            var outcome = allocator.Allocate(shoppingItem.MealPlanIngredientId!.Value, stock, neededGrams);
+            if (outcome.Allocations.Count == 0 && neededGrams > 0) return;
 
-            _db.InventoryMealPlanAllocations.Add(new InventoryMealPlanAllocation
-            {
-                Id = Guid.NewGuid(),
-                InventoryItemId = item.Id,
-                MealPlanIngredientId = mealPlanIngredientId,
-                AllocatedQuantityInGrams = grams,
-                AllocatedAt = _timeProvider.GetUtcNow().UtcDateTime
-            });
+            SaveAllocations(inventoryItems, outcome.Allocations);
+            ReduceShoppingItem(shoppingItem, outcome.ShortfallGrams);
         }
+    }
+
+    private void CoverOtherItems(IEnumerable<ShoppingListItem> shoppingItems, List<InventoryItem> inventoryItems, ILookup<Guid, InventoryItem> confirmedStock)
+    {
+        var otherItems = shoppingItems
+            .OrderByDescending(s => s.IsPurchased)
+            .ThenBy(s => s.Id)
+            .ToList();
+        var unusedGrams = inventoryItems.ToDictionary(i => i.Id, i => i.QuantityInGrams);
+
+        foreach (var shoppingItem in otherItems)
+            Cover(shoppingItem, confirmedStock[shoppingItem.Id].Where(i => i.Covers(shoppingItem.IngredientId)));
+
+        foreach (var item in inventoryItems) unusedGrams[item.Id] -= item.Allocations.Sum(a => a.AllocatedQuantityInGrams);
+
+        foreach (var shoppingItem in otherItems.Where(s => _db.Entry(s).State != EntityState.Deleted))
+            Cover(shoppingItem, MatchingStock(inventoryItems, shoppingItem.IngredientId));
+
+        void Cover(ShoppingListItem shoppingItem, IEnumerable<InventoryItem> stock)
+        {
+            var remainingGrams = shoppingItem.QuantityInGrams;
+            foreach (var item in stock)
+            {
+                var grams = Math.Clamp(unusedGrams[item.Id], 0, remainingGrams);
+                unusedGrams[item.Id] -= grams;
+                remainingGrams -= grams;
+            }
+
+            if (remainingGrams < shoppingItem.QuantityInGrams) ReduceShoppingItem(shoppingItem, remainingGrams);
+        }
+    }
+
+    private void ReduceShoppingItem(ShoppingListItem shoppingItem, decimal remainingGrams)
+    {
+        var remainingQuantity = (shoppingItem.Quantity * remainingGrams / shoppingItem.QuantityInGrams).RoundQuantity();
+        remainingGrams = remainingGrams.RoundQuantity();
+
+        if (remainingQuantity <= 0 || remainingGrams <= 0)
+        {
+            _db.ShoppingListItems.Remove(shoppingItem);
+            return;
+        }
+
+        shoppingItem.Quantity = remainingQuantity;
+        shoppingItem.QuantityInGrams = remainingGrams;
     }
 
     public async Task CoverShortfallsAsync(Guid groupId, IReadOnlyCollection<Guid> inventoryItemIds)
@@ -207,18 +280,7 @@ public class StockAllocationService : IStockAllocationService
             if (outcome.Allocations.Count == 0) continue;
 
             SaveAllocations(inventoryItems, outcome.Allocations);
-
-            var remainingQuantity = (shoppingItem.Quantity * outcome.ShortfallGrams / shoppingItem.QuantityInGrams).RoundQuantity();
-            var remainingGrams = outcome.ShortfallGrams.RoundQuantity();
-
-            if (remainingQuantity <= 0 || remainingGrams <= 0)
-            {
-                _db.ShoppingListItems.Remove(shoppingItem);
-                continue;
-            }
-
-            shoppingItem.Quantity = remainingQuantity;
-            shoppingItem.QuantityInGrams = remainingGrams;
+            ReduceShoppingItem(shoppingItem, outcome.ShortfallGrams);
         }
 
         await _db.SaveChangesAsync();

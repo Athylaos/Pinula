@@ -4,13 +4,13 @@ namespace Pinula.API.Interface;
 
 public sealed record IngredientDemand(MealPlanIngredient Ingredient, Guid ShoppingCategoryId);
 
-public sealed record MovedStock(InventoryItem Item, Guid MealPlanIngredientId);
+public sealed record PurchasedStock(Guid InventoryItemId, Guid? ShoppingListItemId);
 
 public interface IStockAllocationService
 {
     Task AllocateForMealAsync(Guid groupId, IReadOnlyCollection<IngredientDemand> demands, ISet<Guid>? removedAllocationIds = null);
 
-    Task AllocateMovedStockAsync(IReadOnlyCollection<MovedStock> movedStock);
+    Task CoverShoppingListAsync(Guid groupId, IReadOnlyCollection<PurchasedStock> purchases);
 
     Task ReleaseExcessAsync(Guid groupId, InventoryItem item, decimal availableGrams);
 

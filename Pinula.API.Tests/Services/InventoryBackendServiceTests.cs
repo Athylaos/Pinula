@@ -199,7 +199,7 @@ public class InventoryBackendServiceTests : IDisposable
     [InlineData("deleteStock")]
     [InlineData("deleteShopping")]
     [InlineData("purchaseShopping")]
-    [InlineData("convert")]
+    [InlineData("unpack")]
     public async Task StockChangingOperations_LockTheirGroupOnceInsideTransaction(string operation)
     {
         var stockId = AddStock(500);
@@ -222,14 +222,10 @@ public class InventoryBackendServiceTests : IDisposable
             "deleteStock" => await service.DeleteInventoryItemAsync(_groupId, stockId),
             "deleteShopping" => await service.DeleteShoppingListItemAsync(_groupId, shoppingItemId),
             "purchaseShopping" => await service.SetShoppingListItemsPurchasedAsync(_groupId, new() { Ids = [shoppingItemId], IsPurchased = true }),
-            "convert" => await service.ConvertShoppingItemsToPantryAsync(_groupId,
-            [
-                new()
-                {
-                    ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _gramId,
-                    Quantity = 200
-                }
-            ]),
+            "unpack" => await service.UnpackShoppingAsync(_groupId, new()
+            {
+                Items = [new() { ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 }]
+            }),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
@@ -280,7 +276,7 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_DeletedIngredient_StillMovesPurchasedItemToPantry()
+    public async Task Unpack_DeletedIngredient_StillMovesPurchasedItemToPantry()
     {
         var shoppingItemId = AddShoppingItem(100);
         DeleteFlour();
@@ -292,13 +288,13 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_ComputesGramsAndRemovesShoppingItem()
+    public async Task Unpack_ComputesGramsAndRemovesShoppingItem()
     {
         var shoppingItemId = AddShoppingItem(100);
         await using var db = NewContext();
 
-        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId,
-            [new() { ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _pieceId, Quantity = 2 }]);
+        var result = await CreateService(db).UnpackShoppingAsync(_groupId,
+            new() { Items = [new() { ShoppingListItemId = shoppingItemId, IngredientId = _flourId, UnitId = _pieceId, Quantity = 2 }] });
 
         result.Successful.Should().BeTrue();
         await using var check = NewContext();
@@ -344,12 +340,12 @@ public class InventoryBackendServiceTests : IDisposable
 
     [Theory]
     [InlineData("create")]
-    [InlineData("convert")]
+    [InlineData("unpack")]
     [InlineData("increase")]
     public async Task AddedStock_CoversMealShortfallAndRemovesItsShoppingItem(string operation)
     {
         var meal = AddMealShortfall(200);
-        var manualItemId = operation == "convert" ? AddShoppingItem(1000) : Guid.Empty;
+        var manualItemId = operation == "unpack" ? AddShoppingItem(1000) : Guid.Empty;
         var stockId = operation == "increase" ? AddStock(100) : Guid.Empty;
         await using var db = NewContext();
         var service = CreateService(db);
@@ -357,8 +353,8 @@ public class InventoryBackendServiceTests : IDisposable
         var result = operation switch
         {
             "create" => await service.CreateInventoryItemAsync(_groupId, new() { IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }),
-            "convert" => await service.ConvertShoppingItemsToPantryAsync(_groupId,
-                [new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }]),
+            "unpack" => await service.UnpackShoppingAsync(_groupId,
+                new() { Items = [new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }] }),
             "increase" => await service.UpdateInventoryItemAsync(_groupId, new() { Id = stockId, Quantity = 1000 }),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
@@ -499,18 +495,21 @@ public class InventoryBackendServiceTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Convert_LinkedAndManualItemTogether_AllocatesLinkedItemOnlyOnce(bool isPurchased)
+    public async Task Unpack_LinkedAndManualItemTogether_AllocatesLinkedItemOnlyOnce(bool isPurchased)
     {
         var moved = AddMealShortfall(200, isPurchased: isPurchased);
         var waiting = AddMealShortfall(300, Today.AddDays(2));
         var manualItemId = AddShoppingItem(1000);
         await using var db = NewContext();
 
-        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId,
-        [
-            new() { ShoppingListItemId = moved.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 },
-            new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }
-        ]);
+        var result = await CreateService(db).UnpackShoppingAsync(_groupId, new()
+        {
+            Items =
+            [
+                new() { ShoppingListItemId = moved.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 200 },
+                new() { ShoppingListItemId = manualItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = 1000 }
+            ]
+        });
 
         result.Successful.Should().BeTrue();
         await using var check = NewContext();
@@ -524,7 +523,7 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_MoreThanMealNeeds_ReservesOnlyTheNeedAndOffersRestToOtherMeals()
+    public async Task Unpack_MoreThanMealNeeds_ReservesOnlyTheNeedAndOffersRestToOtherMeals()
     {
         var moved = AddMealShortfall(200, isPurchased: true);
         var waiting = AddMealShortfall(300, Today.AddDays(2));
@@ -540,7 +539,7 @@ public class InventoryBackendServiceTests : IDisposable
     [Theory]
     [InlineData(50, 150)]
     [InlineData(200, 0)]
-    public async Task Convert_MealPartlyCoveredSincePurchase_ReservesOnlyWhatIsStillNeeded(int alreadyAllocated, int expected)
+    public async Task Unpack_MealPartlyCoveredSincePurchase_ReservesOnlyWhatIsStillNeeded(int alreadyAllocated, int expected)
     {
         var moved = AddMealShortfall(200, isPurchased: true);
         var stockId = AddStock(500);
@@ -560,7 +559,7 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_MealReducedSincePurchase_ReservesOnlyTheNewNeed()
+    public async Task Unpack_MealReducedSincePurchase_ReservesOnlyTheNewNeed()
     {
         var moved = AddMealShortfall(200, isPurchased: true);
         (await _db.MealPlanIngredients.SingleAsync()).Quantity = 80;
@@ -572,7 +571,7 @@ public class InventoryBackendServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Convert_ShoppingItemSplitIntoMoreStockItems_DoesNotExceedTheNeed()
+    public async Task Unpack_ShoppingItemSplitIntoMoreStockItems_DoesNotExceedTheNeed()
     {
         var moved = AddMealShortfall(200, isPurchased: true);
 
@@ -581,13 +580,72 @@ public class InventoryBackendServiceTests : IDisposable
         (await AllocatedGramsByMealAsync()).Should().Equal(new Dictionary<Guid, decimal> { [moved.MealPlanIngredientId] = 200 });
     }
 
+    [Theory]
+    [InlineData(300, 300, 0, 500)]
+    [InlineData(600, 300, 300, 500)]
+    [InlineData(1200, 300, 500, 100)]
+    public async Task Unpack_ScannedProduct_CoversMealsByDateThenManualItems(int bought, int first, int second, int manualLeft)
+    {
+        var brandId = AddBrandedFlour();
+        var manualItemId = AddShoppingItem(500);
+        var later = AddMealShortfall(500, Today.AddDays(2), isPurchased: true);
+        var sooner = AddMealShortfall(300);
+        await using var db = NewContext();
+
+        await CreateService(db).UnpackShoppingAsync(_groupId, new() { Items = [new() { IngredientId = brandId, UnitId = _gramId, Quantity = bought }] });
+
+        var allocated = await AllocatedGramsByMealAsync();
+        allocated.GetValueOrDefault(sooner.MealPlanIngredientId).Should().Be(first);
+        allocated.GetValueOrDefault(later.MealPlanIngredientId).Should().Be(second);
+        await using var check = NewContext();
+        var list = await check.ShoppingListItems.ToDictionaryAsync(i => i.Id, i => i.QuantityInGrams);
+        list.GetValueOrDefault(later.ShoppingItemId).Should().Be(500 - second);
+        list.GetValueOrDefault(manualItemId).Should().Be(manualLeft);
+        list.Should().NotContainKey(sooner.ShoppingItemId);
+    }
+
+    [Fact]
+    public async Task Unpack_OtherBrand_LeavesExactProductOnListAndReturnsUnscannedItem()
+    {
+        var exact = AddMealShortfall(200, ingredientId: AddBrandedFlour(), isPurchased: true);
+        await using var db = NewContext();
+
+        await CreateService(db).UnpackShoppingAsync(_groupId, new()
+        {
+            Items = [new() { IngredientId = AddBrandedFlour(), UnitId = _gramId, Quantity = 200 }],
+            ReturnedIds = [exact.ShoppingItemId]
+        });
+
+        await using var check = NewContext();
+        (await check.InventoryItems.CountAsync()).Should().Be(1);
+        (await check.InventoryMealPlanAllocations.AnyAsync()).Should().BeFalse();
+        var left = await check.ShoppingListItems.SingleAsync();
+        left.QuantityInGrams.Should().Be(200);
+        left.IsPurchased.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Unpack_ItemOfCookedMeal_IsRemovedWithoutReservation()
+    {
+        var cooked = AddMealShortfall(200, isPurchased: true, isCooked: true);
+
+        await MoveToPantryAsync((cooked.ShoppingItemId, 200));
+
+        (await AllocatedGramsByMealAsync()).Should().BeEmpty();
+        await using var check = NewContext();
+        (await check.ShoppingListItems.AnyAsync()).Should().BeFalse();
+    }
+
     private async Task MoveToPantryAsync(params (Guid ShoppingItemId, decimal Grams)[] items)
     {
         await using var db = NewContext();
-        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId, items.Select(i => new InventoryItemCreateDto
+        var result = await CreateService(db).UnpackShoppingAsync(_groupId, new()
         {
-            ShoppingListItemId = i.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = i.Grams
-        }).ToList());
+            Items = items.Select(i => new InventoryItemCreateDto
+            {
+                ShoppingListItemId = i.ShoppingItemId, IngredientId = _flourId, UnitId = _gramId, Quantity = i.Grams
+            }).ToList()
+        });
         result.Successful.Should().BeTrue();
     }
 
@@ -901,7 +959,7 @@ public class InventoryBackendServiceTests : IDisposable
     [InlineData("quantity", 400, ApiErrors.Inventory.InvalidQuantity)]
     [InlineData("negative", 400, ApiErrors.Inventory.InvalidQuantity)]
     [InlineData("roundsToZero", 400, ApiErrors.Inventory.InvalidQuantity)]
-    public async Task Convert_OneInvalidItem_ReturnsErrorCodeAndMovesNothing(string invalid, int statusCode, string errorCode)
+    public async Task Unpack_OneInvalidItem_ReturnsErrorCodeAndMovesNothing(string invalid, int statusCode, string errorCode)
     {
         var valid = new InventoryItemCreateDto { ShoppingListItemId = AddShoppingItem(200), IngredientId = _flourId, UnitId = _gramId, Quantity = 200 };
         var dto = new InventoryItemCreateDto { ShoppingListItemId = AddShoppingItem(100), IngredientId = _flourId, UnitId = _gramId, Quantity = 100 };
@@ -913,7 +971,7 @@ public class InventoryBackendServiceTests : IDisposable
         if (invalid == "roundsToZero") dto.Quantity = 0.0001m;
         await using var db = NewContext();
 
-        var result = await CreateService(db).ConvertShoppingItemsToPantryAsync(_groupId, [valid, dto]);
+        var result = await CreateService(db).UnpackShoppingAsync(_groupId, new() { Items = [valid, dto] });
 
         ShouldFail(result, statusCode, errorCode);
         await using var check = NewContext();

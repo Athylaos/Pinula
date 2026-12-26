@@ -203,7 +203,7 @@
     private async Task AddShoppingListItemsToPantry(List<InventoryItemCreateDto> dtos)
     {
         statusMsg = string.Empty;
-        var result = await InventoryApiClient.AddShoppingListItemToPantry(dtos);
+        var result = await InventoryApiClient.UnpackShoppingAsync(new() { Items = dtos });
         if (!result.Successful)
         {
             ShowError(result);
