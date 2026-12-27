@@ -26,6 +26,9 @@ namespace Pinula.Admin.Data.Migrations
                     b.Property<int>("CookingTime")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("SkippedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("State")
                         .HasColumnType("INTEGER");
 

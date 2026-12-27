@@ -8,6 +8,8 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="Pinula.Admin"
+        Width="1280" Height="800"
+        MinWidth="960" MinHeight="600"
         Background="{StaticResource PageBackground}">
 
     <DockPanel>

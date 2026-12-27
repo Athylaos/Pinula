@@ -8,6 +8,7 @@ public class QueuedRecipe
     public required string Title { get; set; }
     public int CookingTime { get; set; }
     public ReviewState State { get; set; }
+    public DateTime? SkippedAt { get; set; }
 }
 
 public enum ReviewState

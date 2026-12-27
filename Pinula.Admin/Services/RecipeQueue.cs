@@ -19,6 +19,14 @@ public sealed class RecipeQueue(IRecipeApiClient api, IDbContextFactory<AdminDbC
         return await db.Recipes.AsNoTracking().ToListAsync();
     }
 
+    public async Task SetSkippedAsync(Guid id, DateTime? skippedAt)
+    {
+        await using AdminDbContext db = await dbFactory.CreateDbContextAsync();
+        await db.Recipes
+            .Where(recipe => recipe.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.SkippedAt, skippedAt));
+    }
+
     public async Task<bool> SyncAsync()
     {
         List<RecipePreviewDto> remote = await api.GetFilteredRecipePreviewsAsync(

@@ -13,6 +13,7 @@
         <SolidColorBrush x:Key="HeaderBackground" Color="#0F1A10" />
         <SolidColorBrush x:Key="PineTeal" Color="#27702E" />
         <SolidColorBrush x:Key="PineTealHover" Color="#2F8538" />
+        <SolidColorBrush x:Key="PineLight" Color="#8CCB94" />
         <SolidColorBrush x:Key="CardBackground" Color="#262626" />
         <SolidColorBrush x:Key="ErrorText" Color="#FF9D95" />
     </Application.Resources>
@@ -33,6 +34,25 @@
 
         <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{StaticResource PineTealHover}" />
+        </Style>
+
+        <Style Selector="Button.secondary">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#555555" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="20,11" />
+        </Style>
+
+        <Style Selector="Border.key">
+            <Setter Property="Background" Value="#333333" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="7,1" />
+        </Style>
+
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="Bold" />
         </Style>
 
         <Style Selector="Button.primary">
