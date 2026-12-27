@@ -53,7 +53,11 @@ public partial class MainViewModel : ViewModelBase
         _ingredients = ingredients;
         _products = products;
 
-        _login.LoggedIn += () => CurrentPage = _recipes;
+        _login.LoggedIn += OpenRecipes;
+        Language.PropertyChanged += (_, _) =>
+        {
+            if (IsLoggedIn) LoadRecipes();
+        };
         // the request may have come from a background thread
         session.Expired += () => Dispatcher.UIThread.Post(() => ShowLogin("Your session has expired. Sign in again."));
     }
@@ -70,7 +74,7 @@ public partial class MainViewModel : ViewModelBase
 
         UserDisplayDto? user = await _users.GetCurrentUserAsync();
         if (user?.Role == Roles.Admin)
-            CurrentPage = _recipes;
+            OpenRecipes();
         else if (CurrentPage != _login)
             ShowLogin("Could not restore your session. Is the API running?");
     }
@@ -89,6 +93,18 @@ public partial class MainViewModel : ViewModelBase
     {
         await _users.Logout();
         ShowLogin();
+    }
+
+    private void OpenRecipes()
+    {
+        CurrentPage = _recipes;
+        LoadRecipes();
+    }
+
+    private void LoadRecipes()
+    {
+        if (_recipes.LoadCommand.CanExecute(null))
+            _recipes.LoadCommand.Execute(null);
     }
 
     private void ShowLogin(string? message = null)

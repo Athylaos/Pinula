@@ -14,17 +14,7 @@ public sealed class FileLocalStorage : ILocalStorage
     private const string TokenKey = "auth_token";
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly string _path;
-
-    public FileLocalStorage()
-    {
-        string folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-            "Pinula.Admin");
-
-        Directory.CreateDirectory(folder);
-        _path = Path.Combine(folder, "storage.json");
-    }
+    private readonly string _path = AppFolder.GetFile("storage.json");
 
     public Task SaveTokenAsync(string token) => SetStringAsync(TokenKey, token);
 

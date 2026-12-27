@@ -4,9 +4,11 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using Pinula.Admin.Data;
 using Pinula.Admin.Services;
 using Pinula.Admin.ViewModels;
 using Pinula.Admin.Views;
@@ -32,6 +34,9 @@ public partial class App : Application
             ServiceProvider services = new ServiceCollection()
                 .AddPinulaAdmin(configuration)
                 .BuildServiceProvider();
+
+            using (AdminDbContext db = services.GetRequiredService<IDbContextFactory<AdminDbContext>>().CreateDbContext())
+                db.Database.Migrate();
 
             var viewModel = services.GetRequiredService<MainViewModel>();
             var window = new MainWindow { DataContext = viewModel };
