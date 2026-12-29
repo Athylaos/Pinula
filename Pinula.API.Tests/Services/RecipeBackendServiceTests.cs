@@ -54,8 +54,8 @@ public class RecipeBackendServiceTests : IDisposable
         Id = id, Email = email, Name = "Test", Surname = "User", Role = role, PasswordHash = "hash", GroupId = groupId
     };
 
-    private RecipeBackendService CreateService() =>
-        new(_db, Mock.Of<IWebHostEnvironment>(), Mock.Of<ITranslationService>(), Mock.Of<IImageProcessingService>(), NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
+    private RecipeBackendService CreateService(ITranslationService? translation = null) =>
+        new(_db, translation ?? Mock.Of<ITranslationService>(), Mock.Of<IImageProcessingService>(), NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
 
     private Guid AddRecipe(bool isApproved, bool isDeleted)
     {
@@ -524,6 +524,52 @@ public class RecipeBackendServiceTests : IDisposable
         (await GetAsync(recipeId, _authorId))!.RecipeIngredients.Should().ContainSingle().Which.QuantityInInventory.Should().Be(2);
     }
 
+    [Theory]
+    [InlineData(true, "Polévka", "Vař")]
+    [InlineData(false, "překlad", "překlad")]
+    public async Task Update_OtherLanguage_IsKeptForAdminAndTranslatedForAuthor(bool byAdmin, string expectedTitle, string expectedStep)
+    {
+        var (recipeId, dto) = await AddTranslatedRecipeAsync();
+        dto.Title = "Better soup";
+        dto.RecipeSteps[0].Description = "Cook slowly";
+        var translation = Mock.Of<ITranslationService>(t => t.TranslateTextAsync(It.IsAny<string>(), "cs") == Task.FromResult<string?>("překlad"));
+
+        (await CreateService(translation).UpdateRecipeAsync(recipeId, byAdmin ? _adminId : _authorId, dto, null, "en")).Successful.Should().BeTrue();
+
+        var recipe = await _db.Recipes.AsNoTracking().Include(r => r.RecipeSteps).SingleAsync(r => r.Id == recipeId);
+        recipe.Titles.Should().BeEquivalentTo(new Dictionary<string, string> { ["en"] = "Better soup", ["cs"] = expectedTitle });
+        recipe.RecipeSteps.Should().ContainSingle().Which.Descriptions.Should().BeEquivalentTo(new Dictionary<string, string> { ["en"] = "Cook slowly", ["cs"] = expectedStep });
+    }
+
+    [Fact]
+    public async Task Update_FailedSave_KeepsOriginalRecipe()
+    {
+        var (recipeId, dto) = await AddTranslatedRecipeAsync();
+        dto.Title = "Better soup";
+        dto.ServingUnit = Guid.NewGuid();
+
+        (await CreateService().UpdateRecipeAsync(recipeId, _authorId, dto, null, "en")).Successful.Should().BeFalse();
+
+        var recipe = await _db.Recipes.AsNoTracking().Include(r => r.RecipeSteps).Include(r => r.RecipeIngredients).SingleAsync(r => r.Id == recipeId);
+        recipe.Titles["en"].Should().Be("Soup");
+        recipe.RecipeSteps.Should().ContainSingle();
+        recipe.RecipeIngredients.Should().ContainSingle();
+    }
+
+    private async Task<(Guid RecipeId, RecipeCreateDto Dto)> AddTranslatedRecipeAsync()
+    {
+        var recipeId = AddRecipe(isApproved: true, isDeleted: false);
+        var dto = RecipeDtoWith(AddIngredient(isDeleted: false, recipeId));
+        dto.RecipeSteps[0].Id = Guid.NewGuid();
+
+        var recipe = await _db.Recipes.SingleAsync(r => r.Id == recipeId);
+        recipe.Titles = new() { ["en"] = "Soup", ["cs"] = "Polévka" };
+        _db.RecipeSteps.Add(new RecipeStep { Id = dto.RecipeSteps[0].Id, RecipeId = recipeId, StepNumber = 1, Descriptions = new() { ["en"] = "Cook", ["cs"] = "Vař" } });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+        return (recipeId, dto);
+    }
+
     [Fact]
     public async Task Publish_RepeatedRequest_KeepsRecipeApprovedWithSinglePhoto()
     {
@@ -573,7 +619,7 @@ public class RecipeBackendServiceTests : IDisposable
     {
         var env = Mock.Of<IWebHostEnvironment>(e => e.WebRootPath == webRoot);
         var images = new ImageProcessingService(env, NullLogger<ImageProcessingService>.Instance);
-        return new RecipeBackendService(_db, env, Mock.Of<ITranslationService>(), images, NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
+        return new RecipeBackendService(_db, Mock.Of<ITranslationService>(), images, NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
     }
 
     private static FormFile PngFile()

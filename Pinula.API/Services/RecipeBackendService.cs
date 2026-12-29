@@ -13,16 +13,14 @@ using Pinula.Shared.Enums;
 public class RecipeBackendService : IRecipeBackendService
 {
     private readonly PinulaDbContext _db;
-    private readonly IWebHostEnvironment _env;
     private readonly ITranslationService _translationService;
     private readonly IImageProcessingService _imageService;
     private readonly ILogger<RecipeBackendService> _logger;
     private readonly TimeProvider _timeProvider;
 
-    public RecipeBackendService(PinulaDbContext db, IWebHostEnvironment env, ITranslationService translationService, IImageProcessingService imageProcessingService, ILogger<RecipeBackendService> logger, TimeProvider timeProvider)
+    public RecipeBackendService(PinulaDbContext db, ITranslationService translationService, IImageProcessingService imageProcessingService, ILogger<RecipeBackendService> logger, TimeProvider timeProvider)
     {
         _db = db;
-        _env = env;
         _translationService = translationService;
         _imageService = imageProcessingService;
         _logger = logger;
@@ -271,41 +269,42 @@ public class RecipeBackendService : IRecipeBackendService
     {
         var existingRecipe = await _db.Recipes.Include(r => r.Categories).FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
         if (existingRecipe is null) return RecipeNotFoundResponse<GeneralResponse>();
-        if (existingRecipe.UserId != userId) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can edit the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
+
+        var isAdmin = await _db.Users.AnyAsync(u => u.Id == userId && u.Role == Roles.Admin);
+        if (existingRecipe.UserId != userId && !isAdmin) return new GeneralResponse { Successful = false, StatusCode = 403, Message = "Only the author can edit the recipe.", ErrorCode = ApiErrors.Recipe.NotOwner };
         if (!IsValidRecipe(dto)) return InvalidRecipeDataResponse();
         if (!await AreIngredientsAvailableAsync(dto, id)) return IngredientNotFoundResponse();
         var conversionFactors = await GetConversionFactorsAsync(dto);
         if (conversionFactors is null) return UnitNotFoundResponse();
 
+        var oldPhoto = existingRecipe.PhotoUrl;
+        string? newPhoto = null;
+
         if (imageFile is { Length: > 0 })
         {
             var processedImage = await ProcessAndSaveImageAsync(imageFile, existingRecipe.Id);
             if (!processedImage.IsSuccess) return ImageErrorResponse(processedImage.StatusCode, processedImage.Error);
-
-            if (!string.IsNullOrEmpty(existingRecipe.PhotoUrl) && existingRecipe.PhotoUrl != ImageConstants.DefaultRecipe)
-            {
-                var oldFilePath = Path.Combine(_env.WebRootPath, "images", "recipes", existingRecipe.PhotoUrl);
-                if (File.Exists(oldFilePath)) File.Delete(oldFilePath);
-            }
-            existingRecipe.PhotoUrl = processedImage.FileName;
+            newPhoto = processedImage.FileName;
         }
 
         try
         {
-            await _db.RecipeIngredients.Where(ri => ri.RecipeId == id).ExecuteDeleteAsync();
-
-            var oldSteps = await _db.RecipeSteps.Where(rs => rs.RecipeId == id).ToListAsync();
-            await _db.RecipeSteps.Where(rs => rs.RecipeId == id).ExecuteDeleteAsync();
-
-            string targetLang = lang == "en" ? "cs" : "en";
-
-            if (existingRecipe.Titles.GetValueOrDefault(lang) != dto.Title)
+            var oldSteps = await _db.RecipeSteps.AsNoTracking().Where(rs => rs.RecipeId == id).ToListAsync();
+            var newSteps = new List<RecipeStep>();
+            foreach (var step in dto.RecipeSteps)
             {
-                var titleTranslated = await _translationService.TranslateTextAsync(dto.Title, targetLang) ?? dto.Title;
-                existingRecipe.Titles[lang] = dto.Title;
-                existingRecipe.Titles[targetLang] = titleTranslated;
+                var oldStep = oldSteps.Find(s => s.Id == step.Id) ?? oldSteps.Find(s => s.Descriptions.GetValueOrDefault(lang) == step.Description);
+                newSteps.Add(new RecipeStep
+                {
+                    Id = Guid.NewGuid(),
+                    RecipeId = id,
+                    StepNumber = step.StepNumber,
+                    Descriptions = await UpdateTranslationsAsync(oldStep?.Descriptions, step.Description, lang, isAdmin)
+                });
             }
 
+            existingRecipe.Titles = await UpdateTranslationsAsync(existingRecipe.Titles, dto.Title, lang, isAdmin);
+            existingRecipe.PhotoUrl = newPhoto ?? oldPhoto;
             existingRecipe.CookingTime = dto.CookingTime;
             existingRecipe.ServingsAmount = dto.ServingsAmount;
             existingRecipe.ServingUnitId = dto.ServingUnit;
@@ -314,41 +313,31 @@ public class RecipeBackendService : IRecipeBackendService
             var ingredientIds = dto.RecipeIngredients.Select(x => x.Ingredient.Id).ToList();
             var dbIngredients = await _db.Ingredients.Where(x => ingredientIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
             var dbCategories = await _db.Categories.ToDictionaryAsync(x => x.Id);
-            var newIngredients = CreateRecipeIngredients(existingRecipe.Id, dto, conversionFactors);
+            var newIngredients = CreateRecipeIngredients(id, dto, conversionFactors);
 
             RecipeCalculator.ApplyIngredients(existingRecipe, newIngredients, dbIngredients);
             RecipeCalculator.ApplyCategories(existingRecipe, dto.CategoriesIds, dbCategories);
 
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+
+            await _db.RecipeIngredients.Where(ri => ri.RecipeId == id).ExecuteDeleteAsync();
+            await _db.RecipeSteps.Where(rs => rs.RecipeId == id).ExecuteDeleteAsync();
             _db.RecipeIngredients.AddRange(newIngredients);
-
-            var newSteps = new List<RecipeStep>();
-            foreach (var step in dto.RecipeSteps)
-            {
-                var newStep = new RecipeStep { Id = Guid.NewGuid(), RecipeId = existingRecipe.Id, StepNumber = step.StepNumber, Descriptions = new Dictionary<string, string>() };
-                var oldStep = oldSteps.FirstOrDefault(s => s.StepNumber == step.StepNumber);
-
-                if (oldStep != null && step.Description == oldStep.Descriptions.GetValueOrDefault(lang))
-                {
-                    newStep.Descriptions = oldStep.Descriptions;
-                }
-                else
-                {
-                    var descriptionTranslated = await _translationService.TranslateTextAsync(step.Description, targetLang) ?? step.Description;
-                    newStep.Descriptions[lang] = step.Description;
-                    newStep.Descriptions[targetLang] = descriptionTranslated;
-                }
-                newSteps.Add(newStep);
-            }
             _db.RecipeSteps.AddRange(newSteps);
-
             await _db.SaveChangesAsync();
-            return new GeneralResponse { Successful = true, StatusCode = 200, Id = existingRecipe.Id, Message = "Recipe updated successfully" };
+
+            await transaction.CommitAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error occurred while updating recipe {RecipeId}", id);
+            _imageService.DeleteImage("recipes", newPhoto);
             return new GeneralResponse { Successful = false, StatusCode = 500, Message = "An error occurred while updating the recipe.", ErrorCode = ApiErrors.Http.Server };
         }
+
+        if (newPhoto is not null) _imageService.DeleteImage("recipes", oldPhoto, ImageConstants.DefaultRecipe);
+
+        return new GeneralResponse { Successful = true, StatusCode = 200, Id = id, Message = "Recipe updated successfully" };
     }
 
     public async Task<GeneralResponse> DeleteRecipeAsync(Guid id, Guid userId)
@@ -590,6 +579,17 @@ public class RecipeBackendService : IRecipeBackendService
     }
 
     //Private
+
+    private async Task<Dictionary<string, string>> UpdateTranslationsAsync(Dictionary<string, string>? current, string text, string lang, bool keepOtherLanguage)
+    {
+        if (current is not null && current.GetValueOrDefault(lang) == text) return current;
+
+        string otherLang = lang == "en" ? "cs" : "en";
+        var otherText = keepOtherLanguage ? current?.GetValueOrDefault(otherLang) : null;
+        otherText ??= await _translationService.TranslateTextAsync(text, otherLang) ?? text;
+
+        return new Dictionary<string, string> { [lang] = text, [otherLang] = otherText };
+    }
 
     private static bool IsValidRecipe(RecipeCreateDto dto) =>
         !string.IsNullOrWhiteSpace(dto.Title)
