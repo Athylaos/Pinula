@@ -16,8 +16,8 @@ public sealed class AuthHttpMessageHandler(ILocalStorage storage, SessionState s
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        request.Headers.AcceptLanguage.Clear();
-        request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language.Current.Name));
+        if (request.Headers.AcceptLanguage.Count == 0)
+            request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language.Current.Name));
 
         HttpResponseMessage response = await base.SendAsync(request, cancellationToken);
 

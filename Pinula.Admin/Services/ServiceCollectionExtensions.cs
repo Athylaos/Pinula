@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +16,7 @@ namespace Pinula.Admin.Services;
 public static class ServiceCollectionExtensions
 {
     private const string ApiClient = "PinulaApi";
+    private const string EnglishApiClient = "PinulaApiEnglish";
 
     public static IServiceCollection AddPinulaAdmin(this IServiceCollection services, IConfiguration configuration)
     {
@@ -24,7 +26,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(configuration);
         services.AddLogging(logging => logging
             .AddConsole()
-            .AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning));
+            .AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning)
+            .AddFilter("System.Net.Http.HttpClient.ComfyUiClient", LogLevel.Warning));
 
         services.AddSingleton<ILocalStorage, FileLocalStorage>();
         services.AddSingleton<SessionState>();
@@ -36,6 +39,28 @@ public static class ServiceCollectionExtensions
         services.AddHttpClient<IUserApiClient, UserApiClient>(ApiClient);
         services.AddHttpClient<IRecipeApiClient, RecipeApiClient>(ApiClient);
         services.AddHttpClient<IIngredientApiClient, IngredientApiClient>(ApiClient);
+
+        services.AddHttpClient(EnglishApiClient, client =>
+            {
+                client.BaseAddress = new Uri(apiBaseUrl);
+                client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+            })
+            .AddHttpMessageHandler<AuthHttpMessageHandler>();
+        services.AddSingleton(provider => new ImagePrompts(
+            new RecipeApiClient(
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(EnglishApiClient),
+                provider.GetRequiredService<ILogger<RecipeApiClient>>()),
+            provider.GetRequiredService<ComfyUiClient>(),
+            configuration));
+
+        services.AddHttpClient<ComfyUiClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["ComfyUi:BaseUrl"]
+                                         ?? throw new InvalidOperationException("ComfyUi:BaseUrl is missing in appsettings.json."));
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
+        services.AddSingleton<RecipeImages>();
+        services.AddSingleton<ImageGenerator>();
 
         services.AddDbContextFactory<AdminDbContext>(options =>
             options.UseSqlite($"Data Source={AppFolder.GetFile("admin.db")}"));

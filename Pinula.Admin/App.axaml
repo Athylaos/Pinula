@@ -44,6 +44,33 @@
             <Setter Property="Padding" Value="20,11" />
         </Style>
 
+        <Style Selector="Button.photo">
+            <Setter Property="Width" Value="138" />
+            <Setter Property="Height" Value="104" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="BorderBrush" Value="#444444" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style Selector="Button.photo.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource PineLight}" />
+        </Style>
+
+        <Style Selector="Button.prompt">
+            <Setter Property="Background" Value="{StaticResource CardBackground}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+
         <Style Selector="Border.key">
             <Setter Property="Background" Value="#333333" />
             <Setter Property="CornerRadius" Value="5" />

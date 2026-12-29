@@ -1,0 +1,14 @@
+[
+  { "pattern": "(beef )?liver dumplings?", "look": "small round soft balls of brown liver dough, matte and fine-textured, like brown matzo balls" },
+  { "pattern": "semolina dumplings?", "look": "small soft oval lumps of pale yellow cooked semolina" },
+  { "pattern": "hairy (potato )?dumplings?", "look": "small irregular rough lumps of greyish grated potato dough" },
+  { "pattern": "potato dumplings? with bryndza", "look": "small irregular drops of potato dough like rustic gnocchi with soft white sheep cheese" },
+  { "pattern": "potato dumplings? (filled|stuffed) with", "look": "round balls of pale yellow potato dough, one cut in half, filled with" },
+  { "pattern": "(plum|strawberry|apricot|blueberry|cherry|fruit) dumplings?", "look": "round balls of white dough, one cut in half to show the whole $1 inside" },
+  { "pattern": "yeast dumplings?", "look": "large fluffy round balls of steamed white dough" },
+  { "pattern": "potato dumplings?", "look": "thick round discs of dense pale yellow potato dough" },
+  { "pattern": "(karlovy vary|carlsbad) (bread )?dumplings?", "look": "thick round discs of steamed dough with toasted cubes and green herbs inside" },
+  { "pattern": "bacon (bread )?dumplings?", "look": "thick round discs of steamed dough with bacon bits inside" },
+  { "pattern": "((czech|sliced|steamed|bread|flour) )+dumplings?", "look": "thick round slices of steamed white dough, each as thick as a finger, with a pale rim and a fine even spongy inside" },
+  { "pattern": "dumplings?", "look": "thick round slices of steamed white dough, each as thick as a finger, with a pale rim and a fine even spongy inside" }
+]

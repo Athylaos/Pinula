@@ -9,6 +9,8 @@ public class QueuedRecipe
     public int CookingTime { get; set; }
     public ReviewState State { get; set; }
     public DateTime? SkippedAt { get; set; }
+    public string? ImagePrompt { get; set; }
+    public bool IsPromptEdited { get; set; }
 }
 
 public enum ReviewState
