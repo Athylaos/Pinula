@@ -16,6 +16,7 @@ public interface IRecipeBackendService
     Task<CommentDeleteResponse> DeleteCommentAsync(Guid commentId, Guid userId);
     Task<CommentDeleteResponse> UpdateCommentAsync(Guid commentId, Guid userId, CommentCreateDto dto);
 
+    Task<GeneralResponse> AdminPublishRecipeAsync(Guid recipeId, IFormFile? imageFile);
     Task<ToggleBoolResponse> AdminToggleApprovalAsync(Guid recipeId);
     Task<ToggleBoolResponse> AdminToggleCheckedAsync(Guid recipeId);
     Task<List<AdminCommentDto>> AdminGetAllCommentsAsync(string lang);

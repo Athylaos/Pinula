@@ -109,6 +109,12 @@ namespace Pinula.Shared.Services
             }
         }
 
+        public async Task<GeneralResponse> AdminPublishRecipeAsync(Guid recipeId, Stream photoStream, string photoName, string contentType)
+        {
+            using var content = new MultipartFormDataContent { { CreatePhotoContent(photoStream, contentType), "image", photoName } };
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/admin/publish/{recipeId}", content), _logger, "publishing recipe");
+        }
+
         public Task<ToggleBoolResponse> AdminToggleRecipeApprovalAsync(Guid recipeId) =>
             ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{recipeId}", null), _logger, "toggling recipe approval");
 
@@ -125,11 +131,16 @@ namespace Pinula.Shared.Services
 
             if (photoStream is not null && photoName is not null && contentType is not null)
             {
-                var fileContent = new StreamContent(photoStream);
-                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                content.Add(fileContent, "image", photoName);
+                content.Add(CreatePhotoContent(photoStream, contentType), "image", photoName);
             }
 
+            return content;
+        }
+
+        private static StreamContent CreatePhotoContent(Stream photoStream, string contentType)
+        {
+            var content = new StreamContent(photoStream);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
             return content;
         }
     }

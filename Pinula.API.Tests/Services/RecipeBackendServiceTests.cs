@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ using Pinula.API.Tests.TestHelpers;
 using Pinula.Shared.Constants;
 using Pinula.Shared.DTOs;
 using Pinula.Shared.Enums;
+using SkiaSharp;
 
 namespace Pinula.API.Tests.Services;
 
@@ -253,6 +255,7 @@ public class RecipeBackendServiceTests : IDisposable
         var service = CreateService();
 
         ShouldFail(await service.ToggleFavoriteAsync(Guid.NewGuid(), _viewerId), 404, ApiErrors.Recipe.NotFound);
+        ShouldFail(await service.AdminPublishRecipeAsync(Guid.NewGuid(), null), 404, ApiErrors.Recipe.NotFound);
         ShouldFail(await service.AdminToggleApprovalAsync(Guid.NewGuid()), 404, ApiErrors.Recipe.NotFound);
         ShouldFail(await service.AdminToggleCheckedAsync(Guid.NewGuid()), 404, ApiErrors.Recipe.NotFound);
     }
@@ -520,4 +523,66 @@ public class RecipeBackendServiceTests : IDisposable
         (await _db.RecipeIngredients.AsNoTracking().SingleAsync()).ConversionFactor.Should().Be(50);
         (await GetAsync(recipeId, _authorId))!.RecipeIngredients.Should().ContainSingle().Which.QuantityInInventory.Should().Be(2);
     }
+
+    [Fact]
+    public async Task Publish_RepeatedRequest_KeepsRecipeApprovedWithSinglePhoto()
+    {
+        var recipeId = AddRecipe(isApproved: false, isDeleted: false);
+        var webRoot = Directory.CreateTempSubdirectory();
+        try
+        {
+            var service = CreateServiceWithImages(webRoot.FullName);
+
+            (await service.AdminPublishRecipeAsync(recipeId, PngFile())).Successful.Should().BeTrue();
+            (await service.AdminPublishRecipeAsync(recipeId, PngFile())).Successful.Should().BeTrue();
+
+            var recipe = await _db.Recipes.AsNoTracking().SingleAsync(r => r.Id == recipeId);
+            recipe.IsApproved.Should().BeTrue();
+            recipe.Checked.Should().BeTrue();
+            webRoot.GetFiles("*", SearchOption.AllDirectories).Should().ContainSingle().Which.Name.Should().Be(recipe.PhotoUrl);
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Publish_InvalidPhoto_LeavesRecipeUnchanged()
+    {
+        var recipeId = AddRecipe(isApproved: false, isDeleted: false);
+        var webRoot = Directory.CreateTempSubdirectory();
+        try
+        {
+            var service = CreateServiceWithImages(webRoot.FullName);
+
+            ShouldFail(await service.AdminPublishRecipeAsync(recipeId, null), 400, ApiErrors.Image.Invalid);
+            ShouldFail(await service.AdminPublishRecipeAsync(recipeId, FormFile([1, 2, 3])), 400, ApiErrors.Image.Invalid);
+
+            var recipe = await _db.Recipes.AsNoTracking().SingleAsync(r => r.Id == recipeId);
+            recipe.IsApproved.Should().BeFalse();
+            recipe.PhotoUrl.Should().Be("r.png");
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
+
+    private RecipeBackendService CreateServiceWithImages(string webRoot)
+    {
+        var env = Mock.Of<IWebHostEnvironment>(e => e.WebRootPath == webRoot);
+        var images = new ImageProcessingService(env, NullLogger<ImageProcessingService>.Instance);
+        return new RecipeBackendService(_db, env, Mock.Of<ITranslationService>(), images, NullLogger<RecipeBackendService>.Instance, TimeProvider.System);
+    }
+
+    private static FormFile PngFile()
+    {
+        using var bitmap = new SKBitmap(4, 3);
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        return FormFile(data.ToArray());
+    }
+
+    private static FormFile FormFile(byte[] content) =>
+        new(new MemoryStream(content), 0, content.Length, "image", "photo.png");
 }

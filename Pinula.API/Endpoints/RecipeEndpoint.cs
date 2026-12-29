@@ -105,6 +105,15 @@ namespace Pinula.API.Endpoints
                 return Results.Json(result, statusCode: result.StatusCode);
             }).RequireAuthorization();
 
+            //---------------------------------------------------------------Publish recipe with photo
+            group.MapPost("/admin/publish/{recipeId:guid}", async (Guid recipeId, HttpRequest request, IRecipeBackendService service) =>
+            {
+                var form = await request.ReadFormAsync();
+
+                var result = await service.AdminPublishRecipeAsync(recipeId, form.Files.GetFile("image"));
+                return Results.Json(result, statusCode: result.StatusCode);
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+
             //---------------------------------------------------------------Toggle recipe approval
             group.MapPost("/admin/toggleApproval/{recipeId:guid}", async (Guid recipeId, IRecipeBackendService service) =>
             {

@@ -512,6 +512,25 @@ public class RecipeBackendService : IRecipeBackendService
         };
     }
 
+    public async Task<GeneralResponse> AdminPublishRecipeAsync(Guid recipeId, IFormFile? imageFile)
+    {
+        var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == recipeId && !r.IsDeleted);
+        if (recipe is null) return RecipeNotFoundResponse<GeneralResponse>();
+
+        var processedImage = await ProcessAndSaveImageAsync(imageFile, recipe.Id);
+        if (!processedImage.IsSuccess) return ImageErrorResponse(processedImage.StatusCode, processedImage.Error);
+
+        var oldPhoto = recipe.PhotoUrl;
+        recipe.PhotoUrl = processedImage.FileName;
+        recipe.IsApproved = true;
+        recipe.Checked = true;
+        await _db.SaveChangesAsync();
+
+        _imageService.DeleteImage("recipes", oldPhoto, ImageConstants.DefaultRecipe);
+
+        return new GeneralResponse { Successful = true, StatusCode = 200, Id = recipe.Id, Message = "Recipe published" };
+    }
+
     public async Task<ToggleBoolResponse> AdminToggleApprovalAsync(Guid recipeId)
     {
         var recipe = await _db.Recipes.FirstOrDefaultAsync(r => r.Id == recipeId);
@@ -654,7 +673,7 @@ public class RecipeBackendService : IRecipeBackendService
         };
     }
 
-    private async Task<(bool IsSuccess, int StatusCode, string FileName, string Error)> ProcessAndSaveImageAsync(IFormFile imageFile, Guid? id)
+    private async Task<(bool IsSuccess, int StatusCode, string FileName, string Error)> ProcessAndSaveImageAsync(IFormFile? imageFile, Guid? id)
     {
         var customName = id.HasValue ? $"{id}_{Guid.NewGuid()}" : null;
 

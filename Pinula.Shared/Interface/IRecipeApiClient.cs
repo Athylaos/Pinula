@@ -18,6 +18,7 @@ namespace Pinula.Shared.Interface
         Task<CommentDeleteResponse> DeleteCommentAsync(Guid commentId);
 
         Task<List<AdminCommentDto>> GetAdminCommentsAsync();
+        Task<GeneralResponse> AdminPublishRecipeAsync(Guid recipeId, Stream photoStream, string photoName, string contentType);
         Task<ToggleBoolResponse> AdminToggleRecipeApprovalAsync(Guid recipeId);
         Task<ToggleBoolResponse> AdminToggleRecipeCheckedAsync(Guid recipeId);
         Task<GeneralResponse> AdminToggleCommentApprovalAsync(Guid commentId);
