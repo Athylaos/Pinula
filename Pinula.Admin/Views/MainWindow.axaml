@@ -34,10 +34,6 @@
                             Classes="nav"
                             Classes.active="{Binding IsIngredientsActive}"
                             Command="{Binding ShowIngredientsCommand}" />
-                    <Button Content="Products"
-                            Classes="nav"
-                            Classes.active="{Binding IsProductsActive}"
-                            Command="{Binding ShowProductsCommand}" />
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -16,24 +16,24 @@ namespace Pinula.Admin.Services;
 public sealed partial class ImageGenerator(
     ComfyUiClient comfyUi,
     ImagePrompts prompts,
-    RecipeQueue recipeQueue,
-    RecipeImages images,
+    IPhotoQueue photoQueue,
+    LocalPhotos images,
     ILogger<ImageGenerator> logger) : ObservableObject
 {
     private const int MaxFailuresInRow = 3;
     private const int PromptBatchSize = 10;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
 
-    private readonly List<QueuedRecipe> _requested = [];
+    private readonly List<QueuedItem> _requested = [];
     private readonly HashSet<Guid> _failed = [];
-    private IReadOnlyList<QueuedRecipe> _queue = [];
+    private IReadOnlyList<QueuedItem> _queue = [];
     private CancellationTokenSource? _generation;
     private Guid? _generatingId;
     private int _failuresInRow;
     private bool _running;
 
     public event Action<Guid>? ImagesChanged;
-    public event Action<QueuedRecipe>? PromptWritten;
+    public event Action<QueuedItem>? PromptWritten;
 
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
@@ -44,25 +44,25 @@ public sealed partial class ImageGenerator(
     [ObservableProperty]
     public partial string? ErrorMessage { get; private set; }
 
-    public void SetQueue(IReadOnlyList<QueuedRecipe> recipes)
+    public void SetQueue(IReadOnlyList<QueuedItem> items)
     {
-        _queue = recipes;
+        _queue = items;
 
         for (int i = 0; i < _requested.Count; i++)
-            _requested[i] = recipes.FirstOrDefault(recipe => recipe.Id == _requested[i].Id) ?? _requested[i];
+            _requested[i] = items.FirstOrDefault(item => item.Id == _requested[i].Id) ?? _requested[i];
 
         Start();
     }
 
-    public void Regenerate(QueuedRecipe recipe)
+    public void Regenerate(QueuedItem item)
     {
-        if (_generatingId == recipe.Id) _generation?.Cancel();
+        if (_generatingId == item.Id) _generation?.Cancel();
 
-        images.Delete(recipe.Id);
-        ImagesChanged?.Invoke(recipe.Id);
+        images.Delete(item.Id);
+        ImagesChanged?.Invoke(item.Id);
 
-        _requested.RemoveAll(requested => requested.Id == recipe.Id);
-        _requested.Add(recipe);
+        _requested.RemoveAll(requested => requested.Id == item.Id);
+        _requested.Add(item);
         Start();
     }
 
@@ -90,10 +90,10 @@ public sealed partial class ImageGenerator(
 
         try
         {
-            while (GetNext() is { } recipe)
+            while (GetNext() is { } item)
             {
-                if (recipe.ImagePrompt is null) await WritePromptsAsync();
-                else await RunAsync(recipe, $"Generating {recipe.Title}", ct => GenerateImageAsync(recipe, ct));
+                if (item.ImagePrompt is null) await WritePromptsAsync();
+                else await RunAsync(item, $"Generating {item.Title}", ct => GenerateImageAsync(item, ct));
             }
         }
         catch (Exception ex)
@@ -108,54 +108,54 @@ public sealed partial class ImageGenerator(
         }
     }
 
-    private QueuedRecipe? GetNext()
+    private QueuedItem? GetNext()
     {
-        _requested.RemoveAll(recipe => images.IsComplete(recipe.Id));
+        _requested.RemoveAll(item => images.IsComplete(item.Id));
         if (_requested.Count > 0) return _requested[0];
 
         return IsEnabled
-            ? _queue.FirstOrDefault(recipe => !_failed.Contains(recipe.Id) && !images.IsComplete(recipe.Id))
+            ? _queue.FirstOrDefault(item => !_failed.Contains(item.Id) && !images.IsComplete(item.Id))
             : null;
     }
 
     private async Task WritePromptsAsync()
     {
         bool requested = _requested.Count > 0;
-        List<QueuedRecipe> batch = (requested ? _requested : _queue)
-            .Where(recipe => recipe.ImagePrompt is null && !_failed.Contains(recipe.Id) && !images.IsComplete(recipe.Id))
+        List<QueuedItem> batch = (requested ? _requested : _queue)
+            .Where(item => item.ImagePrompt is null && !_failed.Contains(item.Id) && !images.IsComplete(item.Id))
             .Take(PromptBatchSize)
             .ToList();
 
-        foreach (QueuedRecipe recipe in batch)
+        foreach (QueuedItem item in batch)
         {
-            bool written = await RunAsync(recipe, $"Writing prompt for {recipe.Title}", ct => WritePromptAsync(recipe, ct));
+            bool written = await RunAsync(item, $"Writing prompt for {item.Title}", ct => WritePromptAsync(item, ct));
             if (!written || requested != _requested.Count > 0 || (!requested && !IsEnabled)) return;
         }
     }
 
-    private async Task WritePromptAsync(QueuedRecipe recipe, CancellationToken ct)
+    private async Task WritePromptAsync(QueuedItem item, CancellationToken ct)
     {
-        string prompt = await prompts.WriteAsync(recipe.Id, ct);
+        string prompt = await prompts.WriteAsync(item, ct);
         ct.ThrowIfCancellationRequested();
 
-        await recipeQueue.SetImagePromptAsync(recipe, prompt, isEdited: false);
-        PromptWritten?.Invoke(recipe);
+        await photoQueue.SetImagePromptAsync(item, prompt, isEdited: false);
+        PromptWritten?.Invoke(item);
     }
 
-    private async Task GenerateImageAsync(QueuedRecipe recipe, CancellationToken ct)
+    private async Task GenerateImageAsync(QueuedItem item, CancellationToken ct)
     {
-        byte[] image = await comfyUi.GenerateImageAsync(prompts.AddStyle(recipe.ImagePrompt!), ct);
+        byte[] image = await comfyUi.GenerateImageAsync(prompts.AddStyle(item.ImagePrompt!), ct);
         ct.ThrowIfCancellationRequested();
 
-        await images.SaveAsync(recipe.Id, image, CancellationToken.None);
-        ImagesChanged?.Invoke(recipe.Id);
+        await images.SaveAsync(item.Id, image, CancellationToken.None);
+        ImagesChanged?.Invoke(item.Id);
     }
 
-    private async Task<bool> RunAsync(QueuedRecipe recipe, string status, Func<CancellationToken, Task> action)
+    private async Task<bool> RunAsync(QueuedItem item, string status, Func<CancellationToken, Task> action)
     {
         using var generation = new CancellationTokenSource();
         _generation = generation;
-        _generatingId = recipe.Id;
+        _generatingId = item.Id;
         Status = status;
 
         try
@@ -175,12 +175,12 @@ public sealed partial class ImageGenerator(
         }
         catch (ComfyUiException ex)
         {
-            logger.LogWarning(ex, "Generating for recipe {RecipeId} failed.", recipe.Id);
-            _failed.Add(recipe.Id);
-            _requested.RemoveAll(requested => requested.Id == recipe.Id);
+            logger.LogWarning(ex, "Generating for item {ItemId} failed.", item.Id);
+            _failed.Add(item.Id);
+            _requested.RemoveAll(requested => requested.Id == item.Id);
 
             if (++_failuresInRow >= MaxFailuresInRow) Stop(ex.Message);
-            else ErrorMessage = $"{recipe.Title}: {ex.Message}";
+            else ErrorMessage = $"{item.Title}: {ex.Message}";
         }
         finally
         {

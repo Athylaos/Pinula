@@ -457,4 +457,50 @@ public class IngredientBackendServiceTests : IDisposable
         await using var check = NewContext();
         (await check.Ingredients.SingleAsync(i => i.Id == result.Id)).IsApproved.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task SetPhoto_ReplacesPhotoAndMovesIngredientOutOfQueue()
+    {
+        AddExistingIngredient();
+        _db.Ingredients.Single(i => i.Id == _existingId).ImageUrl = $"{_existingId}.webp";
+        _db.SaveChanges();
+        _images.SetReturnsDefault(Task.FromResult(new ImageProcessResult(true, FileName: $"{_existingId}_new.webp")));
+
+        await using var db = NewContext();
+        var service = CreateService(db);
+        (await service.AdminGetBasePhotos()).Should().ContainSingle().Which.HasNewPhoto.Should().BeFalse();
+
+        (await service.AdminSetPhoto(_existingId, Mock.Of<IFormFile>(f => f.Length == 10))).Successful.Should().BeTrue();
+
+        (await service.AdminGetBasePhotos()).Should().ContainSingle().Which.HasNewPhoto.Should().BeTrue();
+        _images.Verify(i => i.DeleteImage("ingredients", $"{_existingId}.webp", ImageConstants.DefaultIngredient), Times.Once);
+    }
+
+    [Fact]
+    public async Task SetPhoto_InvalidImage_KeepsOldPhoto()
+    {
+        AddExistingIngredient();
+        _db.Ingredients.Single(i => i.Id == _existingId).ImageUrl = "old.webp";
+        _db.SaveChanges();
+        _images.SetReturnsDefault(Task.FromResult(new ImageProcessResult(false, 400, ErrorMessage: "invalid")));
+
+        await using var db = NewContext();
+        ShouldFail(await CreateService(db).AdminSetPhoto(_existingId, null), 400, ApiErrors.Image.Invalid);
+
+        await using var check = NewContext();
+        (await check.Ingredients.SingleAsync(i => i.Id == _existingId)).ImageUrl.Should().Be("old.webp");
+        _images.Verify(i => i.DeleteImage(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetBasePhotos_SkipsProductsAndDeletedIngredients()
+    {
+        AddExistingIngredient();
+        foreach (var (type, isDeleted) in new[] { (IngredientType.Product, false), (IngredientType.Base, true) })
+            _db.Ingredients.Add(new Ingredient { Id = Guid.NewGuid(), UserId = _userId, DefaultUnitId = _units["g"], ShoppingCategoryId = _categoryId, Type = type, IsDeleted = isDeleted });
+        _db.SaveChanges();
+
+        await using var db = NewContext();
+        (await CreateService(db).AdminGetBasePhotos()).Should().ContainSingle().Which.Id.Should().Be(_existingId);
+    }
 }

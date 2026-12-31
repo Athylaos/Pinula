@@ -18,6 +18,9 @@ public class ViewLocator : IDataTemplate
     {
         if (param is null)
             return null;
+
+        if (param is ReviewViewModel)
+            return new Views.ReviewView();
         
         var name = param.GetType().FullName!.Replace("ViewModel", "View", StringComparison.Ordinal);
         var type = Type.GetType(name);

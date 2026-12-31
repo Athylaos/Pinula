@@ -116,6 +116,25 @@ namespace Pinula.Shared.Services
         public Task<GeneralResponse> DeleteIngredientAsync(Guid id) =>
             ApiRequest.SendAsync(() => _httpClient.DeleteAsync($"{BaseUrl}/deleteAdmin/{id}"), _logger, "deleting ingredient");
 
+        public async Task<List<AdminIngredientPhotoDto>> AdminGetBasePhotosAsync()
+        {
+            try
+            {
+                return await _httpClient.GetFromJsonAsync<List<AdminIngredientPhotoDto>>($"{BaseUrl}/admin/basePhotos") ?? [];
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error fetching base ingredients for photo review");
+                return [];
+            }
+        }
+
+        public async Task<GeneralResponse> AdminSetIngredientPhotoAsync(Guid id, Stream photoStream, string photoName, string contentType)
+        {
+            using var content = new MultipartFormDataContent { { CreatePhotoContent(photoStream, contentType), "image", photoName } };
+            return await ApiRequest.SendAsync(() => _httpClient.PostAsync($"{BaseUrl}/admin/photo/{id}", content), _logger, "saving ingredient photo");
+        }
+
         public Task<ToggleBoolResponse> AdminToggleIngredientApprovalAsync(Guid id) =>
             ApiRequest.SendAsync<ToggleBoolResponse>(() => _httpClient.PostAsync($"{BaseUrl}/admin/toggleApproval/{id}", null), _logger, "toggling ingredient approval");
 
@@ -149,11 +168,16 @@ namespace Pinula.Shared.Services
 
             if (photoStream is not null && !string.IsNullOrEmpty(photoName) && !string.IsNullOrEmpty(contentType))
             {
-                var fileContent = new StreamContent(photoStream);
-                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-                content.Add(fileContent, "image", photoName);
+                content.Add(CreatePhotoContent(photoStream, contentType), "image", photoName);
             }
 
+            return content;
+        }
+
+        private static StreamContent CreatePhotoContent(Stream photoStream, string contentType)
+        {
+            var content = new StreamContent(photoStream);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
             return content;
         }
     }

@@ -370,6 +370,57 @@ public class IngredientBackendService : IIngredientBackendService
         }
     }
 
+    public async Task<List<AdminIngredientPhotoDto>> AdminGetBasePhotos()
+    {
+        var ingredients = await _db.Ingredients
+            .AsNoTracking()
+            .Where(i => i.Type == IngredientType.Base && !i.IsDeleted)
+            .Select(i => new
+            {
+                i.Id,
+                i.Names,
+                Category = i.ShoppingCategory.Code,
+                RecipeCount = i.RecipeIngredients.Count(ri => !ri.Recipe.IsDeleted),
+                i.Popularity,
+                i.ImageUrl
+            })
+            .ToListAsync();
+
+        return ingredients.Select(i => new AdminIngredientPhotoDto
+        {
+            Id = i.Id,
+            Names = i.Names,
+            ShoppingCategory = i.Category,
+            RecipeCount = i.RecipeCount,
+            Popularity = i.Popularity,
+            // photos from the old script are named only by the ID
+            HasNewPhoto = i.ImageUrl?.StartsWith($"{i.Id}_", StringComparison.OrdinalIgnoreCase) == true
+        }).ToList();
+    }
+
+    public async Task<GeneralResponse> AdminSetPhoto(Guid id, IFormFile? imageFile)
+    {
+        var ingredient = await _db.Ingredients.FirstOrDefaultAsync(i => i.Id == id && !i.IsDeleted);
+        if (ingredient is null) return NotFoundResponse<GeneralResponse>();
+
+        var uploadResult = await _imageService.SaveImageAsync(
+            imageFile: imageFile,
+            subfolder: "ingredients",
+            targetWidth: 1200,
+            targetHeight: 0,
+            resizeType: ImageResizeType.Max,
+            customFileNameWithoutExt: $"{id}_{Guid.NewGuid()}");
+        if (!uploadResult.Successful) return ImageErrorResponse(uploadResult);
+
+        var oldPhoto = ingredient.ImageUrl;
+        ingredient.ImageUrl = uploadResult.FileName;
+        await _db.SaveChangesAsync();
+
+        _imageService.DeleteImage("ingredients", oldPhoto, ImageConstants.DefaultIngredient);
+
+        return new GeneralResponse { Successful = true, StatusCode = 200, Id = id, Message = "Photo saved" };
+    }
+
     public async Task<ToggleBoolResponse> AdminToggleApproval(Guid id)
     {
         var ingredient = await _db.Ingredients.FirstOrDefaultAsync(i => i.Id == id);

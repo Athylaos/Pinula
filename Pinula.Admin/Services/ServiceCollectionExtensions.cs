@@ -46,7 +46,7 @@ public static class ServiceCollectionExtensions
                 client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
             })
             .AddHttpMessageHandler<AuthHttpMessageHandler>();
-        services.AddSingleton(provider => new ImagePrompts(
+        services.AddSingleton(provider => new RecipePrompts(
             new RecipeApiClient(
                 provider.GetRequiredService<IHttpClientFactory>().CreateClient(EnglishApiClient),
                 provider.GetRequiredService<ILogger<RecipeApiClient>>()),
@@ -59,19 +59,31 @@ public static class ServiceCollectionExtensions
                                          ?? throw new InvalidOperationException("ComfyUi:BaseUrl is missing in appsettings.json."));
             client.Timeout = TimeSpan.FromSeconds(30);
         });
-        services.AddSingleton<RecipeImages>();
-        services.AddSingleton<ImageGenerator>();
+        services.AddSingleton<IngredientPrompts>();
 
         services.AddDbContextFactory<AdminDbContext>(options =>
             options.UseSqlite($"Data Source={AppFolder.GetFile("admin.db")}"));
         services.AddSingleton<RecipeQueue>();
+        services.AddSingleton<IngredientQueue>();
 
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<LoginViewModel>();
-        services.AddSingleton<RecipesViewModel>();
-        services.AddSingleton<IngredientsViewModel>();
-        services.AddSingleton<ProductsViewModel>();
+        services.AddSingleton(provider => CreateReview<RecipesViewModel, RecipeQueue, RecipePrompts>(provider, "images"));
+        services.AddSingleton(provider => CreateReview<IngredientsViewModel, IngredientQueue, IngredientPrompts>(provider, "ingredient-images"));
 
         return services;
+    }
+
+    private static TViewModel CreateReview<TViewModel, TQueue, TPrompts>(IServiceProvider provider, string photoFolder)
+        where TViewModel : ReviewViewModel
+        where TQueue : IPhotoQueue
+        where TPrompts : ImagePrompts
+    {
+        int perItem = Math.Max(1, provider.GetRequiredService<IConfiguration>().GetValue("Images:PerItem", 2));
+        var photos = new LocalPhotos(photoFolder, perItem);
+        var generator = ActivatorUtilities.CreateInstance<ImageGenerator>(
+            provider, provider.GetRequiredService<TPrompts>(), provider.GetRequiredService<TQueue>(), photos);
+
+        return ActivatorUtilities.CreateInstance<TViewModel>(provider, photos, generator);
     }
 }

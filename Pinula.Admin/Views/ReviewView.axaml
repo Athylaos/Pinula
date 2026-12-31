@@ -6,8 +6,8 @@
              xmlns:data="using:Pinula.Admin.Data"
              xmlns:dto="using:Pinula.Shared.DTOs"
              mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="740"
-             x:DataType="vm:RecipesViewModel"
-             x:Class="Pinula.Admin.Views.RecipesView">
+             x:DataType="vm:ReviewViewModel"
+             x:Class="Pinula.Admin.Views.ReviewView">
     <DockPanel>
         <Panel DockPanel.Dock="Top" Height="4" Margin="0,-12,0,8">
             <ProgressBar IsIndeterminate="True"
@@ -72,10 +72,10 @@
                     </Button.Flyout>
                 </Button>
                 <Button Content="Refresh" Classes="nav" Command="{Binding LoadCommand}" />
-                <Button Classes="secondary" HotKey="Left" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous recipe" Padding="12,11">
+                <Button Classes="secondary" HotKey="Left" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous" Padding="12,11">
                     <Border Classes="key"><TextBlock Text="←" /></Border>
                 </Button>
-                <Button Classes="secondary" HotKey="Right" Command="{Binding NextCommand}" ToolTip.Tip="Next recipe" Padding="12,11">
+                <Button Classes="secondary" HotKey="Right" Command="{Binding NextCommand}" ToolTip.Tip="Next" Padding="12,11">
                     <Border Classes="key"><TextBlock Text="→" /></Border>
                 </Button>
                 <Button Classes="secondary" HotKey="G" Command="{Binding ToggleGeneratorCommand}">
@@ -103,7 +103,7 @@
                         <TextBlock Text="New photos" />
                     </StackPanel>
                 </Button>
-                <Button Classes="primary" HotKey="A" Command="{Binding ApproveCommand}" ToolTip.Tip="Publish the recipe with the selected photo">
+                <Button Classes="primary" HotKey="A" Command="{Binding ApproveCommand}" ToolTip.Tip="Approve with the selected photo">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Border Classes="key"><TextBlock Text="A" /></Border>
                         <TextBlock Text="Approve" />
@@ -113,7 +113,7 @@
         </DockPanel>
 
         <Panel>
-            <TextBlock Text="No recipes are waiting."
+            <TextBlock Text="Nothing is waiting."
                        IsVisible="{Binding Current, Converter={x:Static ObjectConverters.IsNull}}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
@@ -144,10 +144,10 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:RecipePhoto">
+                                <DataTemplate x:DataType="vm:ReviewPhoto">
                                     <Button Classes="photo"
                                             Classes.selected="{Binding IsSelected}"
-                                            Command="{Binding $parent[ItemsControl].((vm:RecipesViewModel)DataContext).SelectPhotoCommand}"
+                                            Command="{Binding $parent[ItemsControl].((vm:ReviewViewModel)DataContext).SelectPhotoCommand}"
                                             CommandParameter="{Binding}">
                                         <Border CornerRadius="9" ClipToBounds="True">
                                             <Panel>
@@ -213,7 +213,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="data:QueuedRecipe">
+                                <DataTemplate x:DataType="data:QueuedItem">
                                     <Border Background="{StaticResource CardBackground}" CornerRadius="12" Padding="10" Height="78">
                                         <TextBlock Text="{Binding Title}"
                                                    FontSize="12"
@@ -230,7 +230,7 @@
                                     IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     HorizontalContentAlignment="Stretch"
                                     VerticalContentAlignment="Stretch">
-                        <ContentControl.ContentTemplate>
+                        <ContentControl.DataTemplates>
                             <DataTemplate x:DataType="dto:RecipeDetailsDto">
                                 <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Opacity="0.7" Margin="0,4,0,16">
@@ -291,7 +291,15 @@
                                 </Grid>
                                 </DockPanel>
                             </DataTemplate>
-                        </ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="data:QueuedIngredient">
+                                <StackPanel Spacing="8" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding CzechName, StringFormat='Czech: {0}'}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding EnglishName, StringFormat='English: {0}'}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding ShoppingCategory, StringFormat='Shop section: {0}'}" Opacity="0.7" />
+                                    <TextBlock Text="{Binding RecipeCount, StringFormat='Used in recipes: {0}'}" Opacity="0.7" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ContentControl.DataTemplates>
                     </ContentControl>
                 </DockPanel>
             </Grid>

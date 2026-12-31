@@ -19,20 +19,17 @@ public partial class MainViewModel : ViewModelBase
     private readonly LoginViewModel _login;
     private readonly RecipesViewModel _recipes;
     private readonly IngredientsViewModel _ingredients;
-    private readonly ProductsViewModel _products;
 
     public ReviewLanguage Language { get; }
 
     public bool IsLoggedIn => CurrentPage is not null && CurrentPage != _login;
     public bool IsRecipesActive => CurrentPage == _recipes;
     public bool IsIngredientsActive => CurrentPage == _ingredients;
-    public bool IsProductsActive => CurrentPage == _products;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoggedIn))]
     [NotifyPropertyChangedFor(nameof(IsRecipesActive))]
     [NotifyPropertyChangedFor(nameof(IsIngredientsActive))]
-    [NotifyPropertyChangedFor(nameof(IsProductsActive))]
     public partial ViewModelBase? CurrentPage { get; set; }
 
     public MainViewModel(
@@ -42,8 +39,7 @@ public partial class MainViewModel : ViewModelBase
         ReviewLanguage language,
         LoginViewModel login,
         RecipesViewModel recipes,
-        IngredientsViewModel ingredients,
-        ProductsViewModel products)
+        IngredientsViewModel ingredients)
     {
         _users = users;
         _storage = storage;
@@ -51,12 +47,12 @@ public partial class MainViewModel : ViewModelBase
         _login = login;
         _recipes = recipes;
         _ingredients = ingredients;
-        _products = products;
 
-        _login.LoggedIn += OpenRecipes;
+        _login.LoggedIn += ShowRecipes;
+        AllowOnlyOneGenerator(_recipes.Generator, _ingredients.Generator);
         Language.PropertyChanged += (_, _) =>
         {
-            if (IsLoggedIn) LoadRecipes();
+            if (CurrentPage is ReviewViewModel page) Load(page);
         };
         // the request may have come from a background thread
         session.Expired += () => Dispatcher.UIThread.Post(() => ShowLogin("Your session has expired. Sign in again."));
@@ -74,19 +70,16 @@ public partial class MainViewModel : ViewModelBase
 
         UserDisplayDto? user = await _users.GetCurrentUserAsync();
         if (user?.Role == Roles.Admin)
-            OpenRecipes();
+            ShowRecipes();
         else if (CurrentPage != _login)
             ShowLogin("Could not restore your session. Is the API running?");
     }
 
     [RelayCommand]
-    private void ShowRecipes() => CurrentPage = _recipes;
+    private void ShowRecipes() => Open(_recipes);
 
     [RelayCommand]
-    private void ShowIngredients() => CurrentPage = _ingredients;
-
-    [RelayCommand]
-    private void ShowProducts() => CurrentPage = _products;
+    private void ShowIngredients() => Open(_ingredients);
 
     [RelayCommand]
     private async Task LogoutAsync()
@@ -95,16 +88,31 @@ public partial class MainViewModel : ViewModelBase
         ShowLogin();
     }
 
-    private void OpenRecipes()
+    private void Open(ReviewViewModel page)
     {
-        CurrentPage = _recipes;
-        LoadRecipes();
+        if (CurrentPage == page) return;
+
+        CurrentPage = page;
+        Load(page);
     }
 
-    private void LoadRecipes()
+    private static void Load(ReviewViewModel page)
     {
-        if (_recipes.LoadCommand.CanExecute(null))
-            _recipes.LoadCommand.Execute(null);
+        if (page.LoadCommand.CanExecute(null))
+            page.LoadCommand.Execute(null);
+    }
+
+    // switching between the two queues would make ComfyUI reload the models all the time
+    private static void AllowOnlyOneGenerator(ImageGenerator first, ImageGenerator second)
+    {
+        first.PropertyChanged += (_, _) =>
+        {
+            if (first.IsEnabled) second.IsEnabled = false;
+        };
+        second.PropertyChanged += (_, _) =>
+        {
+            if (second.IsEnabled) first.IsEnabled = false;
+        };
     }
 
     private void ShowLogin(string? message = null)

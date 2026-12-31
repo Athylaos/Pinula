@@ -102,6 +102,19 @@ namespace Pinula.API.Endpoints
 
             }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
 
+            //---------------------------------------------------------------Get base ingredients for photo review
+            group.MapGet("/admin/basePhotos", async (IIngredientBackendService ingredientService) =>
+                Results.Ok(await ingredientService.AdminGetBasePhotos())).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+
+            //---------------------------------------------------------------Set ingredient photo
+            group.MapPost("/admin/photo/{ingredientId:guid}", async (Guid ingredientId, HttpRequest request, IIngredientBackendService ingredientService) =>
+            {
+                var form = await request.ReadFormAsync();
+
+                var result = await ingredientService.AdminSetPhoto(ingredientId, form.Files.GetFile("image"));
+                return Results.Json(result, statusCode: result.StatusCode);
+            }).RequireAuthorization(AuthorizationPolicies.AdminOnly);
+
             //---------------------------------------------------------------Toggle ingredient approval
             group.MapPost("/admin/toggleApproval/{ingredientId:guid}", async (Guid ingredientId, IIngredientBackendService ingredientService) =>
             {

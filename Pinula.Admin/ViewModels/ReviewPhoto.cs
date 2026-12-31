@@ -4,7 +4,7 @@ using Avalonia.Media.Imaging;
 
 namespace Pinula.Admin.ViewModels;
 
-public partial class RecipePhoto(int number, string path, Bitmap image) : ObservableObject
+public partial class ReviewPhoto(int number, string path, Bitmap image) : ObservableObject
 {
     public int Number => number;
     public string Path => path;

@@ -13,6 +13,9 @@ public interface IIngredientBackendService
     public Task<GeneralResponse> AdminDelete(Guid id);
     public Task<GeneralResponse> AdminUpdate(IngredientCreateDto dto, IFormFile? imageFile, IWebHostEnvironment webHostEnvironment, string lang, Guid userId);
 
+    public Task<List<AdminIngredientPhotoDto>> AdminGetBasePhotos();
+    public Task<GeneralResponse> AdminSetPhoto(Guid id, IFormFile? imageFile);
+
     public Task<ToggleBoolResponse> AdminToggleApproval(Guid id);
     public Task<ToggleBoolResponse> AdminToggleChecked(Guid id);
 

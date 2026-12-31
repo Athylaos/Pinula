@@ -142,11 +142,11 @@
     private List<RecipePreviewDto> bestRecipes = new();
     private List<RecipePreviewDto> mineRecipes = new();
 
-    private readonly RecipeFilterParameters _favouriteFilter = new() { OnlyFavorites = true, Amount = 4 };
-    private readonly RecipeFilterParameters _bestFilter = new() { MinRating = 4, Amount = 4 };
-    private readonly RecipeFilterParameters _fastFilter = new() { MaxCookingTime = 20, Amount = 4 };
-    private readonly RecipeFilterParameters _mineFilter = new() { OnlyMine = true, Amount = 4 };
-    private readonly RecipeFilterParameters _latestFilter = new() { Sort = SortBy.Newest, Amount = 4 };
+    private readonly RecipeFilterParameters _favouriteFilter = new() { OnlyFavorites = true, Amount = 5 };
+    private readonly RecipeFilterParameters _bestFilter = new() { MinRating = 4, Amount = 5 };
+    private readonly RecipeFilterParameters _fastFilter = new() { MaxCookingTime = 20, Amount = 5 };
+    private readonly RecipeFilterParameters _mineFilter = new() { OnlyMine = true, Amount = 5 };
+    private readonly RecipeFilterParameters _latestFilter = new() { Sort = SortBy.Newest, Amount = 10 };
 
     private bool isFavouriteLoading;
     private bool isLatestLoading;

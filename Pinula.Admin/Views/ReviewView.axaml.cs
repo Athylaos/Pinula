@@ -10,11 +10,11 @@ using Pinula.Admin.ViewModels;
 
 namespace Pinula.Admin.Views;
 
-public partial class RecipesView : UserControl
+public partial class ReviewView : UserControl
 {
     private TopLevel? _window;
 
-    public RecipesView()
+    public ReviewView()
     {
         InitializeComponent();
         PromptEditor.PropertyChanged += (_, e) =>
@@ -50,7 +50,7 @@ public partial class RecipesView : UserControl
             _ => 0
         };
 
-        if (DataContext is RecipesViewModel viewModel
+        if (DataContext is ReviewViewModel viewModel
             && viewModel.Photos.FirstOrDefault(photo => photo.Number == number) is { } photo
             && viewModel.SelectPhotoCommand.CanExecute(photo))
             viewModel.SelectPhotoCommand.Execute(photo);

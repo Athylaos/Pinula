@@ -17,6 +17,51 @@ namespace Pinula.Admin.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
 
+            modelBuilder.Entity("Pinula.Admin.Data.QueuedIngredient", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CzechName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EnglishName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImagePrompt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPromptEdited")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Popularity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RecipeCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ShoppingCategory")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SkippedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("State")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Ingredients");
+                });
+
             modelBuilder.Entity("Pinula.Admin.Data.QueuedRecipe", b =>
                 {
                     b.Property<Guid>("Id")

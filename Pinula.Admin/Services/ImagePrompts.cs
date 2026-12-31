@@ -8,48 +8,46 @@ using System.Threading.Tasks;
 
 using Microsoft.Extensions.Configuration;
 
-using Pinula.Shared.DTOs;
-using Pinula.Shared.Interface;
+using Pinula.Admin.Data;
 
 namespace Pinula.Admin.Services;
 
-public sealed class ImagePrompts(IRecipeApiClient englishApi, ComfyUiClient comfyUi, IConfiguration configuration)
+public abstract class ImagePrompts(string section, ComfyUiClient comfyUi, IConfiguration configuration)
 {
     private const string PhotoMarker = "PHOTO:";
     private const string DescriptionPlaceholder = "{description}";
 
-    public async Task<string> WriteAsync(Guid recipeId, CancellationToken ct)
+    protected abstract Task<(string Title, string Text)> DescribeAsync(QueuedItem item);
+
+    public virtual async Task<string> WriteAsync(QueuedItem item, CancellationToken ct)
     {
-        RecipeDetailsDto recipe = await englishApi.GetRecipeDetailsAsync(recipeId)
-                                  ?? throw new ComfyUiException("Could not load the English recipe from the API.");
+        (string title, string description) = await DescribeAsync(item);
+        string instructions = await File.ReadAllTextAsync(GetPath($"{section}:PromptInstructions"), ct);
 
-        string file = configuration["Images:PromptInstructions"]
-                      ?? throw new ComfyUiException("Images:PromptInstructions is missing in appsettings.json.");
-        string instructions = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, file), ct);
-
-        string text = ReplaceFoodWords(recipe.Title, Describe(recipe), await LoadFoodWordsAsync(ct));
+        string text = ReplaceFoodWords(title, description, await LoadFoodWordsAsync(ct));
         string answer = await comfyUi.WriteTextAsync(instructions, text, ct);
         int start = answer.LastIndexOf(PhotoMarker, StringComparison.Ordinal);
-        string description = start < 0 ? "" : answer[(start + PhotoMarker.Length)..].Trim().Trim('*').Trim();
-        if (description.Length == 0)
+        string prompt = start < 0 ? "" : answer[(start + PhotoMarker.Length)..].Trim().Trim('*').Trim();
+        if (prompt.Length == 0)
             throw new ComfyUiException($"The text model did not return the {PhotoMarker} part.");
 
-        return description;
+        return prompt;
     }
 
     public string AddStyle(string description)
     {
-        string style = configuration["Images:Style"] ?? "";
+        string style = configuration[$"{section}:Style"] ?? "";
         return style.Contains(DescriptionPlaceholder)
             ? style.Replace(DescriptionPlaceholder, description)
-            : throw new ComfyUiException($"Images:Style in appsettings.json must contain {DescriptionPlaceholder}.");
+            : throw new ComfyUiException($"{section}:Style in appsettings.json must contain {DescriptionPlaceholder}.");
     }
+
+    protected string GetPath(string setting) => Path.Combine(AppContext.BaseDirectory,
+        configuration[setting] ?? throw new ComfyUiException($"{setting} is missing in appsettings.json."));
 
     private async Task<FoodWord[]> LoadFoodWordsAsync(CancellationToken ct)
     {
-        string file = configuration["Images:FoodWords"]
-                      ?? throw new ComfyUiException("Images:FoodWords is missing in appsettings.json.");
-        string json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, file), ct);
+        string json = await File.ReadAllTextAsync(GetPath("Images:FoodWords"), ct);
         return JsonSerializer.Deserialize<FoodWord[]>(json, JsonSerializerOptions.Web)!;
     }
 
@@ -75,24 +73,5 @@ public sealed class ImagePrompts(IRecipeApiClient englishApi, ComfyUiClient comf
     private sealed record FoodWord(string Pattern, string Look)
     {
         public string WholeWord => $@"\b(?:{Pattern})\b";
-    }
-
-    private static string Describe(RecipeDetailsDto recipe)
-    {
-        var ingredients = recipe.RecipeIngredients
-            .Select(ingredient => FormattableString.Invariant($"- {ingredient.Quantity:0.##} {ingredient.UnitName} {ingredient.IngredientName}"));
-        var steps = recipe.RecipeSteps
-            .OrderBy(step => step.StepNumber)
-            .Select(step => $"{step.StepNumber}. {step.Description}");
-
-        return $"""
-                Title: {recipe.Title}
-
-                Ingredients:
-                {string.Join('\n', ingredients)}
-
-                Steps:
-                {string.Join('\n', steps)}
-                """;
     }
 }
