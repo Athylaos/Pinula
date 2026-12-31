@@ -30,7 +30,33 @@
                    Margin="0,0,0,12" />
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+            <StackPanel DockPanel.Dock="Left" Spacing="6" Width="220" VerticalAlignment="Center">
+                <TextBlock>
+                    <TextBlock.Text>
+                        <MultiBinding StringFormat="Approved {0} of {1}">
+                            <Binding Path="ApprovedCount" />
+                            <Binding Path="TotalCount" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
+                <ProgressBar Value="{Binding ApprovedCount, Mode=OneWay}"
+                             Maximum="{Binding TotalCount}"
+                             Foreground="{StaticResource PineTeal}" />
+                <TextBlock FontSize="12" Opacity="0.7">
+                    <TextBlock.Text>
+                        <MultiBinding StringFormat="Photos ready for {0} of {1} waiting">
+                            <Binding Path="PhotosReadyCount" />
+                            <Binding Path="WaitingCount" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
+                <TextBlock Text="{Binding Generator.Status}"
+                           FontSize="12"
+                           Foreground="{StaticResource PineLight}"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <WrapPanel ItemSpacing="8" LineSpacing="8" ItemsAlignment="End">
                 <Button x:Name="ResetButton" Content="Reset" Classes="nav">
                     <Button.Flyout>
                         <Flyout Placement="Top">
@@ -77,33 +103,13 @@
                         <TextBlock Text="New photos" />
                     </StackPanel>
                 </Button>
-            </StackPanel>
-
-            <StackPanel Spacing="6" Width="250" HorizontalAlignment="Left" VerticalAlignment="Center">
-                <TextBlock>
-                    <TextBlock.Text>
-                        <MultiBinding StringFormat="Approved {0} of {1}">
-                            <Binding Path="ApprovedCount" />
-                            <Binding Path="TotalCount" />
-                        </MultiBinding>
-                    </TextBlock.Text>
-                </TextBlock>
-                <ProgressBar Value="{Binding ApprovedCount, Mode=OneWay}"
-                             Maximum="{Binding TotalCount}"
-                             Foreground="{StaticResource PineTeal}" />
-                <TextBlock FontSize="12" Opacity="0.7">
-                    <TextBlock.Text>
-                        <MultiBinding StringFormat="Photos ready for {0} of {1} waiting">
-                            <Binding Path="PhotosReadyCount" />
-                            <Binding Path="WaitingCount" />
-                        </MultiBinding>
-                    </TextBlock.Text>
-                </TextBlock>
-                <TextBlock Text="{Binding Generator.Status}"
-                           FontSize="12"
-                           Foreground="{StaticResource PineLight}"
-                           TextTrimming="CharacterEllipsis" />
-            </StackPanel>
+                <Button Classes="primary" HotKey="A" Command="{Binding ApproveCommand}" ToolTip.Tip="Publish the recipe with the selected photo">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Classes="key"><TextBlock Text="A" /></Border>
+                        <TextBlock Text="Approve" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
         </DockPanel>
 
         <Panel>

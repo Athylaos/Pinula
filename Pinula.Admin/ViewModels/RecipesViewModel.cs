@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -33,14 +34,15 @@ public partial class RecipesViewModel : ViewModelBase
     public ImageGenerator Generator { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SkipCommand), nameof(NewPhotosCommand), nameof(EditPromptCommand),
-        nameof(PreviousCommand), nameof(NextCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveCommand), nameof(SkipCommand), nameof(NewPhotosCommand),
+        nameof(EditPromptCommand), nameof(PreviousCommand), nameof(NextCommand))]
     public partial QueuedRecipe? Current { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<RecipePhoto> Photos { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApproveCommand))]
     public partial RecipePhoto? SelectedPhoto { get; set; }
 
     [ObservableProperty]
@@ -53,9 +55,9 @@ public partial class RecipesViewModel : ViewModelBase
     public partial string? EditedPrompt { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SkipCommand), nameof(UndoSkipCommand), nameof(NewPhotosCommand),
-        nameof(EditPromptCommand), nameof(ToggleGeneratorCommand), nameof(SelectPhotoCommand),
-        nameof(PreviousCommand), nameof(NextCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveCommand), nameof(SkipCommand), nameof(UndoSkipCommand),
+        nameof(NewPhotosCommand), nameof(EditPromptCommand), nameof(ToggleGeneratorCommand),
+        nameof(SelectPhotoCommand), nameof(PreviousCommand), nameof(NextCommand))]
     public partial bool IsEditingPrompt { get; set; }
 
     [ObservableProperty]
@@ -82,6 +84,8 @@ public partial class RecipesViewModel : ViewModelBase
 
     private bool IsNotEditing => !IsEditingPrompt;
     private bool CanReview => Current is not null && IsNotEditing;
+    private bool CanApprove => CanReview && SelectedPhoto is not null
+                                         && _images.GetFiles(Current!.Id).Contains(SelectedPhoto.Path);
     private bool CanUndoSkip => LastSkipped is not null && IsNotEditing;
 
     public RecipesViewModel(
@@ -136,6 +140,30 @@ public partial class RecipesViewModel : ViewModelBase
         {
             ErrorMessage = "Could not load recipes from the API. Showing the last saved _queue.";
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApprove))]
+    private async Task ApproveAsync()
+    {
+        QueuedRecipe recipe = Current!;
+        string photo = SelectedPhoto!.Path;
+        ErrorMessage = null;
+
+        await using (FileStream stream = File.OpenRead(photo))
+        {
+            GeneralResponse result = await _api.AdminPublishRecipeAsync(recipe.Id, stream, Path.GetFileName(photo), "image/jpeg");
+            if (!result.Successful)
+            {
+                ErrorMessage = $"{recipe.Title} was not approved. {ErrorMessages.For(result)}";
+                return;
+            }
+        }
+
+        await _queue.SetApprovedAsync(recipe);
+        if (_recipes.Find(saved => saved.Id == recipe.Id) is { } approved) approved.State = ReviewState.Approved;
+        if (LastSkipped?.Id == recipe.Id) LastSkipped = null;
+
+        _ = ShowAsync(Current?.Id == recipe.Id ? GetNeighbor(1).Id : Current?.Id);
     }
 
     [RelayCommand(CanExecute = nameof(CanReview))]

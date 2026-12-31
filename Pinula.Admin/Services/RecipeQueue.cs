@@ -27,6 +27,16 @@ public sealed class RecipeQueue(IRecipeApiClient api, IDbContextFactory<AdminDbC
             .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.SkippedAt, skippedAt));
     }
 
+    public async Task SetApprovedAsync(QueuedRecipe recipe)
+    {
+        await using AdminDbContext db = await dbFactory.CreateDbContextAsync();
+        await db.Recipes
+            .Where(saved => saved.Id == recipe.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(saved => saved.State, ReviewState.Approved));
+
+        recipe.State = ReviewState.Approved;
+    }
+
     public async Task SetImagePromptAsync(QueuedRecipe recipe, string? prompt, bool isEdited)
     {
         await using AdminDbContext db = await dbFactory.CreateDbContextAsync();
